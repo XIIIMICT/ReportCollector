@@ -86,6 +86,7 @@ import {
 import { SUMMARY_ROW_ID } from "./grid-constants";
 import { extractEdits } from "./grid-edit";
 import { MultiAssetEditor, ReferenceEditor, SelectEditor } from "./grid-editors";
+import { collectFunnelPositions, sameFunnelPositions, sameUnhideButtons } from "./grid-geometry";
 import type { GridViewStats } from "./grid-types";
 import { scrollScopeKey } from "./scroll-position";
 import { describeSelection } from "./selection-label";
@@ -1875,37 +1876,7 @@ function DataGridInner(
         const grid = gridRef.current;
         const layer = funnelLayerRef.current;
         if (!grid || !layer || !filteringEnabled) return;
-        const gridRect = grid.getBoundingClientRect();
-        const cells = Array.from(grid.querySelectorAll(".rgHeaderCell")).filter(
-            (cell): cell is HTMLElement => cell instanceof HTMLElement,
-        );
-        let top = Number.POSITIVE_INFINITY;
-        let bottom = Number.NEGATIVE_INFINITY;
-        const next: Array<{
-            prop: string;
-            label: string;
-            left: number;
-            top: number;
-            height: number;
-        }> = [];
-        const seen = new Set<string>();
-        for (const cell of cells) {
-            // The row-number corner has no `data-prop`: it is not a filterable
-            // column and must not borrow the first column's funnel.
-            const prop = cell.querySelector("[data-prop]")?.getAttribute("data-prop") ?? null;
-            if (!prop || !descriptorByKey.has(prop) || seen.has(prop)) continue;
-            seen.add(prop);
-            const rect = cell.getBoundingClientRect();
-            top = Math.min(top, rect.top - gridRect.top);
-            bottom = Math.max(bottom, rect.bottom - gridRect.top);
-            next.push({
-                prop,
-                label: descriptorByKey.get(prop)?.label ?? prop,
-                left: rect.right - gridRect.left,
-                top: rect.top - gridRect.top,
-                height: rect.height,
-            });
-        }
+        const { positions: next, top, bottom } = collectFunnelPositions(grid, descriptorByKey);
         if (Number.isFinite(top)) {
             layer.style.top = `${Math.round(top)}px`;
             layer.style.height = `${Math.round(bottom - top)}px`;
@@ -1913,22 +1884,7 @@ function DataGridInner(
         // The overlay is positioned from raw rects, which wobble by less than a
         // pixel between frames: writing an identical list every time re-rendered
         // the grid, and the re-render measured again — an endless update loop.
-        setFunnels((previous) =>
-            previous.length === next.length &&
-            previous.every((entry, index) => {
-                const candidate = next[index];
-                if (!candidate) return false;
-                return (
-                    entry.prop === candidate.prop &&
-                    entry.label === candidate.label &&
-                    Math.abs(entry.left - candidate.left) < 1 &&
-                    Math.abs(entry.top - candidate.top) < 1 &&
-                    Math.abs(entry.height - candidate.height) < 1
-                );
-            })
-                ? previous
-                : next,
-        );
+        setFunnels((previous) => (sameFunnelPositions(previous, next) ? previous : next));
     }, [descriptorByKey, filteringEnabled]);
 
     /** Re-measure on the frame after the grid has settled. */
@@ -2076,23 +2032,7 @@ function DataGridInner(
                 priority: 0,
             });
         }
-        setUnhideButtons((previous) =>
-            previous.length === next.length &&
-            previous.every((entry, index) => {
-                const candidate = next[index];
-                return (
-                    candidate !== undefined &&
-                    entry.key === candidate.key &&
-                    entry.left === candidate.left &&
-                    entry.top === candidate.top &&
-                    entry.label === candidate.label &&
-                    entry.service === candidate.service &&
-                    entry.priority === candidate.priority
-                );
-            })
-                ? previous
-                : next,
-        );
+        setUnhideButtons((previous) => (sameUnhideButtons(previous, next) ? previous : next));
     }, [
         dataDescriptors,
         effectiveHidden,
