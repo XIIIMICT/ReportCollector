@@ -333,14 +333,17 @@ in that repo. The target-host drill, off-host backup destination and live
   funnel interception, lease cancel) into `use-grid-global-events.ts`, then the
   selection-state cluster (viewport normalization, published range, pinned-row
   guard, programmatic range helpers) into `use-grid-selection-state.ts`. The
-  React state itself stays in the component. The remaining action-bar wiring
-  stayed in `data-grid.tsx`, and no dependency list or effect registration order
-  changed. Gate: 767 unit tests, lint/typecheck/format, and the full smoke (52
-  passed / 1 flaky after the clipboard slice; 53 passed after the keyboard slice;
-  52 passed / 1 unrelated axe flaky after the event-wiring slice; 51 passed / 2
-  flaky after the selection slice) on a seeded isolated prod stack plus Chrome
-  spot checks (cell selection label, Escape clearing the published range, zero
-  console errors).
+  React state itself stays in the component; the sorting helpers (imperative
+  plugin push, restored sorting on mount, priority markers, active-sorting
+  notification) then moved into `use-grid-sorting.ts`. The remaining action-bar
+  wiring stayed in `data-grid.tsx`, and no dependency list or effect registration
+  order changed. Gate: 767 unit tests, lint/typecheck/format, and the full smoke
+  (52 passed / 1 flaky after the clipboard slice; 53 passed after the keyboard
+  slice; 52 passed / 1 unrelated axe flaky after the event-wiring slice;
+  51 passed / 2 flaky after the selection slice; 53 passed after the sorting
+  slice) on a seeded isolated prod stack plus Chrome spot checks (cell selection
+  label, Escape clearing the published range, sort priority marker, zero console
+  errors).
   Data loading, collaboration, commit/undo, dialog composition and the remaining
   imperative selection/scroll integration stay in place; every further slice
   must repeat the same gate and keep callback identity and RevoGrid event order.
