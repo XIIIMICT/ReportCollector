@@ -78,7 +78,11 @@ base route CSS list. No bundle improvement is claimed.
   contracts/constants/types, skipped-cell reasons, edit decisions, selection
   naming, formatters/descriptors/cell rendering, scroll restore, scope notices,
   grid stats). Domain-specific paths stay explicit; two-line idioms are not
-  wrapped in hooks. Contracts — `docs/GRID.md`.
+  wrapped in hooks. Contracts — `docs/GRID.md`. The DataGrid clipboard
+  lifecycle (build/copy/cut/paste) now lives in `use-grid-clipboard.ts`; it is a
+  verbatim extraction with explicit inputs, so the event wiring and all
+  dependency lists in `data-grid.tsx` are unchanged. See `docs/TODO.md` §5.2/5.3
+  for the owner-approved smoke gate used for this stateful slice.
 - **HTTP DTOs and typed errors** are canonical in `docs/ARCHITECTURE.md`
   («API», «Errors»). Generated DTOs are compile-time only; the strict JSON
   boundary and `X-Request-ID` contract live there, not in this file.

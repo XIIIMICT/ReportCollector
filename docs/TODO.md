@@ -321,14 +321,19 @@ in that repo. The target-host drill, off-host backup destination and live
   façade and re-exports every name; no query, authorization or transaction
   changed. Both backend suites are the no-behavior-change gate: 840 passed /
   17 skipped (memory) and 849 passed / 8 skipped (Valkey).
-- [ ] **Frontend audit §5.2/5.3 — stateful decomposition (deferred).** The pure
-  workspace selectors and grid geometry/header-chain/value-normalization
-  boundaries are extracted and tested. Data loading, collaboration,
-  commit/undo, dialog composition and the imperative RevoGrid
-  selection/clipboard/scroll integration remain in `RenovationWorkspace` and
-  `RenovationGrid` on purpose: they own memo identity and grid contracts. Any
-  further split must keep those identities and be gated by the large-plan e2e
-  suite.
+- [ ] **Frontend audit §5.2/5.3 — stateful decomposition (partly resumed).** The
+  pure workspace selectors and grid geometry/header-chain/value-normalization
+  boundaries are extracted and tested. On 2026-11-28 the owner chose to resume
+  stateful splits under the **smoke gate**, explicitly deviating from the
+  large-plan-e2e acceptance recorded below: that harness needs a dedicated
+  94k-row stand and is not available here. First slice: `DataGrid`'s copy/cut/
+  paste callbacks moved verbatim into `use-grid-clipboard.ts`; the native-event,
+  keyboard and action-bar wiring stayed in `data-grid.tsx`, and no dependency
+  list changed. Gate: 767 unit tests, lint/typecheck/format, and the full smoke
+  (52 passed / 1 flaky on a seeded isolated prod stack) plus Chrome spot checks.
+  Data loading, collaboration, commit/undo, dialog composition and the remaining
+  imperative selection/scroll integration stay in place; every further slice
+  must repeat the same gate and keep callback identity and RevoGrid event order.
 - [ ] **Frontend audit §8.2 — animation timing tokens (deferred).** The
   consolidated reduced-motion block is in place; the ~15 ad-hoc durations and
   easings in `front/src/app/styles/*.css` were intentionally not tokenized.
