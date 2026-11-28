@@ -109,6 +109,7 @@ picks another interpreter (use `uv run pytest`); `npx` picks another resolver.
   monitoring and implemented invariants (canonical SMTP/mail section).
 - `docs/DATA-JOBS.md` — renovation import/preflight, durable jobs, streaming XLSX.
 - `docs/FRONTEND-REFACTOR.md` — frontend baseline measurements, deduplication progress, Zustand decision.
+- `docs/ACCESSIBILITY.md` — canonical axe strategy, WCAG findings/source fixes and the manual keyboard/focus review; screen-reader verification is BLOCKED.
 - `docs/DOMAINS.md` — КППК and Логистика data models.
 - `docs/RENOVATION-DESIGN.md` — service/router/API boundaries and query cost.
 - `docs/COLLAB.md` — WebSocket protocol, leases, presence, undo/redo, locks.

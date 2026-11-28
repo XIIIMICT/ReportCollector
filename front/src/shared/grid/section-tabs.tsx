@@ -47,6 +47,15 @@ export function SectionTabs<T extends SectionTab>({
                     ))}
                 </Tabs.List>
             </Tabs.ListContainer>
+            {/* The workspace below is the real content of these tabs and stays
+                mounted for RevoGrid identity/collaboration reasons. React Aria
+                still gives each tab an `aria-controls` reference, so give every
+                tab a real (empty, hidden) panel target with its stable id. */}
+            {tabs.map((tab) => (
+                <Tabs.Panel key={tab.id} id={tab.id} hidden>
+                    {null}
+                </Tabs.Panel>
+            ))}
         </Tabs>
     );
 }

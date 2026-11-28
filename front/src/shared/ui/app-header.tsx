@@ -52,12 +52,7 @@ export function AppHeader({
             />
             <span aria-hidden="true" />
             <div className="app-header__actions">
-                <Button
-                    className="profile-pill"
-                    variant="ghost"
-                    onPress={onOpenProfile}
-                    aria-label="Открыть профиль"
-                >
+                <Button className="profile-pill" variant="ghost" onPress={onOpenProfile}>
                     <Avatar className="profile-pill__avatar" aria-hidden="true">
                         <Avatar.Fallback>{initials || "?"}</Avatar.Fallback>
                     </Avatar>

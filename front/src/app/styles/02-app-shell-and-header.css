@@ -103,6 +103,16 @@
     box-shadow: none;
 }
 
+/* The project switcher deliberately suppresses HeroUI's hover/press surface,
+   which also removes its keyboard focus ring. Keep the visual surface flat but
+   draw an explicit indicator; verified in Chromium (outline=none, box-shadow=
+   none while data-focus-visible=true) in the 2026-11-28 keyboard review. */
+.brand__edition--button:focus-visible,
+.brand__edition--button[data-focus-visible="true"] {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+}
+
 .project-placeholder {
     display: grid;
     min-height: 24rem;

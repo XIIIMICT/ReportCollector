@@ -270,6 +270,27 @@
     user-select: none;
 }
 
+/* HeroUI de-emphasises an unselected tab with `opacity: 0.7`. Blending the
+   muted label into the tab pill measured 2.82:1 on the light theme (axe,
+   `color-contrast`, serious). Keep the accessible muted colour at full
+   opacity: selection stays visible through the indicator and label weight,
+   and every unselected tab keeps its contrast on both themes. */
+.section-tabs .tabs__tab[aria-selected="false"] {
+    opacity: 1;
+}
+
+/* HeroUI's ring variables resolve to fully transparent for the select triggers
+   and section tabs on this stack: Chromium reported `outline: none` and an
+   all-transparent box-shadow while `data-focus-visible="true"`. Give these two
+   keyboard-stop groups a real 2 px indicator instead of relying on the ring. */
+.select__trigger:focus-visible,
+.select__trigger[data-focus-visible="true"],
+.section-tabs .tabs__tab:focus-visible,
+.section-tabs .tabs__tab[data-focus-visible="true"] {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+}
+
 .section-tabs .tabs__list-container {
     width: 100%;
     min-width: 0;

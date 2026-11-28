@@ -16,7 +16,10 @@ export function ControlledAlertDialog({ children, ...props }: ControlledAlertDia
     return (
         <AlertDialog {...props}>
             <AlertDialog.Trigger aria-hidden="true" tabIndex={-1} className="sr-only">
-                <Button aria-label="Открыть диалог" isIconOnly />
+                {/* The wrapper is presentational, but React Aria's Button would
+                    still be a focusable descendant of aria-hidden. Keep it out of
+                    the tab order so the hidden anchor cannot be reached. */}
+                <Button aria-label="Открыть диалог" excludeFromTabOrder isIconOnly />
             </AlertDialog.Trigger>
             {children}
         </AlertDialog>

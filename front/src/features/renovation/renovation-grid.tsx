@@ -3774,6 +3774,11 @@ function RenovationGridInner(
             >
                 <Tooltip.Trigger
                     className="remote-cell-tooltip-trigger"
+                    // A positioning anchor for a programmatically opened tooltip,
+                    // not a command: React Aria would otherwise expose an unnamed
+                    // button to assistive technology and to the Tab order.
+                    role="presentation"
+                    tabIndex={-1}
                     style={{
                         left: remoteTooltip?.left ?? -1000,
                         top: remoteTooltip?.top ?? -1000,
@@ -3804,6 +3809,8 @@ function RenovationGridInner(
             >
                 <Tooltip.Trigger
                     className="remote-cell-tooltip-trigger"
+                    role="presentation"
+                    tabIndex={-1}
                     style={{
                         left: numberTooltip?.left ?? -1000,
                         top: numberTooltip?.top ?? -1000,
@@ -3915,7 +3922,9 @@ function RenovationGridInner(
                     display: hasHorizontalOverflow ? undefined : "none",
                     right: verticalScrollbarLane > 0 ? verticalScrollbarLane : undefined,
                 }}
+                role="group"
                 aria-label="Горизонтальная прокрутка таблицы"
+                tabIndex={0}
                 onScroll={(event) => {
                     void gridRef.current?.scrollToCoordinate({
                         x: event.currentTarget.scrollLeft,

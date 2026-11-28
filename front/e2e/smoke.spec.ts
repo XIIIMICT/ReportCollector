@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 
+import { expectKnownGridOwnershipOnly, expectNoWcagViolations } from "./helpers/a11y";
 import { loginAsTestUser } from "./helpers/test-users";
 
 test("header support control stays a visible mailto link", async ({ page }) => {
@@ -346,4 +347,151 @@ test("production forms load and a price edit survives reload", async ({ page }) 
     await page.reload();
     await page.getByRole("tab", { name: "Цены" }).click();
     await expect.poll(async () => (await cell.innerText()).replace(/\s/g, "")).toBe(value);
+});
+
+// ── C1: automated WCAG 2 / 2.1 A/AA scans of real states ───────────────────
+// All scans run in the existing `smoke` project, so CI's discovery guard keeps
+// the same ten spec basenames. States are reached through web-first assertions
+// and deterministic synthetic data on the reserved `.test` identities; no rule
+// is disabled and no sleep is used as evidence. See docs/ACCESSIBILITY.md.
+
+test("axe: authenticated shell and renovation workspace satisfy WCAG 2/2.1 A/AA", async ({
+    page,
+}) => {
+    await loginAsTestUser(page, "admin");
+    await page.goto("/");
+    await expect(page.locator(".app-shell")).toBeVisible({ timeout: 30000 });
+    await expectKnownGridOwnershipOnly(page);
+    await expectNoWcagViolations(page, "authenticated shell");
+
+    await page.goto("/renovation");
+    await expect(page.locator("revogr-data .rgCell").first()).toBeVisible({ timeout: 30000 });
+    await expectNoWcagViolations(page, "renovation workspace");
+
+    // A second project workspace: the unselected section tabs used to fall
+    // below the contrast floor once the tab transition settled.
+    await page.goto("/raw-materials");
+    await page.getByRole("tab", { name: "Цены", exact: true }).click();
+    await expect(page.locator("revogr-data .rgCell").first()).toBeVisible({ timeout: 30000 });
+    await expectNoWcagViolations(page, "raw-materials prices workspace");
+});
+
+test("axe: renovation funnel and view-menu overlays satisfy WCAG 2/2.1 A/AA", async ({ page }) => {
+    await loginAsTestUser(page, "admin");
+    await page.goto("/renovation");
+    await expect(page.locator("revogr-data .rgCell").first()).toBeVisible({ timeout: 30000 });
+
+    // The funnel is opacity-hidden until its header is hovered; dispatch the
+    // click on the button itself instead of pointing at a possibly covered box.
+    await page
+        .locator(".renovation-grid__header-cell .header-filter-button")
+        .first()
+        .evaluate((element) => (element as HTMLButtonElement).click());
+    await expect(page.locator(".column-filter__popover")).toBeVisible({ timeout: 15000 });
+    await expectNoWcagViolations(page, "open renovation header funnel");
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".column-filter__popover")).toHaveCount(0);
+
+    const view = page.getByRole("button", { name: "Вид таблицы", exact: true });
+    await view.focus();
+    await view.press("Enter");
+    await expect(page.locator(".view-strip-popover")).toBeVisible({ timeout: 5000 });
+    await expectNoWcagViolations(page, "open renovation view menu");
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".view-strip-popover")).toHaveCount(0);
+});
+
+test("axe: profile dialog and its validation state satisfy WCAG 2/2.1 A/AA", async ({ page }) => {
+    await loginAsTestUser(page, "admin");
+    await page.goto("/");
+    await expect(page.locator(".profile-pill")).toBeVisible({ timeout: 30000 });
+    await page.locator(".profile-pill").click();
+    const dialog = page.getByRole("dialog").filter({ hasText: "Профиль" });
+    await expect(dialog).toBeVisible({ timeout: 10000 });
+    await expectNoWcagViolations(page, "profile dialog");
+
+    // The validation state only exists in local-auth mode; the isolated stand
+    // is always KEYCLOAK_ENABLED=false. Fail loudly if that precondition drifts.
+    const config = await page.request.get("/api/auth/config");
+    expect(config.ok()).toBe(true);
+    expect((await config.json()) as { keycloakEnabled: boolean }).toMatchObject({
+        keycloakEnabled: false,
+    });
+    const passwords = dialog.locator('input[type="password"]');
+    await expect(passwords).toHaveCount(2);
+    await passwords.nth(0).fill("NewPass123");
+    await passwords.nth(1).fill("Different456");
+    await dialog.getByRole("button", { name: "Сохранить", exact: true }).click();
+    await expect(dialog.locator(".form-error")).toContainText("Введённые пароли не совпадают.");
+    await expectNoWcagViolations(page, "profile validation error");
+
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(page.locator(".profile-pill")).toBeFocused();
+});
+
+test("axe + keyboard: action-bar focus, no trap and menu focus return", async ({ page }) => {
+    await loginAsTestUser(page, "admin");
+    await page.goto("/renovation");
+    await expect(page.locator(".action-bar")).toBeVisible({ timeout: 30000 });
+
+    const enabled = page.locator(".action-bar button:not([disabled])");
+    // The bar mounts its controls as the grid becomes ready; wait for a stable
+    // inventory instead of snapshotting a half-mounted action group.
+    await expect.poll(() => enabled.count(), { timeout: 15000 }).toBeGreaterThanOrEqual(3);
+    const count = await enabled.count();
+    for (let index = 0; index < count; index += 1) {
+        const button = enabled.nth(index);
+        await button.focus();
+        await expect(button).toBeFocused();
+        expect(
+            await button.evaluate((element) => getComputedStyle(element).outlineStyle),
+            `focus indicator on action ${await button.getAttribute("aria-label")}`,
+        ).toBe("solid");
+    }
+    // Tab past the last enabled action must eventually leave the bar: no trap.
+    // Disabled HeroUI buttons keep tabindex=0 but are skipped by the browser,
+    // so allow a few presses rather than assuming a fixed button count.
+    let leftActionBar = false;
+    for (let press = 0; press < count + 3; press += 1) {
+        await page.keyboard.press("Tab");
+        const inside = await page.evaluate(() => {
+            const active = document.activeElement;
+            return active instanceof Element && active.closest(".action-bar") !== null;
+        });
+        if (!inside) {
+            leftActionBar = true;
+            break;
+        }
+    }
+    expect(leftActionBar, "Tab must eventually leave the action bar").toBe(true);
+
+    // A disabled action stays inoperable: Enter cannot activate it.
+    const disabled = page.locator(".action-bar button[disabled]").first();
+    await expect(disabled).toBeDisabled();
+    const dialogsBefore = await page.locator('[role="dialog"], [role="alertdialog"]').count();
+    await disabled.evaluate((element) => (element as HTMLButtonElement).click());
+    await expect(page.locator('[role="dialog"], [role="alertdialog"]')).toHaveCount(dialogsBefore);
+
+    const view = page.getByRole("button", { name: "Вид таблицы", exact: true });
+    await view.focus();
+    await view.press("Enter");
+    await expect(page.locator(".view-strip-popover")).toBeVisible({ timeout: 5000 });
+    await expectNoWcagViolations(page, "keyboard-opened view menu");
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".view-strip-popover")).toHaveCount(0);
+    await expect(view).toBeFocused();
+});
+
+test("axe: narrow viewport shell and renovation grid satisfy WCAG 2/2.1 A/AA", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await loginAsTestUser(page, "admin");
+    await page.goto("/");
+    await expect(page.locator(".app-shell")).toBeVisible({ timeout: 30000 });
+    await expectKnownGridOwnershipOnly(page);
+    await expectNoWcagViolations(page, "narrow authenticated shell");
+
+    await page.goto("/renovation");
+    await expect(page.locator("revogr-data .rgCell").first()).toBeVisible({ timeout: 30000 });
+    await expectNoWcagViolations(page, "narrow renovation workspace");
 });

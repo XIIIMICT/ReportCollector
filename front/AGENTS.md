@@ -74,6 +74,16 @@ live in `back/AGENTS.md`; contracts in `docs/API.md`, `docs/COLLAB.md`,
     reduced motion — never replace it with a blanket `animation: none`, and keep
     HeroUI's own `motion-reduce:*` rules for modals/toasts/fields intact. Do not
     tokenize the ~15 ad-hoc durations without a visual-regression comparison.
+15. **A11y:** `@axe-core/playwright` is DEV-only; scans live in `e2e/smoke.spec.ts`
+    via `e2e/helpers/a11y.ts` with explicit `wcag2a/2aa/21a/21aa` tags. Do not
+    disable rules; the one RevoGrid `aria-owns` bookkeeping row is excepted only
+    after `expectKnownGridOwnershipOnly` proves its owned ids are columnheaders.
+    Keep real `Tabs.Panel`s behind section tabs (`aria-controls`), tooltip
+    triggers and hidden dialog anchors out of the a11y tree/tab order, the
+    custom scrollbar's `role="group"`, decorative list separators via
+    `isDecorative`, the explicit focus outlines on switcher/selects/tabs, and
+    the profile name in the a11y tree at narrow widths. Strategy, findings and
+    the BLOCKED screen-reader gate — `docs/ACCESSIBILITY.md`.
 
 ## Working rules
 
