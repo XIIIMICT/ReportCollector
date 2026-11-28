@@ -124,8 +124,10 @@ are local artifacts, not committed.
   manual WCAG review and visual regression for timing tokens were not performed; keyboard
   and focus assertions are not proof of full accessibility.
   **2026-11-28 update:** the axe scan and manual keyboard/focus review were subsequently
-  completed for ReportCollector (C1/C2); see `docs/ACCESSIBILITY.md`. The other items in
-  this bullet remain open, and screen-reader verification is still BLOCKED.
+  completed for ReportCollector (C1/C2); see `docs/ACCESSIBILITY.md`. Screen-reader
+  verification is OUT OF SCOPE by maintainer decision (2026-11-28); automated axe scans
+  and manual keyboard/focus review are the agreed coverage. Do not claim a screen-reader
+  audit. The other (performance/infrastructure) items in this bullet remain open.
 - Remaining oxlint warnings are NOT uniformly compiler-deferred: see the rule/reason
   classification in `docs/FRONTEND-REFACTOR.md` §B2. Lint policy was not weakened.
 
@@ -312,7 +314,7 @@ replaced or restated here.
 | B1 — large fixture + real-browser profiling | **DONE** (no speedup claimed) | `b9fed49` (merged `656950f`); paired before/after table and limits in §11 | Frontend perf: target-host drill only; overlapping ranges and unforced GC forbid a gain or leak claim. |
 | B2 — oxlint triage | **DONE with residual** | `66dd5b8` (merged `071bb15`); rule/reason classification in `docs/FRONTEND-REFACTOR.md` §B2 | Frontend: 175 `react-perf` findings in React Compiler 1.0 `try`/`finally` bailout functions are real debt, not deferred; restructure only with RevoGrid-invariant tests. No global disable, no mass memo. |
 | B3 — known smoke failure | **DONE** | `docs/SMOKE-PRICE-EDIT-VERIFICATION.md`; fix merged as `c39df43`; targeted 1/1 and full 48/48 on current dev | Ops: parent re-run BLOCKED on the shared stand; retry only on a disposable stand. |
-| C1/C2 — accessibility | **DONE**, screen-reader **BLOCKED** | `85d6e6d` (merged `ed953db`); `docs/ACCESSIBILITY.md` §5 (FINAL FULL SMOKE 53 passed / 0 failed, `EXIT=0`) | A11y owner: human NVDA/JAWS/VoiceOver gate remains open; axe passing is not an accessibility claim. |
+| C1/C2 — accessibility | **DONE**; screen-reader verification OUT OF SCOPE by maintainer decision (2026-11-28) | `85d6e6d` (merged `ed953db`); `docs/ACCESSIBILITY.md` §5 (FINAL FULL SMOKE 53 passed / 0 failed, `EXIT=0`) | Automated axe scans and manual keyboard/focus review are the agreed coverage; do not claim a screen-reader audit. |
 | A1–A4 — DocMasker (sibling repo) | A1/A2/A4 **CLOSED**, A3 **DEFERRED** | Sibling `docs/TODO.md` §§A1/A2/A4, `docs/DOCX_SUPPORT.md`, `docs/PERFORMANCE.md`, `docs/ACCESSIBILITY.md` | DM maintainers: A3 job/sessionStorage validation revisits after A1/A2/C1 by maintainer decision; details stay in that repo. |
 
 B2 count reconciliation: 688 warnings at the audit baseline → 636 at merge
@@ -335,6 +337,8 @@ C1/C2 axe scan code. Every remaining warning stays classified in
   dependency added anywhere**; no framework, state, animation or microfrontend
   package introduced.
 - **Explicitly deferred / blocked:** DM A3 job/sessionStorage validation
-  (maintainer decision, revisit after A1/A2/C1); screen-reader audits in both
-  repos; RC's 175 `react-perf` findings in compiler-bailout functions;
-  target-host drills; off-host backup copies; live migrations.
+  (maintainer decision, revisit after A1/A2/C1); RC's 175 `react-perf` findings
+  in compiler-bailout functions; target-host drills; off-host backup copies;
+  live migrations. Screen-reader verification is OUT OF SCOPE by maintainer
+  decision (2026-11-28); automated axe scans and manual keyboard/focus review
+  are the agreed coverage. Do not claim a screen-reader audit.
