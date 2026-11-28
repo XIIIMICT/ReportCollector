@@ -40,7 +40,7 @@ as a hypothesis to test, not a capacity contract.
 | Clients in one room | **300** | Presence is now coalesced deltas with a ≤15 s repair snapshot (`docs/COLLAB.md`, `docs/PRESENCE-FANOUT.md`); one hot room is still the pathological case because each burst delivers one N-member frame to N sockets |
 | Ping interval | **5 s** | At N=300 this is an assumed 60 pings/s; pings no longer publish presence frames — at most one repair snapshot per 15 s |
 | Presence snapshot size | **~300 members × ~300 B** | ASSUMPTION (depends on names/assets/selection); replace from a real `presence:update` frame captured in Loki/proxy telemetry |
-| Lease storms | **50 clients acquiring disjoint 5-cell batches in the same second** | Stresses the sequential Valkey path: code estimate is **4k sequential round trips** per k-cell acquire+release (`docs/REMEDIATION-PHASE0-RESEARCH.md`) |
+| Lease storms | **50 clients acquiring disjoint 5-cell batches in the same second** | Stresses the scripted Valkey path: one EVALSHA per acquire and release for the whole cell set, with one verdict per cell (`docs/LEASE-BATCHING.md`) |
 
 ## How to replace assumptions with real telemetry
 

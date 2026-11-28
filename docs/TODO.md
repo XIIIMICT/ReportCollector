@@ -1,38 +1,17 @@
 # ReportCollector — remaining engineering work
 
-Updated 2026-11-28 (final follow-up status below; earlier entries dated in
-place). Single backlog replacing the backend/frontend audits and
-SCALING_BACKLOG. Completed implementation history remains in Git. This list is
+Updated 2026-11-28. Single backlog replacing the backend/frontend audits and
+SCALING_BACKLOG; completed implementation history remains in Git. This list is
 not a production-readiness sign-off; checked code and deployment acceptance are
 different milestones. Do not reopen the explicit product deferrals below.
 
-## Follow-up remediation 2026-11-28 — FINAL
-
-Status of the 2026-11-28 follow-up brief; the dated sections below stay intact.
-One home per fact — full evidence stays in the owning doc, not here.
-
-| Item | Status | Evidence | Owner / next action |
-|---|---|---|---|
-| B1 — large fixture + browser profiling | **DONE** (no speedup claimed) | `b9fed49` (merged `656950f`); `back/src/scripts/seed_large_plan_fixture.py` + tests, `front/e2e/perf/large-plan.spec.ts`, `front/playwright.perf.config.ts`; paired synthetic 94k before/after (cold DCL 79 [65–91] → 71 [53–89] ms; first loaded row 583 → 538 ms cold, 565 → 565 ms warm; scroll RAF median 16.7 ms; collab 1k 762 [257–1,090] → 813 [533–1,128] ms, 10k 8,529 [4,832–14,771] → 8,903 [8,258–9,466] ms; heap medians 79.3 → 41.0 MB, GC not forced) — `docs/FRONTEND-AUDIT.md` §11 | Frontend perf: target-host drill; overlapping ranges → no speedup; unforced GC → no leak claim. |
-| B2 — oxlint triage | **DONE with residual** | `66dd5b8` (merged `071bb15`); 688 → 636 at merge, **642 on current dev `ed953db`** (+6 C1/C2 axe code), 0 errors; 5 compiler-bailout suppressions removed, real effect deps fixed — `docs/FRONTEND-REFACTOR.md` §B2 | Frontend: 175 `react-perf` findings in compiler-bailout functions are real debt; restructure only with RevoGrid-invariant tests; no global disable, no mass memo. |
-| B3 — known smoke failure | **DONE** | `docs/SMOKE-PRICE-EDIT-VERIFICATION.md`; fix merged `c39df43`; targeted 1/1 and full 48/48 on current dev; root cause scalar PATCH body + undo-state race | Ops: parent re-run BLOCKED (shared stand); retry only on a disposable stand. |
-| C1/C2 — accessibility | **DONE**; screen-reader verification OUT OF SCOPE by maintainer decision (2026-11-28) | `85d6e6d` (merged `ed953db`); dev-only `@axe-core/playwright@4.14.1`, 5 axe scans WCAG 2/2.1 A/AA + keyboard walk, source fixes, one narrowly proved RevoGrid `aria-owns` exception; 48 → 53 tests in 10 specs; FINAL FULL SMOKE on a CI front image rebuilt from current dev: **53 passed / 0 failed, `EXIT=0`** (2.2 min, exact command in `docs/ACCESSIBILITY.md` §5); earlier 52/53 was a stale image | Automated axe scans and manual keyboard/focus review are the agreed coverage; do not claim a screen-reader audit. |
-| A1–A4 — DocMasker | A1/A2/A4 **CLOSED**, A3 **DEFERRED** | Sibling repo `docs/TODO.md` §§A1/A2/A4, `docs/DOCX_SUPPORT.md` §«Demasking input placeholder count», `docs/PERFORMANCE.md` §«Frontend bounded placeholder scan», `docs/ACCESSIBILITY.md` | DM maintainers: A3 job/sessionStorage validation deferred by maintainer decision, revisit after A1/A2/C1; details stay in that repo. |
-
-Cross-project (RC vs DM): shared Next 16.4.6 / React 19.3.1 / HeroUI 3.2.8 /
-Tailwind 4.3.5 / TS 7.0.2, React Compiler, `next analyze`, generated OpenAPI
-DTOs (compile-time only, pinned dev-only `swagger-typescript-api@13.15.0`),
-dev-only axe 4.14.1, smoke discovery guards, format/lint/typecheck/test/build
-scripts. Intentional differences: RC RevoGrid + WS collaboration, DM client DOCX
-preview/ZIP; do not unify state models or components. This round added dev-only
-axe in **both** repos, **no runtime dependency anywhere**, and no framework,
-state, animation or microfrontend package. Deferred/blocked: DM A3, RC's 175
-compiler-bailout `react-perf` findings, target-host drills, off-host backup
-copies and live migrations. Screen-reader verification is OUT OF SCOPE by
-maintainer decision (2026-11-28); automated axe scans and manual keyboard/focus
-review are the agreed coverage. Do not claim a screen-reader audit. The
-historical note below that the large-plan e2e harness was unavailable is
-superseded by B1.
+Implemented follow-ups have one home each, not a status table here: the
+large-plan fixture and paired browser run — `docs/FRONTEND-AUDIT.md` §11;
+lint-warning classification and residual debt — `docs/FRONTEND-REFACTOR.md` §B2;
+the price-edit smoke root cause — `docs/FRONTEND-AUDIT.md` §9; axe and
+keyboard/focus coverage — `docs/ACCESSIBILITY.md`. DocMasker's A1–A4 items stay
+in that repo. The target-host drill, off-host backup destination and live
+0042/0043 rollout remain owner gates below.
 
 ## P0 — release acceptance and deployment
 
@@ -299,11 +278,11 @@ superseded by B1.
     Row-header copy no longer does `rows.find` per selected id (O(S·N) →
     O(N+S)), and the plan's `cell:changed` apply no longer scans every loaded
     row × mergeable field (O(W·F) → O(R+W)). Static review + 11 unit/property
-    tests; all front checks and `prek run --all-files` green. Details and
-    rejected alternatives — `docs/FRONTEND-REFACTOR.md`, «Phase 2.2/2.4».
+    tests; all front checks and `prek run --all-files` green. Current contract
+    and rejected alternatives — `docs/FRONTEND-REFACTOR.md`, «Keyed hot paths».
     The 94k-row browser fixture/harness now exists and was run paired against
-    `8d65f24`; results overlap, so no measured gain — `docs/FRONTEND-AUDIT.md`
-    §11.
+    the parent build; results overlap, so no measured gain —
+    `docs/FRONTEND-AUDIT.md` §11.
 - [x] **C1/C2 — automated WCAG coverage and manual keyboard/focus review
   (2026-11-28).** `@axe-core/playwright` is DEV-only; five smoke cases scan the
   shell, both workspaces, the funnel/menu overlays, the profile form + validation
@@ -330,10 +309,9 @@ superseded by B1.
       see `docs/FRONTEND-AUDIT.md` §11. No retroactive performance claim is made
       for the 2026-11-26 structural refactor (no baseline existed then). Bundle
       evidence comes from `bun run --cwd front analyze` (gitignored snapshot +
-      JSONL in `.next/diagnostics/analyze`; route numbers in
-      `docs/FRONTEND-REFACTOR.md`, detail in `docs/FRONTEND-AUDIT-BASELINE.md`
-      §3). Regression budgets are still not set: the paired run had overlapping
-      ranges.
+      JSONL in `.next/diagnostics/analyze`; workflow and route numbers in
+      `docs/FRONTEND-REFACTOR.md`, «Analyzer» / «Bundle reference»). Regression
+      budgets are still not set: the paired run had overlapping ranges.
 - [ ] Keep multi-account Keycloak collaboration and browser-only grid contracts
   in the CI browser gate; the `ui-keycloak` project remains unstarted by CI.
 - [ ] **Frontend audit §5.2/5.3 — stateful decomposition (deferred).** The pure
@@ -656,60 +634,20 @@ reminder, not a second copy:
 - Keep `AGENTS.md` a thin index; one fact = one home. Update it and the matching
   `docs/` file in the same change; record landmines immediately.
 
-## Closed in the current slice
+## Current state (closed work)
 
-- Renovation plan column sorting is now enabled for every leaf (server-side
-  ordering for the Infinity Scroll scope), with multi-level persistence,
-  numbered arrows/status output, stable SQL tie-breakers and visible-export
-  propagation. The old audit note that the plan had no sorting is obsolete.
-
-- Renovation export materialization preserves editable work codes and invalidates
-  old renderer artifacts. Browser export of all 2,336 Soda-Chlorate rows matched
-  the source codes exactly (the previous workbook omitted 855 codes).
-- KPPK exports carry the grid's merge-suppression state for active/restored
-  filters and sorting; repeated clicks on the active tab preserve export state.
-- Development schema upgraded through 0029_data_job_runtime; job metadata
-  responses serialize timestamps correctly. Full plan downloaded in Chromium
-  through Keycloak, including reload while the job was running.
-- Plan scope counts and sparse window anchors corrected; job attempt, worker,
-  started/heartbeat time and lifecycle phase persisted.
-- WS application message size/rate/UTF-8/JSON handling and bounded queue/member/
-  writer/access/disconnect metrics added. No claim of full WS scaling acceptance.
-- Single HTTP failure alert added alongside sustained-error rules. Remaining
-  monitoring acceptance is listed above; previous audits were consolidated here.
-- [x] **XLSX export size: deflate level 1 → 6** (evidence-backed, 2026-11-27).
-  Recompressing identical OPC parts at levels 1/3/4/6/9 showed level 6 cuts
-  final size 16–43% on all 18 synthetic workloads (1k plan 1.82 → 1.17 MB,
-  10k plan 18.33 → 11.60 MB, table 1k 112.5 → 68.3 KB) at ~2× compression CPU
-  (plan 10k render 1.76 → 2.15 s); uncompressed ZIP bytes, values, formulas,
-  merges, styles, panes and append-only ZIP flags are unchanged. Both writers
-  expose an optional `compresslevel` override. Styled-empty cells, wrapper
-  XML, shared strings and formula removal were measured and rejected. Tests,
-  semantic comparisons and Excel COM opens passed. Open gate (not measured
-  here): a real 306k-row plan with ~3.3 GiB **uncompressed worksheet** / ~520 MB
-  final XLSX through the real job + growing-file download path, plus an
-  independent open on the target host. LibreOffice is absent locally; Excel COM
-  was used only for small synthetic workbooks. The exact target-host procedure
-  is in `docs/XLSX_EXPORT_SIZE_BASELINE.md` under «Target-host full-scale gate».
-  Evidence — `docs/XLSX_EXPORT_SIZE_BASELINE.md`, `_COMPRESSION.json`,
-  `_OPTIMIZED.json`.
-
-- [x] **P2 — CI test identities cleaned (2026-11-27).** Repository-wide search for
-  the fixed test-password literal and the old corporate CI seed email found
-  9 hits. Both credential hits were removed: the corporate-looking `AUTH_SEED_ADMIN_*` pair
-  from the isolated CI compose file (no substitute address) and the password
-  fallback in the local/demo Keycloak provisioning script. The other 6 email
-  hits are non-CI identities kept with reasons: three application seed
-  constants (local/demo + production seed data), the local realm import, and
-  two documentation examples of OIDC claim/admin-membership behavior. CI still
-  generates `E2E_TEST_PASSWORD` per run in workflow env and passes it to the
-  isolated seed; the generated value is never written to a repo file or an
-  artifact. Demo provisioning now requires `RENOVATION_SEED_PASSWORD` and fails
-  before any `kcadm` call. `back/tests/test_e2e_seed_credentials.py` pins the
-  reserved `.test` identities, the actionable missing-password error and the
-  no-fallback contract. Verified: repo-wide grep finds no fixed test-password
-  literal; `uv run --directory back ruff check`, `ruff format --check` and `ty check`
-  green; 13 targeted backend tests pass; `bun run --cwd front typecheck` and
-  `bun run --cwd front test` (732) green; actionlint via
-  `rhysd/actionlint:1.7.7` and `docker compose -f infra/compose.ci.yaml config
-  --quiet` clean.
+- Renovation plan sorting is enabled for every leaf (server-side ordering for
+  the Infinity Scroll scope, multi-level persistence, stable SQL tie-breakers,
+  visible-export propagation). Export materialization preserves editable work
+  codes and invalidates old renderer artifacts; KPPK exports keep the grid's
+  merge-suppression state under active/restored filters and sorting.
+- XLSX export uses deflate level 6 (both writers expose `compresslevel`): 16–43%
+  smaller on 18 synthetic workloads at ~2× compression CPU. The target-host
+  full-scale gate (306k-row plan, ~3.3 GiB uncompressed worksheet, real job +
+  growing-file download, independent open on the target host) is still OPEN —
+  `docs/XLSX_EXPORT_SIZE_BASELINE.md`, «Target-host full-scale gate», with the
+  measured comparisons there.
+- No fixed test-password literal is committed: CI generates `E2E_TEST_PASSWORD`
+  per run and never writes it to a repo file or artifact; demo provisioning
+  requires `RENOVATION_SEED_PASSWORD` and fails before any `kcadm` call.
+  Contract — `back/tests/test_e2e_seed_credentials.py` and `front/AGENTS.md`.

@@ -11,8 +11,8 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 # Frontend rules (repo-level)
 
 HeroUI v3 reference and Next-version notes are above. Cross-stack domain rules
-live in `back/AGENTS.md`; contracts in `docs/API.md`, `docs/COLLAB.md`,
-`docs/GRID.md`, `docs/DATA-JOBS.md`.
+live in `back/AGENTS.md`; contracts in `docs/ARCHITECTURE.md` (API),
+`docs/COLLAB.md`, `docs/GRID.md`, `docs/DATA-JOBS.md`.
 
 ## Landmines
 
@@ -64,7 +64,7 @@ live in `back/AGENTS.md`; contracts in `docs/API.md`, `docs/COLLAB.md`,
     (`grid-clipboard.ts::rowsForSelectedIds`), not `rows.find` per selected id;
     that helper belongs to the raw-materials grid, NOT the plan grid.
     Rationale and static complexity map — `docs/FRONTEND-REFACTOR.md`,
-    «Phase 2.2/2.4»; disposable 94k fixture + paired browser results (no gain
+    «Keyed hot paths»; disposable 94k fixture + paired browser results (no gain
     claimed) — `docs/FRONTEND-AUDIT.md` §11.
 14. **Reduced motion:** every app-owned animation must become instant under
     `prefers-reduced-motion: reduce`; the policy lives in

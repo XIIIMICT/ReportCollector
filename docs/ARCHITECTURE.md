@@ -99,7 +99,7 @@ Optional/derived:
 - Session cookies require a valid HMAC, exactly two token segments, nonempty subject/issuer and a finite unexpired numeric timestamp; malformed signed payloads are rejected too.
 - `AUTH_SEED_ADMIN_EMAIL` + `AUTH_SEED_ADMIN_PASSWORD` — seed admin (password = hash for local login; the email activates on first Keycloak login).
 - Corporate-proxy compatibility is retained: backend dependency downloads allow insecure `pypi.org`/`files.pythonhosted.org`; frontend Bun build/dev stages use `NODE_TLS_REJECT_UNAUTHORIZED=0`. This is an explicit certificate-verification exception, not a security best practice. It is not inherited by the Node production runtime. Prefer a trusted corporate CA when available; do not remove the existing workaround without testing downloads behind the proxy.
-- Database migrations run from the release checkout on the host/CI with uv, not inside runtime images. See `docs/WORKFLOW.md` for the one-time guarded adoption of `0001_baseline` by existing installations.
+- Production migrations run from the **same `prod` image** as the deployed app via `just migrate-docker` (preflight first, no host uv/venv); the host path `just migrate` remains for developers and CI stands. Operator procedure — `docs/RUNBOOKS.md`, «Containerized migration». Legacy `0001_baseline` adoption is documented in `docs/WORKFLOW.md`.
 
 ## Data model (project «Сырьё», key `raw_materials`)
 

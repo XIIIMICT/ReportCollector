@@ -108,7 +108,7 @@ picks another interpreter (use `uv run pytest`); `npx` picks another resolver.
 - `docs/ARCHITECTURE.md` — diagram, env vars, data model, API, auth, deploy,
   monitoring and implemented invariants (canonical SMTP/mail section).
 - `docs/DATA-JOBS.md` — renovation import/preflight, durable jobs, streaming XLSX.
-- `docs/FRONTEND-REFACTOR.md` — frontend baseline measurements, deduplication progress, Zustand decision.
+- `docs/FRONTEND-REFACTOR.md` — frontend analyzer workflow, bundle comparison baseline, current CSS/store decisions, keyed grid hot paths and lint triage.
 - `docs/ACCESSIBILITY.md` — canonical axe strategy, WCAG findings/source fixes and the manual keyboard/focus review; screen-reader verification is OUT OF SCOPE by maintainer decision (2026-11-28) — do not claim a screen-reader audit.
 - `docs/DOMAINS.md` — КППК and Логистика data models.
 - `docs/RENOVATION-DESIGN.md` — service/router/API boundaries and query cost.

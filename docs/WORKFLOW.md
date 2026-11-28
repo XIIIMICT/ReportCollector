@@ -143,37 +143,30 @@ remains for developers (legacy, host deps).
 Operator procedure (image pinning, maintenance window, rollback, gate status) —
 `docs/RUNBOOKS.md`, «Containerized migration».
 
-### Framework upgrade audit (FastAPI 0.143 → 0.162, 2026-10-24)
+### FastAPI request-parsing contract (current)
 
-The 0.143 → 0.162 range is full of **breaking** changes to request parsing. Checked against this codebase — no code change is required, and none of the new features applies yet:
-
-| Change | Touches us? | Why |
-|---|---|---|
-| 0.162 / 0.147 / 0.149 — omitted or empty **form** fields become missing / `False` | no | the only `Form`/`File` inputs are two `UploadFile` `.xlsb`/`.xlsx` endpoints in `renovation/router.py`; there are no `Form(...)` fields, no form models, no OAuth2 form |
-| 0.153 / 0.158–0.161 — form **model** unions and combinations | no | no request models are parsed from forms |
-| 0.160 — a parameter model's `extra` config applies to sibling fields in the same location | no | query/header params are plain annotated scalars, not models; `extra="forbid"` exists only on **JSON body** schemas (`kppk/schemas.py`), which this change does not cover |
-| 0.151 — explicit JSON `null` ≠ omitted body value | no | handlers bind models directly (`payload: XRequest`) without optional body defaults; no client sends `null` to mean "use the default" |
-| 0.150 — unselected browser file input = missing | no | the import dialog requires a real file before the upload button enables; the endpoint 400s on a suffix other than `.xlsb`/`.xlsx` anyway |
-| 0.155 — `**extra` removed from `Path`/`Query`/`Header`/`Cookie`/`Body`/`Form`/`File` | no | grep finds no extra keyword on those parameters |
-| 0.146 / 0.145 — `root_path` deprecated, `openapi_prefix` removed | no | the app is served by plain Granian (Dockerfile) with nginx proxying `/api`; neither identifier appears in `back/` |
-| 0.152 / 0.156.x — header error `loc` uses the HTTP header name; `AliasChoices`/`Field` metadata fixes | beneficial | the identity headers (`X-ReportCollector-*`) now report their HTTP names in validation errors |
-| 0.156.8 — uploaded file position preserved when converting to bytes | beneficial | `GET/POST /plan/import/*` read the same `UploadFile` once (`await file.read()`), so we never depended on a re-read |
-| 0.144 — WebSocket support in security dependencies | not used | collab auth uses `Depends` in `collab/ws.py`, unchanged |
-
-Unused for now, worth remembering if the shape changes: **parameter models** (0.157/0.159) would let a router group its query flags into one model, and **`union` form models** (0.158–0.161) would replace hand-rolled "which payload did the client send" branching.
+The app uses plain Granian + nginx `/api` proxying, direct `payload: XRequest`
+body models and two `UploadFile` `.xlsb`/`.xlsx` endpoints; there are no
+`Form(...)` fields, form models, OAuth2 forms, `root_path`/`openapi_prefix`
+usages or `**extra` keywords on path/query/header parameters. This is the shape
+that was checked against the breaking request-parsing changes in FastAPI
+0.143 → 0.162; no code change was needed, and none of the new features applies
+yet. Re-check the contract on every FastAPI upgrade or if the request shape
+changes. The signed `X-ReportCollector-*` headers report their HTTP names in
+validation errors, and an uploaded file is read once (`await file.read()`)
+rather than re-read.
 
 ## Quality (what we check before delivery)
 
-### Renovation table-name migration (0013)
+### Renovation table names
 
-The application now uses `r_plans`, `r_plan_rows` and `r_reference_values`.
-Deploy the matching backend and migration together: stop old workers, back up
-PostgreSQL, run `just migrate`, then start the new workers and reload browser
-tabs (canonical collaboration cell keys changed too). An installation still at
-`0012_kppk_calendar_cost` has only the old `renovation_*` tables and will fail
-renovation reads with `UndefinedTableError: r_plans` until migrated. Do not
-reseed or recreate the schema to resolve this. Verify the migration revision,
-preserved row counts, `/api/renovation/meta` and `/api/renovation/plan/rows`.
+The application uses `r_plans`, `r_plan_rows` and `r_reference_values`; old
+`renovation_*` tables are gone. Deploy backend and migration together (stop
+workers, back up, `just migrate`, restart, reload tabs — canonical cell keys
+changed). An installation still on the old names fails renovation reads with
+`UndefinedTableError: r_plans`. Do not reseed to resolve it; a genuinely old
+database cannot be adopted after 0041 and must be rebuilt from a current release
+(«New database versus existing database» below).
 
 | Side | Lint | Format | Typecheck | Tests |
 |---|---|---|---|---|
@@ -212,7 +205,7 @@ Aggregators: `just lint`, `just typecheck`, `just test`, `just e2e`.
 - **Dialogs dismiss the same way everywhere.** Every `AlertDialog.Backdrop` and `Modal.Backdrop` carries `isDismissable` and `isKeyboardDismissDisabled={false}`: an open dialog always closes on Escape and on a click in the empty area, including while its action is pending. HeroUI's defaults are NOT uniform (`AlertDialog` blocks both, `Modal` allows both), so the props are set explicitly at each usage instead of inherited; never wrap the backdrop's `onOpenChange` in an `isPending` guard — that silently disables Escape exactly when the user wants out.
 - Unit tests — bun test (happy-dom), in `__tests__` next to the code.
 - **The oxlint plugins are enabled explicitly** (`front/oxlint.config.ts`): oxlint ships with only `unicorn`/`typescript`/`oxc`, so React, imports and the test helpers go unchecked by default — and an `eslint-disable` comment for a plugin that was never loaded is silently dead. Rule names are oxlint's own (`react/exhaustive-deps`, not `react-hooks/exhaustive-deps`). `vitest` is enabled, not `jest`: the runner is `bun test`.
-- **`react-perf` findings are hints, not debt.** They ask for memoized JSX props, which only pay off under `React.memo` — and there is no `memo()` anywhere in `front/src`: the project relies on **React Compiler** (`reactCompiler: true` in `next.config.ts`), which memoizes JSX props, object literals and arrow functions itself. Most of what is reported are attributes on DOM nodes (`style`, `onPointerDown` on a `<div>`), which have no prop comparison to lose. If the compiler is turned off, or a component starts using `memo()`, treat these 273 findings as real work instead of noise. The same applies to `eslint/no-await-in-loop` (sequential server requests on purpose) and `eslint/no-shadow` (inner `row`/`value` names).
+- **`react-perf` findings need classification, not a blanket verdict.** They ask for memoized JSX props, which only pay off under `React.memo` — and there is no `memo()` in `front/src`: the project relies on **React Compiler** (`reactCompiler: true` in `next.config.ts`), which memoizes JSX props, object literals and arrow functions itself. Test-harness findings, DOM intrinsic attributes and compiler-optimized functions are hints; findings inside functions where compiler 1.0.0 bails (`try`/`finally`) are real debt. The current rule/reason table is in `docs/FRONTEND-REFACTOR.md` §B2. The same distinction applies to `eslint/no-await-in-loop` (sequential server requests on purpose) and `eslint/no-shadow` (inner `row`/`value` names).
 - **«Maximum update depth exceeded» — the shape of it, and how to find it.** React aborts after ~50 nested updates when a component keeps calling `setState` from something that re-runs on every render. In this codebase it is almost always the **publish loop**, not a component bug:
   1. a section publishes its action state from an effect — `onExportState({ pending, onExport })`, `onUndoState({…})`, `onGridStatsChange(stats)` — building a **fresh object** each time;
   2. the workspace stores it (`setDictExportState(state)`) unconditionally, so React re-renders it;
@@ -343,18 +336,15 @@ prek executes each hook **inside that folder** — so every `entry` is a plain
 local command (`uv run ruff check --fix`, `bunx oxlint --fix`) and every `files`
 pattern is relative to it (`\.py$`, not `^back/.*\.py$`).
 
-**Hooks never touch the whole tree.** `ruff format`, `ruff check`, `oxfmt`,
-`oxlint` and `stylelint` receive exactly the STAGED files. A project-wide
-formatter rewrites whatever another agent has open, which turns an unrelated
-commit into somebody else's merge conflict — with several agents in one checkout
-that is the normal case, not the exception.
-
-**`ty check` and `bun typecheck` are `stages = ["manual"]`.** Both resolve
-imports across the whole package, so they cannot be narrowed to a file, and prek
-stashes the working tree to run them — which breaks every parallel agent and was
-the reason commits kept needing `--no-verify`. They still run in CI and through
-`just typecheck`; run them locally with `uv run --directory back ty check` /
-`bun run --cwd front typecheck`.
+**Formatters and linters see only staged files.** `ruff format`, `ruff check`,
+`ty check`, `oxfmt`, `oxlint` and `stylelint` receive exactly the STAGED files
+(shared hook policy, maintainer decision 2026-11-25); a project-wide formatter
+rewrites whatever another agent has open, which turns an unrelated commit into
+somebody else's merge conflict. `bun test` deliberately runs the whole suite —
+it is a fast (~5 s) regression net, not a formatter. Every checker also runs on
+the whole tree in CI, and there is no `manual` stage in any `prek.toml`. Run the
+type checkers locally with `uv run --directory back ty check` /
+`bun run --cwd front typecheck` or `just typecheck`.
 
 **`--no-verify` is a last resort, and it does NOT skip the formatters.** A commit
 made with it must be followed by `uv run --directory back ruff format` and
