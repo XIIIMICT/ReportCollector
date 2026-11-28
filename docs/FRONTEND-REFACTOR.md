@@ -607,3 +607,101 @@ recordings and the prepared stack; no performance claims are made here. Stage 9
 compared across the two independent deployments: support-button contracts,
 brand switchers and domain-specific theme tokens differ by product requirement,
 so no forced convergence was applied.
+
+## B2 — lint warning triage (2026-11-28)
+
+**STATIC** investigation (source, installed compiler, built chunks); no runtime
+performance claim is made. Baseline re-measured on this branch at `ce5ecd9`:
+`bun run --cwd front lint:check` → 0 errors, **688 warnings in 77 files** (same
+rule counts as the earlier B3 snapshot). After the fixes below: **636 warnings
+in 75 files**, still 0 errors and stylelint clean.
+
+### How "deferred by React Compiler" was verified
+
+- `next.config.ts` has `reactCompiler: true`; the production chunks contain the
+  compiler runtime (`__COMPILER_RUNTIME.c` → `useMemoCache`) and generated cache
+  guards, e.g. one chunk keeps a button with an inline `onPress: () => ...` behind
+  `cache[n] !== dep` instead of rebuilding it every render. The documentation's
+  "Compiler handles JSX props" claim is therefore true **for functions the
+  compiler actually optimizes**.
+- Installed `babel-plugin-react-compiler@1.0.0` was run over all 77 warning files
+  with `compilationMode: "infer"`, `target: "19"` and a `CompileSuccess` /
+  `CompileError` logger, using the Babel core shipped inside Next 16.4.6. It
+  reports per-function skip reasons and ranges; warnings were joined to those
+  ranges. This is instrumentation of the compiler, not a benchmark.
+- **Result that changes the verdict:** five stale
+  `eslint-disable-next-line react-hooks/exhaustive-deps` comments were hard
+  compiler bailouts ("one or more React ESLint rules were disabled") for the
+  whole enclosing component, including `renovation-grid.tsx`,
+  `renovation-workspace.tsx` and `data-grid.tsx`. Removing them (and replacing
+  the mount-only effects with refs) made `row-go-to-filter.tsx` compile fully;
+  the three large components still bail on `try`/`finally` constructs that
+  compiler 1.0.0 does not lower. Their `react-perf` warnings are therefore
+  **NOT deferred** and are reported as debt below, not dismissed.
+
+### Fixes (smallest source pattern, no policy change)
+
+- Removed all five `eslint-disable...exhaustive-deps` suppressions. The four
+  mount-only effects (row-go-to seed, three workspace themes) now capture their
+  input in `useRef` and read it inside the effect, preserving "apply once on
+  mount" semantics; `react-compiler-suppressions.test.ts` pins the invariant.
+- Added genuinely missing dependencies: `role` in the logistics create callback
+  (the worker branch could otherwise stay stale), `selectedPosition` in the
+  renovation grid's centre-position callback, and the three stabilization refs
+  in `use-remote-cell-maps.ts` (a regression test pins map identity across
+  identical presence heartbeats).
+- `column-filter-popover.tsx` reads the current filter through a ref mirror, so
+  its seed effect no longer depends on a caller-built object identity.
+- Stable default for `activeSorting` in `renovation-grid.tsx` instead of a fresh
+  `[]` on every render; `_ISSUE_LABELS` renamed to `ISSUE_LABELS`.
+- Extended the **existing** `no-underscore-dangle` allow list with the six
+  intentional grid row fields / e2e marker names (documented inline in
+  `front/oxlint.config.ts`) — 39 warnings removed, no severity changes.
+- No global `react-perf` change, no file-level disables, no added `useMemo`/
+  `useCallback`/`memo`, no backend change.
+
+### Remaining warnings by rule and reason
+
+| Rule | Count | Reason / verdict |
+|---|---:|---|
+| `react-perf(jsx-no-new-function-as-prop)` | 336 | 96 test harness, 45 DOM attribute, 67 compiler-memoized (deferred), 128 in functions where the compiler bails (debt, not deferred) |
+| `react-perf(jsx-no-new-object-as-prop)` | 79 | 28 test, 24 DOM, 8 deferred, 19 compiler-bailout debt |
+| `react-perf(jsx-no-jsx-as-prop)` | 43 | 5 test, 24 deferred, 14 bailout debt |
+| `react-perf(jsx-no-new-array-as-prop)` | 43 | 14 test, 15 deferred, 14 bailout debt |
+| `react(exhaustive-effect-dependencies)` | 37 | 31 in bailout functions, 6 in compiled source: mostly "extra dependencies" (perf hints) plus stable ref/module-function false positives; genuine missing deps were fixed above |
+| `eslint(no-shadow)` | 33 | 12 test, 21 bailout: inner aliases deliberately mirror the outer concept (`row`, `columns`, `grid`, `facets`); no value is captured from the outer binding before shadowing, so behaviour is unchanged |
+| `eslint(no-await-in-loop)` | 32 | 16 e2e steps, 10 bailout functions, 6 source writes: sequential awaits are required (file writes, server validation order, deterministic browser steps); `Promise.all` would reorder them |
+| `react-hooks(exhaustive-deps)` | 19 | all in bailout functions: stable `gridAdapter` (`useMemo([])`), stable setter functions and documented field-level deps in `smart-select.tsx`; adding whole objects would rebuild RevoGrid columns or the filter list |
+| `react(memo-dependencies)` | 14 | all in bailout functions: field-level object deps and stable refs; adding the whole object would recreate columns on every heartbeat (documented at the call sites) |
+| **Total** | **636** | 143 test-harness react-perf, 69 DOM react-perf, 114 deferred react-perf, 175 react-perf in bailout functions, 28 non-perf in tests, 95 non-perf in bailout functions, 12 non-perf elsewhere |
+
+**Still needing work (not a lint-policy problem):** the 175 `react-perf`
+findings inside compiler-bailout functions, chiefly the two grids and the
+renovation/raw-materials workspaces that React Compiler 1.0.0 cannot lower
+because of `try`/`finally`. Fixing them means restructuring those async
+composition roots, which would move RevoGrid callback identities and event
+ordering; deliberately not done here. Until then the blanket statement
+"all react-perf warnings are deferred" is false for those files.
+
+**Intentional / deferred (no work planned):** test-harness findings (tests are
+not a memoization boundary), DOM intrinsic attributes (no prop comparison to
+lose), and the 114 findings on custom-component props in compiled functions
+(compiler-generated cache guards verified above). No broad severity change was
+made; the six added allow-list names are the only narrow exceptions.
+
+### Browser check on this branch (PARTIAL, isolated)
+
+A local production build of THIS branch was served on `http://127.0.0.1:15001`,
+pointed at the untouched isolated-stand backend (`19000`) with the CI auth
+secret, and three targeted smoke cases were run:
+
+- `profile modal works with theme + password` — **passed** (theme mount effect);
+- `plan header filter priorities persist and facets use only earlier filters` —
+  **passed** (column-filter seed effect and facet ordering);
+- `production forms load and a price edit survives reload` — **BLOCKED**: it
+  fails at `.form-status__dot--online` because the shared stand backend allows
+  browser origins only from `http://127.0.0.1:15000`
+  (`infra/compose.ci.yaml` `BACKEND_CORS_ORIGINS`), so the collab WebSocket from
+  the temporary origin never connects. The stand front container was NOT
+  replaced; no backend/CORS config was changed. This is an environment blocker,
+  not a regression claim — the case passed on the stand in B3 (`docs/SMOKE-PRICE-EDIT-VERIFICATION.md`).

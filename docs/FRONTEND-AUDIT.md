@@ -86,7 +86,8 @@ toolchain; it matches the pattern already proven in DocMasker.
 ## 6. Validation (exact commands and outcomes)
 
 - `bun run --cwd front format:check` — 312 files, pass.
-- `bun run --cwd front lint:check` — 0 errors (688 pre-existing warnings), stylelint clean.
+- `bun run --cwd front lint:check` — 0 errors (688 pre-existing warnings at the audit baseline;
+  current triage count and classification in `docs/FRONTEND-REFACTOR.md` §B2), stylelint clean.
 - `bun run --cwd front typecheck` — no errors in 293 files.
 - `bun run --cwd front test` — **763 pass / 0 fail**, 2,212 `expect()` calls, 98 files.
 - `bun run --cwd front build` — compiled 668 ms, TS 486 ms, 4 static pages, 16 routes.
@@ -116,12 +117,13 @@ are local artifacts, not committed.
 - The ~94k-row plan fixture is absent (disposable DB has 4 plan rows / 67 links / 134
   movement rows): large-grid browser profiling, FPS/long-task and React Profiler evidence
   are BLOCKED, so no runtime speedup is claimed.
-- One pre-existing smoke failure (`price edit survives reload`) reproduced on pristine
-  head; needs a separate task with a prepared stand.
+- The historical smoke failure (`price edit survives reload`) is CLOSED AS DONE: root cause
+  and current/baseline evidence in `docs/SMOKE-PRICE-EDIT-VERIFICATION.md`.
 - 300/500-client presence, production-image stacks, target-hardware profiling, axe scan,
   manual WCAG review and visual regression for timing tokens were not performed; keyboard
   and focus assertions are not proof of full accessibility.
-- 688 oxlint warnings remain (React Compiler-deferred); changing lint policy is out of scope.
+- Remaining oxlint warnings are NOT uniformly compiler-deferred: see the rule/reason
+  classification in `docs/FRONTEND-REFACTOR.md` §B2. Lint policy was not weakened.
 
 ### Conditional phases — explicit status
 
@@ -162,8 +164,8 @@ are local artifacts, not committed.
 - **Already consistent:** Next 16.4.6 / React 19.3.1 / HeroUI 3.2.8 / TS 7.0.2; React
   Compiler with no blanket memoization; Turbopack `next analyze`; generated OpenAPI DTOs
   that are compile-time only; no runtime SDK; fail-closed validation of untrusted data.
-- **Meaningful inconsistency worth a separate task:** RC's 688 pre-existing oxlint
-  warnings vs DM's clean lint; RC's one pre-existing smoke failure; different coverage
+- **Meaningful inconsistency worth a separate task:** RC's remaining oxlint warnings
+  (classified in `docs/FRONTEND-REFACTOR.md` §B2) vs DM's clean lint; different coverage
   gates (RC 80% combined backend / DM 80% backend + 65% frontend are intentional).
 - **Dependencies:** no runtime library was added in either repo; RC removed a dead
   Webpack-only analyzer; both keep `swagger-typescript-api` as a pinned dev-only generator

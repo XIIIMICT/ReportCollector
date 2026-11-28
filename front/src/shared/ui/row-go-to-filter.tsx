@@ -86,6 +86,9 @@ export function RowGoToFilter({
     const popoverRef = useRef<HTMLElement | null>(null);
     const { isOpen, dismiss } = usePopoverDismiss(popoverRef, onClose);
     const settled = useRef(false);
+    // Seeding is mount-only: a later storage write by another table tab must
+    // not overwrite what the user is currently typing here.
+    const storedAtMountRef = useRef(stored);
 
     // Focus the row field once the popover has been painted. Doing it with
     // `autoFocus` focused the input mid-render of the parent, which react-aria
@@ -98,12 +101,12 @@ export function RowGoToFilter({
         const frame = window.requestAnimationFrame(() => {
             const input = inputRef.current;
             const columnField = columnInputRef.current;
-            if (input && stored?.row != null) input.value = String(stored.row);
-            if (columnField && stored?.column != null) columnField.value = String(stored.column);
+            const initial = storedAtMountRef.current;
+            if (input && initial?.row != null) input.value = String(initial.row);
+            if (columnField && initial?.column != null) columnField.value = String(initial.column);
             input?.focus();
         });
         return () => window.cancelAnimationFrame(frame);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
     /** Keep what the fields hold (an empty one clears its slot). */

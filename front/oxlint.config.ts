@@ -96,6 +96,16 @@ export default defineConfig({
                     "__changedFields",
                     "__missingComponents",
                     "__invalidFields",
+                    // Pinned-copy rows are synthetic grid rows with the same
+                    // collision-avoidance contract as the fields above: the
+                    // prefix keeps them out of the database column namespace.
+                    "__pinnedCopy",
+                    "__pinSourceId",
+                    "__pinNumber",
+                    "__summaryMerge",
+                    // E2E-only marker on `window`, installed by the reduced-motion
+                    // harness to record overlay animation events.
+                    "__overlayAnimations",
                 ],
             },
         ],
