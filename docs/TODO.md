@@ -335,13 +335,17 @@ in that repo. The target-host drill, off-host backup destination and live
   guard, programmatic range helpers) into `use-grid-selection-state.ts`. The
   React state itself stays in the component; the sorting helpers (imperative
   plugin push, restored sorting on mount, priority markers, active-sorting
-  notification) then moved into `use-grid-sorting.ts`. The remaining action-bar
-  wiring stayed in `data-grid.tsx`, and no dependency list or effect registration
-  order changed. Gate: 767 unit tests, lint/typecheck/format, and the full smoke
+  notification) then moved into `use-grid-sorting.ts`; the pre-edit guards
+  (editability, value/reference normalization and the three `beforeEdit*`
+  handlers) then moved into `use-grid-edit-guards.ts`. `afterEdit` stays in the
+  component because it calls its module-local translate helpers. The remaining
+  action-bar wiring stayed in `data-grid.tsx`, and no dependency list or effect
+  registration order changed. Gate: 767 unit tests, lint/typecheck/format, and the full smoke
   (52 passed / 1 flaky after the clipboard slice; 53 passed after the keyboard
   slice; 52 passed / 1 unrelated axe flaky after the event-wiring slice;
   51 passed / 2 flaky after the selection slice; 53 passed after the sorting
-  slice) on a seeded isolated prod stack plus Chrome spot checks (cell selection
+  slice; 53 passed after the edit-guard slice) on a seeded isolated prod stack
+  plus Chrome spot checks (cell selection
   label, Escape clearing the published range, sort priority marker, zero console
   errors).
   Data loading, collaboration, commit/undo, dialog composition and the remaining
