@@ -83,10 +83,11 @@ base route CSS list. No bundle improvement is claimed.
   capture-phase keyboard shortcuts in `use-grid-keyboard.ts`, and the global
   copy/paste/range/focus/outside-pointer wiring in `use-grid-global-events.ts`,
   and the selection-state cluster in `use-grid-selection-state.ts` (the React
-  state stays in the component). All four are verbatim extractions with explicit
-  inputs, so the remaining action-bar wiring, all dependency lists and the
-  effect registration order in `data-grid.tsx` are unchanged. See `docs/TODO.md`
-  §5.2/5.3 for the owner-approved smoke gate used for these stateful slices.
+  state stays in the component), plus the sorting helpers in `use-grid-sorting.ts`.
+  All five are verbatim extractions with explicit inputs, so the remaining
+  action-bar wiring, all dependency lists and the effect registration order in
+  `data-grid.tsx` are unchanged. See `docs/TODO.md` §5.2/5.3 for the
+  owner-approved smoke gate used for these stateful slices.
 - **HTTP DTOs and typed errors** are canonical in `docs/ARCHITECTURE.md`
   («API», «Errors»). Generated DTOs are compile-time only; the strict JSON
   boundary and `X-Request-ID` contract live there, not in this file.
