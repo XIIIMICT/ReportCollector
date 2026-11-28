@@ -326,11 +326,13 @@ in that repo. The target-host drill, off-host backup destination and live
   boundaries are extracted and tested. On 2026-11-28 the owner chose to resume
   stateful splits under the **smoke gate**, explicitly deviating from the
   large-plan-e2e acceptance recorded below: that harness needs a dedicated
-  94k-row stand and is not available here. First slice: `DataGrid`'s copy/cut/
-  paste callbacks moved verbatim into `use-grid-clipboard.ts`; the native-event,
-  keyboard and action-bar wiring stayed in `data-grid.tsx`, and no dependency
-  list changed. Gate: 767 unit tests, lint/typecheck/format, and the full smoke
-  (52 passed / 1 flaky on a seeded isolated prod stack) plus Chrome spot checks.
+  94k-row stand and is not available here. First slices: `DataGrid`'s copy/cut/
+  paste callbacks moved verbatim into `use-grid-clipboard.ts`, then the
+  capture-phase keyboard shortcut effect into `use-grid-keyboard.ts`. The
+  remaining native-event and action-bar wiring stayed in `data-grid.tsx`, and no
+  dependency list changed. Gate: 767 unit tests, lint/typecheck/format, and the
+  full smoke (52 passed / 1 flaky after the clipboard slice; 53 passed after the
+  keyboard slice) on a seeded isolated prod stack plus Chrome spot checks.
   Data loading, collaboration, commit/undo, dialog composition and the remaining
   imperative selection/scroll integration stay in place; every further slice
   must repeat the same gate and keep callback identity and RevoGrid event order.
