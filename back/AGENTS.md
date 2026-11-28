@@ -129,5 +129,8 @@ contracts. Keep one home per fact.
 - `just seed-kppk` / `just seed-logistics` are scoped as described above;
   `just seed-dev-dict` is **local or isolated CI DB only**, never prod.
 - Migration connection has `lock_timeout=30s`. Never edit an applied migration.
+- Prod path: `just migrate-docker` uses the same `prod` image (now carrying
+  `migrations/` + `alembic.ini`), preflights host/port/schema and refuses the
+  local compose DB without `ALLOW_LOCAL_DB=1`. Runbook — `docs/RUNBOOKS.md`.
 - Legacy head `0015_plan_row_col_218` adoption is unsupported after 0041;
   live DB is 0040+. Details — `docs/WORKFLOW.md`.

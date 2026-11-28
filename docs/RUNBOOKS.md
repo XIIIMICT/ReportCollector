@@ -100,6 +100,124 @@ therefore needs `CREATEDB` (the local `postgres` superuser has it).
 Never restore over the live database in place: restore to a new database,
 verify, then switch the connection.
 
+## Containerized migration (one-off prod image)
+
+Operator path for schema changes: no `uv`/dev venv on the host. The `prod`
+image carries `migrations/` and `alembic.ini` (no separate `migrate` target or
+image to pull), so the one-off container is **the same image as the deployed
+app**. `just migrate` stays as the legacy developer path.
+
+### Pin the image first
+
+Deployment publishes a tested image archive tagged with the release SHA; images
+are not rebuilt after tests (`docs/WORKFLOW.md`). Identify the digest actually
+deployed and use that exact tag/digest for the migration container:
+
+```sh
+docker inspect --format '{{.Image}}' rc-back          # image id used by the running app
+docker image inspect --format '{{json .RepoDigests}}' <image-id>
+# Load/use the tested archive for that SHA; do NOT build from a different commit.
+# Confirm compose's `back` image is the pinned one (docker compose --profile prod images);
+# `docker compose run` builds only when the image is missing — never pass --build here.
+```
+
+### Target contract (preflight)
+
+Secrets stay in the root `.env` (`env_file` in `compose.yaml`); no new secret
+store and no GitHub Secrets for the production DB. For an external DB set
+`POSTGRES_HOST_DOCKER` to its address in `.env` (compose maps it to
+`POSTGRES_HOST` inside the container). On a deliberate local compose target,
+set `ALLOW_LOCAL_DB=1` explicitly.
+
+`python -m src.scripts.migration_preflight` prints **host / port / database /
+schema / resolution source** and never a password or full DSN. It exits `2`
+and refuses to continue when the target is still the local compose `postgres`
+service and `ALLOW_LOCAL_DB != 1`. `just migrate-docker` runs this check first;
+`just` stops on a non-zero exit, so the upgrade never starts.
+
+`--no-deps` is mandatory for the one-off `back` container: `front` has
+`depends_on: back`, and a plain `run` would start/recreate unrelated services.
+The app workers themselves are **not** stopped by this command — that is the
+maintenance-window step below.
+
+### Exact commands (maintenance window)
+
+1. Announce the window, stop/scale down all app workers, confirm no import job
+   is pending, and take + verify a fresh dump before any schema change
+   (`just backup-now`, `just backup-drill`; `docs/RUNBOOKS.md` above).
+2. Pin the image as shown above. All commands below run from the repo root
+   against the same loaded image.
+
+   ```sh
+   just migrate-docker-current          # preflight + alembic current (read-only)
+   docker compose --profile prod run --rm --no-deps back \
+     python -m src.scripts.audit_plan_work_code_duplicates --format json
+   # equivalent explicit form, when overriding the target for one command:
+   docker compose --profile prod run --rm --no-deps \
+     -e POSTGRES_HOST_DOCKER=<prod-db-host> -e POSTGRES_PORT=5432 \
+     back python -m src.scripts.migration_preflight
+   ```
+
+3. Apply and verify (the tool always runs to `head`):
+
+   ```sh
+   just migrate-docker                  # preflight, then python -m migrations.upgrade
+   just migrate-docker-current          # assert the expected revision
+   docker compose --profile prod up -d --no-build back front
+   ```
+
+Step 2's audit is the read-only gate for 0042/0043; step 3 does not clean data
+or delete rows. Restart workers only after the version check.
+
+### Timeouts and concurrency
+
+The connection sets `lock_timeout=30s` (hard-coded in both
+`migrations/upgrade.py` and `migrations/env.py`; `DATABASE_LOCK_TIMEOUT_MS` in
+`.env` does not change it) and inherits `statement_timeout=60000`. A blocked
+migration **fails loudly** after 30 s rather than queueing — keep workers
+stopped during the window. Heavy table rebuilds (0041) also need free disk and
+WAL headroom (`docs/WORKFLOW.md`). One migrator at a time: a second runner
+waits on the `alembic_version` lock and then fails on the same timeout.
+
+### 0042 / 0043 gate — read-only audit, no automatic cleanup
+
+Migration 0042 creates `uq_r_plan_rows_plan_work_or_repair_code` with a plain
+`CREATE UNIQUE INDEX` (no `IF NOT EXISTS`); it fails on any duplicate. 0043 is
+a linear child and inherits the gate. There is **no stop-at-0041 option**: the
+wrapper calls `command.upgrade(config, "head")`, so a live rollout with
+duplicates present fails, with the transaction rolled back.
+
+The published audit (`src.scripts.audit_plan_work_code_duplicates`) runs
+`SELECT`-only under `SET TRANSACTION READ ONLY`, exits non-zero when duplicates
+exist, and `--dry-run` merely prints a commented SQL template. It never picks
+a surviving row and never deletes, updates or seeds anything. Duplicate
+cleanup is a reviewed maintainer data change; this tool and this change do not
+perform it. Exact status and procedure — `docs/DATA-JOBS.md`,
+«Work-code uniqueness rollout» / «Plan work-code revision rollout».
+
+### Rollback
+
+Preferred rollback is the backup path from «Restore procedure»: restore the
+verified pre-migration dump into a **new** database, verify, switch the app
+connection, and redeploy the previous image digest. Do not restore in place.
+Do not run baseline downgrade on a populated database (it drops application
+tables). Targeted downgrades exist — 0042 drops only the index, 0043 drops the
+triggers/function/column (`docs/DATA-JOBS.md`) — but they are operator
+decisions, not part of this runbook's automatic behavior.
+
+### CI smoke (disposable stand only)
+
+`.github/workflows/nightly.yaml` has a `Nightly Docker migration smoke` job:
+it builds the `prod` image, creates two throwaway schemas in the disposable CI
+Postgres, seeds the dict fixture into the throwaway dict schema, runs the same
+preflight + `python -m migrations.upgrade` to `head`, asserts
+`alembic current` is `0043_plan_work_code_revision`, and drops both schemas in
+a `finally`/`trap`. The local target is explicitly confirmed with
+`ALLOW_LOCAL_DB=1` **because it is the disposable CI compose postgres**. It
+never touches the shared `rc` schema, any persistent database or a
+non-disposable environment, and it is not a required PR gate (branch protection
+still requires only `CI required` from `ci.yaml`).
+
 ## Drill cadence and trigger
 
 - Automatic: weekly as in the table above.

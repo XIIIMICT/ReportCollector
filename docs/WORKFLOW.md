@@ -15,7 +15,7 @@ Use Bun 1.4.x (CI and Docker use the 1.4 release line), Python 3.15 and Node 26 
 1. Copy the config: `cp .env.example .env` (root — single source). To run the front on the host additionally `cp .env.example front/.env.local`.
 2. Dependencies: `just deps` (`uv sync --directory back` + `bun install --cwd front`).
 3. DB and services: `just db-stand` (postgres+valkey), Keycloak if needed — `just auth-stand`.
-4. Migrations: `just migrate`. The migration connection runs with `lock_timeout=30s` (`back/migrations/env.py`) — if the app holds a lock (classic idle-in-transaction pool connection), the migration aborts with "canceling statement due to lock timeout" after 30s instead of hanging forever. On prod prefer running migrations with the app stopped/idle. Seed: `just seed` (**recreates the schema!** only with consent, never on prod). `alembic_version.version_num` is `TEXT` (migration `0020_alembic_version_text`) — Alembic's default is `VARCHAR(32)`, and a longer revision id used to fail the whole upgrade on the closing bookkeeping `UPDATE` (`value too long for type character varying(32)`) *after* the schema change had already run. Keep revision ids descriptive; there is no length limit now.
+4. Migrations: `just migrate` (legacy host path, needs `uv`) or `just migrate-docker` (operator path — one-off container from the same prod image; see «Containerized production migrations» below). The migration connection runs with `lock_timeout=30s` (`back/migrations/env.py`) — if the app holds a lock (classic idle-in-transaction pool connection), the migration aborts with "canceling statement due to lock timeout" after 30s instead of hanging forever. On prod prefer running migrations with the app stopped/idle. Seed: `just seed` (**recreates the schema!** only with consent, never on prod). `alembic_version.version_num` is `TEXT` (migration `0020_alembic_version_text`) — Alembic's default is `VARCHAR(32)`, and a longer revision id used to fail the whole upgrade on the closing bookkeeping `UPDATE` (`value too long for type character varying(32)`) *after* the schema change had already run. Keep revision ids descriptive; there is no length limit now.
 - Seeding «Ремонт» writes the static master data (assets, users, reference
   catalogs) and a **small deterministic demo plan of 4 rows** — no workbooks are
   parsed. `just seed-renovation` (`--renovation`) truncates and rebuilds those
@@ -117,6 +117,31 @@ About `POSTGRES_HOST`: on the server it's the real DB address (not localhost); `
 **Valkey in the dev stack:** `compose.yaml` overrides `VALKEY_URL=redis://valkey:6379/0` for `back-dev` (the compose service on the same network); the prod profile now does the same by default, with `VALKEY_URL_DOCKER` as the explicit override for an external server. Valkey has **no host publication** — don't point any container at `host.docker.internal` (Docker Desktop's VM loopback times out under load with `valkey.exceptions.TimeoutError` and breaks collab presence/locks). Host-side Valkey checks use the isolated CI stand's `127.0.0.1:16379/15`, never DB 0.
 
 **Postgres in the dev stack:** `compose.yaml` likewise pins `POSTGRES_HOST=postgres` for both app profiles (prod and dev). The `rc-postgres` container is on both `rc-net` and `rc-net-dev`, so the service name resolves inside the dev network, like `valkey`. The `.env` value stays `localhost`/`host.docker.internal` for **host** runs (`just back`/`just front`, seeds, tests); inside a container `localhost` is the container itself — the symptom is `/health` 200 but every DB-backed request (e.g. `GET /api/me`) returns **500** with `ConnectionRefusedError: [Errno 111]`. After changing this, recreate the container (`docker compose --profile dev up -d back-dev`).
+
+### Containerized production migrations (`just migrate-docker`)
+
+`back/Dockerfile` copies `migrations/` and `alembic.ini` into the **existing
+`prod` target** — no separate `migrate` target/tag and no second image to pull.
+The one-off container therefore runs the byte-identical image (same `src/` and
+`.venv/`) as the deployed app. `dev` stays lean; CI/nightly smoke builds `prod`.
+
+`python -m migrations.upgrade` is unchanged: it always goes to `head` (including
+0042 and 0043), keeps the wrapper's pruning/stamping and the 30 s lock guard.
+There is **no stop-at-0041 mode and no automatic row deletion**. The read-only
+duplicate audit (`src.scripts.audit_plan_work_code_duplicates`) runs from the
+same image; cleaning live duplicates stays a reviewed maintainer data change
+(`docs/DATA-JOBS.md`).
+
+`just migrate-docker` runs `src.scripts.migration_preflight` first, then the
+upgrade, via `docker compose --profile prod run --rm --no-deps`. The preflight
+prints host/port/schema (never a password) and **refuses** the local compose
+`postgres` service unless `ALLOW_LOCAL_DB=1`; set `POSTGRES_HOST_DOCKER` to the
+external DB address for prod. `just migrate-docker-current` prints
+`alembic current` behind the same preflight. The host-based `just migrate`
+remains for developers (legacy, host deps).
+
+Operator procedure (image pinning, maintenance window, rollback, gate status) —
+`docs/RUNBOOKS.md`, «Containerized migration».
 
 ### Framework upgrade audit (FastAPI 0.143 → 0.162, 2026-10-24)
 
@@ -239,6 +264,7 @@ Keycloak-specific SSO checks and large-workbook performance checks remain explic
 
 - **Schedule:** `17 3 * * *` — daily 03:17 UTC, off-peak for the European working day and clear of the 02:00 UTC backup / 03:00 UTC Sunday restore drill (`docs/RUNBOOKS.md`). `workflow_dispatch` runs the same jobs from any branch. A scheduled run executes only from the **default branch**, so the first real night cannot be observed until this file is merged and pushed; a green local validation run is not evidence that a night passed.
 - **Jobs:** `Nightly workflow and Compose validation` (pinned `rhysd/actionlint:1.7.7`, both compose files); `Nightly backend (memory|valkey)` — the full pytest matrix with the same disposable Postgres 18 / Valkey 8 services, env and coverage flags as `ci.yaml`; `Nightly combined backend coverage` — merges both legs and enforces the same 80% floor; `Nightly dependency audit and freshness (report-only)`; `Nightly gitleaks (existing green gate)`; `Nightly production image smoke` — builds both prod images and runs the Playwright `smoke` project on the isolated CI stand; `Nightly k6 load (scaled-down)` — all five `load/` scripts with fixed N=20 / 30 s inputs (not a 300-client certification).
+- **`Nightly Docker migration smoke`:** builds the `prod` image and runs the one-off preflight + `migrations.upgrade` to `head` in two throwaway schemas (app + dict fixture) on the disposable CI Postgres, asserts `alembic current = 0043_plan_work_code_revision`, then drops both schemas. It never touches `rc` or a persistent/non-disposable DB; `ALLOW_LOCAL_DB=1` there confirms only the disposable compose target. Not a required PR gate. Details — `docs/RUNBOOKS.md`, «Containerized migration».
 - **Security policy (day one):** `pip-audit` and `bun audit` are **REPORT-ONLY**. They audit the exact locked runtime set (`uv export --directory back --locked --no-dev --no-hashes` → `pip-audit --no-deps`) and the frozen frontend lockfile; exit codes go to `nightly-dependency-reports/scan-status.txt` and the step summary and never fail the job. Promote them to blocking only after a clean baseline and owner approval. `bun audit` skips the three `@revolist/*` trial packages (their private registry answers 404) — a known coverage gap, not a clean bill of health. gitleaks stays **blocking** because it is already a green per-PR gate; it is reused unchanged. No runtime dependency is added: `pip-audit` is fetched ephemerally with `uvx --from pip-audit==2.10.1`.
 - **Artifacts:** `nightly-backend-reports-{memory,valkey}` (JUnit, XML coverage, raw coverage data), `nightly-backend-coverage-combined`, `nightly-dependency-reports` (exported locked runtime requirements, pip-audit JSON, bun audit JSON + stderr, `uv tree --outdated`, `bun outdated`, status), `nightly-browser-and-container-reports` (Playwright HTML, test results, container logs) and `nightly-k6-load-baseline` (five k6 logs + container logs). All use **7-day retention**, matching `ci.yaml`; the isolated compose stack is removed even on failure.
 - **Dispatch:** `gh workflow run nightly.yaml` (any branch); inspect with `gh run list --workflow=nightly.yaml` and `gh run view --log-failed`. A manual nightly does not change branch protection either.
@@ -262,7 +288,7 @@ The 2026-09-07 consolidation replaces the fifteen historical revisions with the 
 - **The wrapper prunes the retired chain's revision files first.** A checkout updated in place (a plain `git pull`, which never deletes files) keeps the fifteen deleted revisions as untracked files; because the new chain reuses some numbers, Alembic would see several heads and fail with «Multiple head revisions are present for given argument 'head'». `migrations.upgrade`/`adopt_baseline` therefore delete exactly the known historical filenames (and their stale bytecode) before reading `migrations/versions`. An unexpected extra revision is left in place, so a genuine conflict still surfaces.
 - **Already adopted database:** use `just migrate` normally. Never run baseline downgrade on a populated database: it drops application tables. Restore the backup and previous release for rollback of the transition.
 
-Migrations and Alembic configuration are **not copied into runtime Docker images**. Run them on the host/CI with uv and the same release checkout before starting application containers. Tests cover an empty upgrade/downgrade roundtrip, all-column business-data snapshots before/after adoption, rollback of completed DDL/sequences/defaults/revision markers, and refusal of revision/schema/enum drift. These fixtures reproduce the known legacy schema variants; they are not a restored production backup. Production adoption itself remains an operator action; CI does not connect to production.
+Migrations and `alembic.ini` are now copied into the **`prod` runtime image** so the one-off container is the same image as the deployed app (see «Containerized production migrations»). The older host/CI path (`just migrate`, or `uv run … -m migrations.upgrade` with the same release checkout) is still supported but is the legacy/host-deps route. Tests cover an empty upgrade/downgrade roundtrip, all-column business-data snapshots before/after adoption, rollback of completed DDL/sequences/defaults/revision markers, and refusal of revision/schema/enum drift. These fixtures reproduce the known legacy schema variants; they are not a restored production backup. Production adoption itself remains an operator action; CI does not connect to production.
 
 ### Transactional journal upgrade
 
