@@ -10,7 +10,9 @@ are intentionally left intact.
 **Claims discipline:** the scans below are a regression net for a subset of
 WCAG rules. Passing them does **not** mean the application is accessible.
 Screen-reader verification is **BLOCKED** (§4), and no assistive-technology or
-target-hardware matrix run was performed.
+target-hardware matrix run was performed. Final status (2026-11-28): C1/C2
+**DONE** with that human gate open; the FINAL FULL SMOKE of a CI front image
+rebuilt from current dev is **53 passed / 0 failed** (§5).
 
 ## 1. Tooling decision (maintainer decision C1)
 
@@ -146,16 +148,22 @@ wrong were corrected.
 
 ## 5. Verification summary
 
+- **FINAL FULL SMOKE (2026-11-28, current dev `ed953db`):** the CI front image
+  was rebuilt from current dev and the full smoke project was run —
+  **53 passed / 0 failed, `EXIT=0`** in 2.2 min. Command:
+  `E2E_BASE_URL=http://127.0.0.1:16000 E2E_TEST_PASSWORD=<reserved fixture> KEYCLOAK_ENABLED=false bun run --cwd front test:e2e --project=smoke`.
+  This supersedes the 52/53 result recorded below.
 - `bun run --cwd front test:e2e --project=smoke smoke.spec.ts -g "axe"`: 5/5
   against a locally built production server of THIS branch (proxied to the
   isolated backend at `127.0.0.1:19000`) and 5/5 against the isolated stand
   `E2E_BASE_URL=http://127.0.0.1:16000`.
-- Full `test:e2e --project=smoke` on the isolated stand: 52/53. The only
-  failure is the raw-materials unselected-tab `color-contrast` scan: that
-  stand's front image predates fixes 7/8 above and is NOT built from this
-  branch (its DOM already contains unrelated ahead-of-branch a11y fixes).
-  It must be rebuilt from this commit before its smoke result is treated as
-  source evidence. A repeat run produced the same single failure.
+- Historical, superseded: full `test:e2e --project=smoke` on the isolated stand
+  returned 52/53. The only failure was the raw-materials unselected-tab
+  `color-contrast` scan because that stand's front image predated fixes 7/8
+  above and was NOT built from this branch (its DOM already contained unrelated
+  ahead-of-branch a11y fixes). A repeat run produced the same single failure.
+  The cause was the **stale front image, not a product defect**; the
+  rebuilt-image run above is the final source evidence.
 - A full run against the local branch build cannot validate the collaboration
   cases: the back end's CORS/WS origin is pinned to the stand origin, so the
   editor/collab fixtures there are unavailable. The five axe cases and all
