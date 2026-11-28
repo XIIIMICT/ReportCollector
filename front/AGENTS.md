@@ -61,9 +61,11 @@ live in `back/AGENTS.md`; contracts in `docs/API.md`, `docs/COLLAB.md`,
     (`renovation-workspace-view.ts::remoteCellPatchesByRow`) and resolving them
     through the loaded-window mirror — never a loaded-rows × mergeable-fields
     scan per frame. Resolve row-header copy selections with one id map
-    (`grid-clipboard.ts::rowsForSelectedIds`), not `rows.find` per selected id.
-    Rationale, static complexity map and the BLOCKED large-plan profiling —
-    `docs/FRONTEND-REFACTOR.md`, «Phase 2.2/2.4».
+    (`grid-clipboard.ts::rowsForSelectedIds`), not `rows.find` per selected id;
+    that helper belongs to the raw-materials grid, NOT the plan grid.
+    Rationale and static complexity map — `docs/FRONTEND-REFACTOR.md`,
+    «Phase 2.2/2.4»; disposable 94k fixture + paired browser results (no gain
+    claimed) — `docs/FRONTEND-AUDIT.md` §11.
 14. **Reduced motion:** every app-owned animation must become instant under
     `prefers-reduced-motion: reduce`; the policy lives in
     `src/app/styles/11-reduced-motion.css` (imported last). It also carries the

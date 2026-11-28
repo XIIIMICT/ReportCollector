@@ -258,10 +258,11 @@ different milestones. Do not reopen the explicit product deferrals below.
     Row-header copy no longer does `rows.find` per selected id (O(S·N) →
     O(N+S)), and the plan's `cell:changed` apply no longer scans every loaded
     row × mergeable field (O(W·F) → O(R+W)). Static review + 11 unit/property
-    tests; all front checks and `prek run --all-files` green. Details, rejected
-    alternatives and the BLOCKED 94k-row profiling —
-    `docs/FRONTEND-REFACTOR.md`, «Phase 2.2/2.4». Browser traces, E2E and remote
-    marker counts remain open: no prepared stack or large fixture here.
+    tests; all front checks and `prek run --all-files` green. Details and
+    rejected alternatives — `docs/FRONTEND-REFACTOR.md`, «Phase 2.2/2.4».
+    The 94k-row browser fixture/harness now exists and was run paired against
+    `8d65f24`; results overlap, so no measured gain — `docs/FRONTEND-AUDIT.md`
+    §11.
 - [x] **Facet totals come from the same grouped SQL scan** (Phase 6.1): generic
   columns return `totalWithoutSearch`/counts via window functions alongside the
   page; no second unsearched request remains for them.
@@ -271,19 +272,17 @@ different milestones. Do not reopen the explicit product deferrals below.
 - [x] **Import job UI re-attaches after a remount/reload** — `use-plan-import-job.ts`
   keeps the id in sessionStorage and resumes polling (test in
   `__tests__/use-plan-import-job.test.ts`).
-- [ ] Add authenticated cold/warm browser traces, long tasks, heap, scroll FPS
-  and a Turbopack-compatible route bundle report; establish regression budgets
-  from measured baselines. Keep multi-account Keycloak collaboration and
-  browser-only grid contracts in the browser gate. **No React DevTools /
-  Performance baseline was captured before the 2026-11-26 frontend refactor**,
-  so there is no retroactive before/after FPS or latency evidence; do not claim
-  such gains for the structural changes. Bundle before/after evidence is in the
-  workspace root `FRONTEND-AUDIT-FINAL-REPORT.md`. The Turbopack route bundle
-  report is now available via `bun run --cwd front analyze` (named snapshot +
-  JSONL graph in the gitignored `.next/diagnostics/analyze`; compact route
-  numbers — `docs/FRONTEND-REFACTOR.md`, detail —
-  `docs/FRONTEND-AUDIT-BASELINE.md` §3). Browser traces and regression budgets
-  remain open.
+- [x] **Authenticated cold/warm browser traces, long tasks, heap, scroll FPS**
+      were captured on a disposable 94k-row fixture with a paired parent build;
+      see `docs/FRONTEND-AUDIT.md` §11. No retroactive performance claim is made
+      for the 2026-11-26 structural refactor (no baseline existed then). Bundle
+      evidence comes from `bun run --cwd front analyze` (gitignored snapshot +
+      JSONL in `.next/diagnostics/analyze`; route numbers in
+      `docs/FRONTEND-REFACTOR.md`, detail in `docs/FRONTEND-AUDIT-BASELINE.md`
+      §3). Regression budgets are still not set: the paired run had overlapping
+      ranges.
+- [ ] Keep multi-account Keycloak collaboration and browser-only grid contracts
+  in the CI browser gate; the `ui-keycloak` project remains unstarted by CI.
 - [ ] **Frontend audit §5.2/5.3 — stateful decomposition (deferred).** The pure
   workspace selectors and grid geometry/header-chain/value-normalization
   boundaries are extracted and tested. Data loading, collaboration,

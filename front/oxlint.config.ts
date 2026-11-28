@@ -103,9 +103,13 @@ export default defineConfig({
                     "__pinSourceId",
                     "__pinNumber",
                     "__summaryMerge",
-                    // E2E-only marker on `window`, installed by the reduced-motion
-                    // harness to record overlay animation events.
+                    // E2E-only markers on `window`, installed by the reduced-motion
+                    // and large-plan profiling harnesses to record browser events.
                     "__overlayAnimations",
+                    "__rcPerf",
+                    "__rcStartFrames",
+                    "__rcStopFrames",
+                    "__REACT_DEVTOOLS_GLOBAL_HOOK__",
                 ],
             },
         ],
@@ -157,6 +161,15 @@ export default defineConfig({
                 // body to drive the hook from outside React — the point of the
                 // trick, not module-level state in a component.
                 "react/globals": "off",
+            },
+        },
+        {
+            // The large-plan profiler measures one deterministic browser step
+            // at a time (navigation → barrier → sample); parallel awaits would
+            // reorder the measurements, so this is intentional sequencing.
+            files: ["e2e/perf/**"],
+            rules: {
+                "no-await-in-loop": "off",
             },
         },
     ],
