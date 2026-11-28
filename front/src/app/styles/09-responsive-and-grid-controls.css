@@ -156,7 +156,15 @@
         padding-block: 0;
     }
 
+    /* Keep the name/email in the accessibility tree: `display: none` left the
+       avatar-only button with no accessible name at this width (axe
+       `button-name`, critical). Clip it visually instead. */
     .profile-pill__copy {
-        display: none;
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
     }
 }

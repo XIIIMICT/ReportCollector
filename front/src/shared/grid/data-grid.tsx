@@ -3437,6 +3437,10 @@ function DataGridInner(
             <Tooltip isOpen={remoteTooltip !== null}>
                 <Tooltip.Trigger
                     className="remote-cell-tooltip-trigger"
+                    // Positioning anchor for a programmatic tooltip, not a
+                    // command: keep it out of the a11y tree and tab order.
+                    role="presentation"
+                    tabIndex={-1}
                     style={{
                         left: remoteTooltip?.left ?? -1000,
                         top: remoteTooltip?.top ?? -1000,
@@ -3786,7 +3790,9 @@ function DataGridInner(
                     // the renovation plan).
                     right: verticalScrollbarLane > 0 ? verticalScrollbarLane : undefined,
                 }}
+                role="group"
                 aria-label="Горизонтальная прокрутка таблицы"
+                tabIndex={0}
                 onScroll={(event) => {
                     void gridRef.current?.scrollToCoordinate({
                         x: event.currentTarget.scrollLeft,

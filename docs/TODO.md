@@ -263,6 +263,16 @@ different milestones. Do not reopen the explicit product deferrals below.
     The 94k-row browser fixture/harness now exists and was run paired against
     `8d65f24`; results overlap, so no measured gain — `docs/FRONTEND-AUDIT.md`
     §11.
+- [x] **C1/C2 — automated WCAG coverage and manual keyboard/focus review
+  (2026-11-28).** `@axe-core/playwright` is DEV-only; five smoke cases scan the
+  shell, both workspaces, the funnel/menu overlays, the profile form + validation
+  and narrow viewports with explicit `wcag2a/2aa/21a/21aa` tags. All serious and
+  critical findings were fixed at source (tooltip/scrollbar semantics, hidden
+  dialog anchors, tab panels, decorative separators, token contrast, visible
+  focus, narrow-viewport accessible name). One RevoGrid `aria-owns` bookkeeping
+  row is narrowly excepted with an asserted proof; no rule was disabled.
+  Keyboard/focus outcomes and the **BLOCKED** screen-reader gate have one home
+  in `docs/ACCESSIBILITY.md`. Axe passing is not an accessibility claim.
 - [x] **Facet totals come from the same grouped SQL scan** (Phase 6.1): generic
   columns return `totalWithoutSearch`/counts via window functions alongside the
   page; no second unsearched request remains for them.

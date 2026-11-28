@@ -123,6 +123,9 @@ are local artifacts, not committed.
 - 300/500-client presence, production-image stacks, target-hardware profiling, axe scan,
   manual WCAG review and visual regression for timing tokens were not performed; keyboard
   and focus assertions are not proof of full accessibility.
+  **2026-11-28 update:** the axe scan and manual keyboard/focus review were subsequently
+  completed for ReportCollector (C1/C2); see `docs/ACCESSIBILITY.md`. The other items in
+  this bullet remain open, and screen-reader verification is still BLOCKED.
 - Remaining oxlint warnings are NOT uniformly compiler-deferred: see the rule/reason
   classification in `docs/FRONTEND-REFACTOR.md` §B2. Lint policy was not weakened.
 

@@ -1167,7 +1167,10 @@ export function ColumnFilterPopover({
                                 </span>
                             ) : null}
                         </ListBox.Item>
-                        <Separator className="smart-select__separator" />
+                        {/* Decorative dividers inside a ListBox: `separator` is
+                            not an allowed listbox child, and these carry no group
+                            semantics — the options themselves are flat. */}
+                        <Separator isDecorative className="smart-select__separator" />
                         {presets.map((preset) => (
                             <ListBox.Item
                                 key={PRESET_KEY_PREFIX + preset.value}
@@ -1180,7 +1183,7 @@ export function ColumnFilterPopover({
                             </ListBox.Item>
                         ))}
                         {presets.length > 0 ? (
-                            <Separator className="smart-select__separator" />
+                            <Separator isDecorative className="smart-select__separator" />
                         ) : null}
                         {hasNulls ? (
                             <ListBox.Item key={NULL_KEY} id={NULL_KEY} textValue="Пустые">
