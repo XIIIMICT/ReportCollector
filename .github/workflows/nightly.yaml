@@ -327,6 +327,61 @@ jobs:
         if: always()
         run: docker compose -f infra/compose.ci.yaml down --volumes --remove-orphans
 
+  migration_smoke:
+    name: Nightly Docker migration smoke
+    # NOT a required PR gate: branch protection requires only `CI required`
+    # from ci.yaml. Exercises the one-off container on a DISPOSABLE stand.
+    needs: config
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      SCHEMA: rc_mig_smoke_${{ github.run_id }}
+      DICT_SCHEMA: rc_mig_smoke_dict_${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - name: Build prod backend image
+        uses: docker/build-push-action@v7
+        with:
+          context: ./back
+          target: prod
+          load: true
+          tags: rc-back:ci
+          cache-from: type=gha,scope=back-nightly
+          cache-to: type=gha,mode=max,scope=back-nightly
+      - name: Create throwaway schemas on the disposable CI Postgres
+        run: |
+          docker compose -f infra/compose.ci.yaml up -d --wait --wait-timeout 120 postgres
+          docker compose -f infra/compose.ci.yaml exec -T postgres psql -U postgres -d rc_ci \
+            -v ON_ERROR_STOP=1 -c "CREATE SCHEMA IF NOT EXISTS \"$SCHEMA\"; CREATE SCHEMA IF NOT EXISTS \"$DICT_SCHEMA\";"
+      - name: Migrate to head in a throwaway schema
+        shell: bash
+        run: |
+          set -euo pipefail
+          cleanup() {
+            docker compose -f infra/compose.ci.yaml exec -T postgres psql -U postgres -d rc_ci \
+              -v ON_ERROR_STOP=1 \
+              -c "DROP SCHEMA IF EXISTS \"$SCHEMA\" CASCADE; DROP SCHEMA IF EXISTS \"$DICT_SCHEMA\" CASCADE;" || true
+          }
+          trap cleanup EXIT
+          compose() {
+            docker compose -f infra/compose.ci.yaml run --rm --no-deps \
+              -e POSTGRES_SCHEMA="$SCHEMA" \
+              -e LOGISTICS_DICT_SCHEMA="$DICT_SCHEMA" \
+              -e ALLOW_LOCAL_DB=1 \
+              "$@"
+          }
+          # The dict fixture lives in its own throwaway schema: migration 0035
+          # has FKs into it. The shared `rc` schema is never touched here.
+          compose back python -m src.scripts.seed_dev_dict --yes
+          compose back python -m src.scripts.migration_preflight
+          compose back python -m migrations.upgrade
+          compose back python -m alembic current | tee migration-current.txt
+          grep -q '0043_plan_work_code_revision' migration-current.txt
+      - name: Stop disposable Postgres
+        if: always()
+        run: docker compose -f infra/compose.ci.yaml down --volumes --remove-orphans
+
   load:
     name: Nightly k6 load (scaled-down)
     # Reuses load/ and the baseline job from load-baseline.yaml with fixed,

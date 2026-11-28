@@ -32,4 +32,11 @@ FROM pre-prod AS dev
 CMD ["sh", "-c", "exec granian --interface asgi --reload --reload-ignore-dirs logs src.main:app --host 0.0.0.0 --port \"$BACKEND_PORT\""]
 
 FROM pre-prod AS prod
+# The one-off migration container uses the SAME image as the deployed app: no
+# separate migrate target/tag to build or pull. Alembic and the runtime import
+# graph are already in .venv/src from pre-prod; only the revision files and the
+# Alembic config were missing. Adding them here costs a few KB. `dev` stays lean
+# (it derives from pre-prod); the migration smoke builds the `prod` target.
+COPY --chown=appuser:appgroup migrations/ migrations/
+COPY --chown=appuser:appgroup alembic.ini ./
 CMD ["sh", "-c", "exec granian --interface asgi src.main:app --host 0.0.0.0 --port \"$BACKEND_PORT\""]

@@ -136,9 +136,24 @@ seed-dev-dict:
 recompute-renovation-plan:
     uv run --directory back -m src.scripts.recompute_renovation_plan
 
-# Применение миграций к БД (alembic)
+# LEGACY / host-deps path. Kept for developers: needs `uv` + a synced back/.venv
+# on the host. Operators use `just migrate-docker` — same prod image, no host deps.
 migrate:
     uv run --directory back -m migrations.upgrade
+
+# Production one-off migration from the SAME image as the deployed app (no
+# migrate target, no second image). The first container prints the resolved
+# host/port/schema — never a password — and refuses the local compose postgres
+# unless ALLOW_LOCAL_DB=1 is set in the root .env. Pin the loaded image to the
+# deployed SHA/digest before running; exact commands — docs/RUNBOOKS.md.
+migrate-docker:
+    docker compose --profile prod run --rm --no-deps back python -m src.scripts.migration_preflight
+    docker compose --profile prod run --rm --no-deps back python -m migrations.upgrade
+
+# Read-only revision check through the same image and target contract.
+migrate-docker-current:
+    docker compose --profile prod run --rm --no-deps back python -m src.scripts.migration_preflight
+    docker compose --profile prod run --rm --no-deps back python -m alembic current
 
 # Генерация черновика новой миграции от моделей (alembic)
 revision message:

@@ -66,6 +66,18 @@ superseded by B1.
      «Work-code uniqueness rollout» and «RC-5 rollout evidence».
   0043 is a linear child of 0042 and inherits this gate; no shared or
   persistent environment has applied it.
+- [x] **Docker-based migration path (2026-11-28, this branch).** The `prod`
+  image now carries `migrations/` + `alembic.ini`; `just migrate-docker` runs a
+  target preflight (host/port/schema, no password, refuses the local compose DB
+  without `ALLOW_LOCAL_DB=1`) and a one-off `python -m migrations.upgrade` from
+  the SAME image; `just migrate-docker-current` prints `alembic current`. No
+  separate target/tag, no second image, no new secret store, no stop-at-0041,
+  no automatic row deletion. Nightly adds a throwaway-schema smoke that runs to
+  head (0042/0043 included) and drops its schemas. Exact commands, image
+  pinning and rollback — `docs/RUNBOOKS.md`, «Containerized migration».
+  **Live rollout is a separate gate:** no production migration was run here;
+  0042/0043 remain BLOCKED on maintainer duplicate cleanup, and no rows were
+  deleted. CI's required PR gates are unchanged.
   Gate C duplicates are part of the same problem: the whole import is still
   rejected when a workbook repeats a code; that behavior stays. Historical rows
   from older plan versions must NOT block a newer import — now enforced in both
