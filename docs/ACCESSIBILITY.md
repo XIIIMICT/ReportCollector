@@ -9,10 +9,12 @@ are intentionally left intact.
 
 **Claims discipline:** the scans below are a regression net for a subset of
 WCAG rules. Passing them does **not** mean the application is accessible.
-Screen-reader verification is **BLOCKED** (§4), and no assistive-technology or
-target-hardware matrix run was performed. Final status (2026-11-28): C1/C2
-**DONE** with that human gate open; the FINAL FULL SMOKE of a CI front image
-rebuilt from current dev is **53 passed / 0 failed** (§5).
+Screen-reader verification is OUT OF SCOPE by maintainer decision (2026-11-28);
+automated axe scans and manual keyboard/focus review are the agreed coverage.
+Do not claim a screen-reader audit. No assistive-technology or target-hardware
+matrix run was performed. Final status (2026-11-28): C1/C2 **DONE**; the FINAL
+FULL SMOKE of a CI front image rebuilt from current dev is **53 passed /
+0 failed** (§5).
 
 ## 1. Tooling decision (maintainer decision C1)
 
@@ -132,14 +134,14 @@ modal focus return) are used as supplied; no hand-built ARIA replaced them.
 Russian user-facing strings were preserved; only accessible names that were
 wrong were corrected.
 
-## 4. What is NOT verified — BLOCKED
+## 4. What is NOT verified
 
-- **Screen-reader verification: BLOCKED.** No NVDA, JAWS, VoiceOver or other
-  screen reader is available in this environment. Names, descriptions and
-  roles were checked structurally (automated scans plus the keyboard walk),
-  but actual announcement order, live-region behaviour and reading experience
-  remain an **OPEN** human gate. Do not describe this work as a screen-reader
-  audit.
+- **Screen-reader verification is OUT OF SCOPE by maintainer decision
+  (2026-11-28); automated axe scans and manual keyboard/focus review are the
+  agreed coverage. Do not claim a screen-reader audit.** No NVDA, JAWS,
+  VoiceOver or other screen reader was run; names, descriptions and roles were
+  checked structurally (automated scans plus the keyboard walk). No
+  announcement-order, live-region or reading-experience result is claimed.
 - axe cannot judge point-of-view contrast, meaningful reading order, focus
   purpose, or whether an accessible name is useful to a person. The scans are
   not a substitute for the manual review above.

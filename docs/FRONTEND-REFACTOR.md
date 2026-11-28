@@ -563,6 +563,12 @@ No before/after CSS swap was claimed because none was made.
   automated axe scan was added and no screen-reader/manual WCAG review was run.
   A clean axe run would still not prove keyboard/screen-reader usability; the
   tests above only cover the named interaction paths.
+  **2026-11-28 note:** this bullet records the state at the 2026-11-27 audit;
+  the axe scan and manual keyboard/focus review were completed later (C1/C2,
+  `docs/ACCESSIBILITY.md`). Screen-reader verification is OUT OF SCOPE by
+  maintainer decision (2026-11-28); automated axe scans and manual
+  keyboard/focus review are the agreed coverage. Do not claim a screen-reader
+  audit.
 
 ### Validation (MEASURED)
 

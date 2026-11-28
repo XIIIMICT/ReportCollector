@@ -16,7 +16,7 @@ One home per fact — full evidence stays in the owning doc, not here.
 | B1 — large fixture + browser profiling | **DONE** (no speedup claimed) | `b9fed49` (merged `656950f`); `back/src/scripts/seed_large_plan_fixture.py` + tests, `front/e2e/perf/large-plan.spec.ts`, `front/playwright.perf.config.ts`; paired synthetic 94k before/after (cold DCL 79 [65–91] → 71 [53–89] ms; first loaded row 583 → 538 ms cold, 565 → 565 ms warm; scroll RAF median 16.7 ms; collab 1k 762 [257–1,090] → 813 [533–1,128] ms, 10k 8,529 [4,832–14,771] → 8,903 [8,258–9,466] ms; heap medians 79.3 → 41.0 MB, GC not forced) — `docs/FRONTEND-AUDIT.md` §11 | Frontend perf: target-host drill; overlapping ranges → no speedup; unforced GC → no leak claim. |
 | B2 — oxlint triage | **DONE with residual** | `66dd5b8` (merged `071bb15`); 688 → 636 at merge, **642 on current dev `ed953db`** (+6 C1/C2 axe code), 0 errors; 5 compiler-bailout suppressions removed, real effect deps fixed — `docs/FRONTEND-REFACTOR.md` §B2 | Frontend: 175 `react-perf` findings in compiler-bailout functions are real debt; restructure only with RevoGrid-invariant tests; no global disable, no mass memo. |
 | B3 — known smoke failure | **DONE** | `docs/SMOKE-PRICE-EDIT-VERIFICATION.md`; fix merged `c39df43`; targeted 1/1 and full 48/48 on current dev; root cause scalar PATCH body + undo-state race | Ops: parent re-run BLOCKED (shared stand); retry only on a disposable stand. |
-| C1/C2 — accessibility | **DONE**, screen-reader **BLOCKED** | `85d6e6d` (merged `ed953db`); dev-only `@axe-core/playwright@4.14.1`, 5 axe scans WCAG 2/2.1 A/AA + keyboard walk, source fixes, one narrowly proved RevoGrid `aria-owns` exception; 48 → 53 tests in 10 specs; FINAL FULL SMOKE on a CI front image rebuilt from current dev: **53 passed / 0 failed, `EXIT=0`** (2.2 min, exact command in `docs/ACCESSIBILITY.md` §5); earlier 52/53 was a stale image | A11y owner: human NVDA/JAWS/VoiceOver gate remains open. |
+| C1/C2 — accessibility | **DONE**; screen-reader verification OUT OF SCOPE by maintainer decision (2026-11-28) | `85d6e6d` (merged `ed953db`); dev-only `@axe-core/playwright@4.14.1`, 5 axe scans WCAG 2/2.1 A/AA + keyboard walk, source fixes, one narrowly proved RevoGrid `aria-owns` exception; 48 → 53 tests in 10 specs; FINAL FULL SMOKE on a CI front image rebuilt from current dev: **53 passed / 0 failed, `EXIT=0`** (2.2 min, exact command in `docs/ACCESSIBILITY.md` §5); earlier 52/53 was a stale image | Automated axe scans and manual keyboard/focus review are the agreed coverage; do not claim a screen-reader audit. |
 | A1–A4 — DocMasker | A1/A2/A4 **CLOSED**, A3 **DEFERRED** | Sibling repo `docs/TODO.md` §§A1/A2/A4, `docs/DOCX_SUPPORT.md` §«Demasking input placeholder count», `docs/PERFORMANCE.md` §«Frontend bounded placeholder scan», `docs/ACCESSIBILITY.md` | DM maintainers: A3 job/sessionStorage validation deferred by maintainer decision, revisit after A1/A2/C1; details stay in that repo. |
 
 Cross-project (RC vs DM): shared Next 16.4.6 / React 19.3.1 / HeroUI 3.2.8 /
@@ -26,10 +26,13 @@ dev-only axe 4.14.1, smoke discovery guards, format/lint/typecheck/test/build
 scripts. Intentional differences: RC RevoGrid + WS collaboration, DM client DOCX
 preview/ZIP; do not unify state models or components. This round added dev-only
 axe in **both** repos, **no runtime dependency anywhere**, and no framework,
-state, animation or microfrontend package. Deferred/blocked: DM A3, screen-reader
-audits in both, RC's 175 compiler-bailout `react-perf` findings, target-host
-drills, off-host backup copies and live migrations. The historical note below
-that the large-plan e2e harness was unavailable is superseded by B1.
+state, animation or microfrontend package. Deferred/blocked: DM A3, RC's 175
+compiler-bailout `react-perf` findings, target-host drills, off-host backup
+copies and live migrations. Screen-reader verification is OUT OF SCOPE by
+maintainer decision (2026-11-28); automated axe scans and manual keyboard/focus
+review are the agreed coverage. Do not claim a screen-reader audit. The
+historical note below that the large-plan e2e harness was unavailable is
+superseded by B1.
 
 ## P0 — release acceptance and deployment
 
@@ -297,8 +300,10 @@ that the large-plan e2e harness was unavailable is superseded by B1.
   dialog anchors, tab panels, decorative separators, token contrast, visible
   focus, narrow-viewport accessible name). One RevoGrid `aria-owns` bookkeeping
   row is narrowly excepted with an asserted proof; no rule was disabled.
-  Keyboard/focus outcomes and the **BLOCKED** screen-reader gate have one home
-  in `docs/ACCESSIBILITY.md`. Axe passing is not an accessibility claim.
+  Keyboard/focus outcomes and the maintainer decision that screen-reader
+  verification is OUT OF SCOPE (2026-11-28) have one home in
+  `docs/ACCESSIBILITY.md`. Automated axe scans and manual keyboard/focus review
+  are the agreed coverage; do not claim a screen-reader audit.
 - [x] **Facet totals come from the same grouped SQL scan** (Phase 6.1): generic
   columns return `totalWithoutSearch`/counts via window functions alongside the
   page; no second unsearched request remains for them.

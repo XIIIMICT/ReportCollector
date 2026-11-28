@@ -83,7 +83,8 @@ live in `back/AGENTS.md`; contracts in `docs/API.md`, `docs/COLLAB.md`,
     custom scrollbar's `role="group"`, decorative list separators via
     `isDecorative`, the explicit focus outlines on switcher/selects/tabs, and
     the profile name in the a11y tree at narrow widths. Strategy, findings and
-    the BLOCKED screen-reader gate — `docs/ACCESSIBILITY.md`.
+    screen-reader verification OUT OF SCOPE by maintainer decision (2026-11-28)
+    — `docs/ACCESSIBILITY.md`.
 
 ## Working rules
 
