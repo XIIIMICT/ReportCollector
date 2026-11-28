@@ -73,7 +73,7 @@ the largest chunks are async, so no eager-split was justified.
 |---|---|---|
 | Splitting the ~1.5 MiB async chunk | Reject | It is absent from all initial route JS lists; no measured initial-load gain. |
 | `@next/bundle-analyzer` | Remove | Dead under Turbopack; `next analyze` is the installed-version analyzer. |
-| Web Worker for grid transforms | Reject | No measured main-thread blocking (94k fixture BLOCKED); transfer/copy cost unproven. |
+| Web Worker for grid transforms | Reject | The 94k fixture is no longer BLOCKED: the paired real-browser run in §11 shows overlapping ranges and no resolvable main-thread gain from the indexed paths; transfer/copy cost stays unproven. |
 | Zustand / Redux Toolkit / RxJS / TanStack Query / Framer Motion / RHF / virtualization / microfrontends | Reject | No measured cross-tree state, caching, stream or animation problem the current React/HeroUI/RevoGrid model cannot solve. |
 | Blanket memoization | Reject | React Compiler is enabled; explicit memo only where a semantic/perf benefit is demonstrated. |
 | Timing-token consolidation | Defer | No visual regression harness; prior refactor deliberately deferred it. |
@@ -180,9 +180,11 @@ are local artifacts, not committed.
 
 ## 11. B1 — large-workspace fixture and real-browser profiling (2026-11-28)
 
-Status: **partially done** — fixture, harness, discovery gate, cleanup guard and
-paired before/after runs are implemented and executed. No performance
-improvement is claimed: the paired numbers overlap.
+Status: **DONE (2026-11-28)** — fixture, harness, discovery gate, cleanup guard
+and paired before/after runs are implemented and executed. No performance
+improvement is claimed: the paired numbers overlap. Final item status and the
+cross-project comparison are indexed in §12 below; the measurements in this
+section are unchanged.
 
 ### 11.1 Data-loading model (STATIC + browser-verified)
 
@@ -299,3 +301,40 @@ all raw reports are outside Git.
   rc_perf_b1` succeeded and left zero schemas matching that name; a second
   `remove` on an unmarked schema and `verify` after removal both refused to
   proceed. `apply` refuses to replace or drop a schema without its marker.
+
+## 12. Follow-up remediation 2026-11-28 — FINAL status
+
+Index only: the dated evidence above and in each item's owning doc is not
+replaced or restated here.
+
+| Item | Final status | Durable evidence | Owner / next action |
+|---|---|---|---|
+| B1 — large fixture + real-browser profiling | **DONE** (no speedup claimed) | `b9fed49` (merged `656950f`); paired before/after table and limits in §11 | Frontend perf: target-host drill only; overlapping ranges and unforced GC forbid a gain or leak claim. |
+| B2 — oxlint triage | **DONE with residual** | `66dd5b8` (merged `071bb15`); rule/reason classification in `docs/FRONTEND-REFACTOR.md` §B2 | Frontend: 175 `react-perf` findings in React Compiler 1.0 `try`/`finally` bailout functions are real debt, not deferred; restructure only with RevoGrid-invariant tests. No global disable, no mass memo. |
+| B3 — known smoke failure | **DONE** | `docs/SMOKE-PRICE-EDIT-VERIFICATION.md`; fix merged as `c39df43`; targeted 1/1 and full 48/48 on current dev | Ops: parent re-run BLOCKED on the shared stand; retry only on a disposable stand. |
+| C1/C2 — accessibility | **DONE**, screen-reader **BLOCKED** | `85d6e6d` (merged `ed953db`); `docs/ACCESSIBILITY.md` §5 (FINAL FULL SMOKE 53 passed / 0 failed, `EXIT=0`) | A11y owner: human NVDA/JAWS/VoiceOver gate remains open; axe passing is not an accessibility claim. |
+| A1–A4 — DocMasker (sibling repo) | A1/A2/A4 **CLOSED**, A3 **DEFERRED** | Sibling `docs/TODO.md` §§A1/A2/A4, `docs/DOCX_SUPPORT.md`, `docs/PERFORMANCE.md`, `docs/ACCESSIBILITY.md` | DM maintainers: A3 job/sessionStorage validation revisits after A1/A2/C1 by maintainer decision; details stay in that repo. |
+
+B2 count reconciliation: 688 warnings at the audit baseline → 636 at merge
+`071bb15` → **642 on current `dev` (`ed953db`), 0 errors**; the +6 come from the
+C1/C2 axe scan code. Every remaining warning stays classified in
+`docs/FRONTEND-REFACTOR.md` §B2; lint policy was not weakened.
+
+### Cross-project comparison (RC vs DM, verified 2026-11-28)
+
+- **Shared conventions:** Next 16.4.6 / React 19.3.1 / HeroUI 3.2.8 / Tailwind
+  4.3.5 / TypeScript 7.0.2; React Compiler; `next analyze` Turbopack analyzer;
+  generated OpenAPI HTTP DTOs used as compile-time contracts only via pinned
+  dev-only `swagger-typescript-api@13.15.0`; dev-only
+  `@axe-core/playwright@4.14.1` for WCAG scans; smoke discovery guards;
+  format/lint/typecheck/test/build scripts.
+- **Intentional differences:** RC is a RevoGrid + WebSocket collaboration
+  workspace; DM is a client DOCX preview / ZIP workflow. Do not unify their
+  state models or components.
+- **Dependencies in this round:** dev-only axe in both repos; **no runtime
+  dependency added anywhere**; no framework, state, animation or microfrontend
+  package introduced.
+- **Explicitly deferred / blocked:** DM A3 job/sessionStorage validation
+  (maintainer decision, revisit after A1/A2/C1); screen-reader audits in both
+  repos; RC's 175 `react-perf` findings in compiler-bailout functions;
+  target-host drills; off-host backup copies; live migrations.
