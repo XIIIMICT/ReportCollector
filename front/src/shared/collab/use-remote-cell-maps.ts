@@ -57,7 +57,7 @@ export function useRemoteCellMaps(room: CollabRoom): RemoteCellMaps {
             result.set(key, { fullname: user.name || "", email: user.email || "" });
         }
         return stabilized(locksRef, locksKeyRef, result);
-    }, [room.lockedCells]);
+    }, [room.lockedCells, locksRef, locksKeyRef]);
 
     // Cells selected by other members (presence): they're also protected from
     // overwrite, same as leased ones.
@@ -80,7 +80,7 @@ export function useRemoteCellMaps(room: CollabRoom): RemoteCellMaps {
             }
         }
         return stabilized(presenceRef, presenceKeyRef, result);
-    }, [room.me?.userId, room.members]);
+    }, [room.me?.userId, room.members, presenceRef, presenceKeyRef]);
 
     // Cells where other members are: their presence ranges (canonical keys —
     // the same for everyone regardless of the column set) plus leased cells.
@@ -111,7 +111,7 @@ export function useRemoteCellMaps(room: CollabRoom): RemoteCellMaps {
             }
         }
         return stabilized(cellInfoRef, cellInfoKeyRef, result);
-    }, [room.lockedCells, room.me?.userId, room.members]);
+    }, [room.lockedCells, room.me?.userId, room.members, cellInfoRef, cellInfoKeyRef]);
 
     return { remoteLocks, remotePresence, remoteCellInfo };
 }

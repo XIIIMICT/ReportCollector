@@ -300,6 +300,9 @@ export type RenovationGridProps = {
     onOpenRowFilter?: (anchor: DOMRect) => void;
 };
 
+/** Stable default: a fresh `[]` here would defeat the sorting memo downstream. */
+const EMPTY_ACTIVE_SORTING: readonly RenovationSortColumn[] = [];
+
 /** One live update of an already-loaded row (grid index + changed fields). */
 export type RenovationRowPatch = {
     index: number;
@@ -381,7 +384,7 @@ function RenovationGridInner(
         onCenterPositionChange,
         scrollToPosition,
         activeFilterColumns,
-        activeSorting = [],
+        activeSorting = EMPTY_ACTIVE_SORTING,
         onSortColumn,
         onOpenColumnFilter,
         onOpenRowFilter,
@@ -1631,7 +1634,6 @@ function RenovationGridInner(
                 );
             },
         }),
-        // eslint-disable-next-line react-hooks/exhaustive-deps
         [baselineBoundary, handleRowNumberClick, selectedRowIds],
     );
 
@@ -2153,7 +2155,7 @@ function RenovationGridInner(
         }
         if (!row || row.__id === undefined) return;
         onCenterPositionChangeRef.current?.(row.__position);
-    }, [gridAdapter, rowHeight]);
+    }, [gridAdapter, rowHeight, selectedPosition]);
 
     // Report the rows the plugin holds. Fires on every chunk load/eviction so
     // the workspace can mirror them (and patch them in place later). Each row

@@ -782,10 +782,12 @@ export function RenovationWorkspace({
     const { setTheme } = useTheme();
 
     // Apply the saved user theme once on mount (see the raw-materials
-    // workspace for why the effect must not depend on setTheme).
+    // workspace for why the effect must not depend on setTheme). Both values
+    // are captured at mount instead of suppressing the dependency rule.
+    const savedThemeAtMountRef = useRef(user.theme);
+    const setThemeAtMountRef = useRef(setTheme);
     useEffect(() => {
-        setTheme(user.theme);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
+        setThemeAtMountRef.current(savedThemeAtMountRef.current);
     }, []);
 
     const activeProject = user.access?.find((project) => project.key === activeProjectKey);

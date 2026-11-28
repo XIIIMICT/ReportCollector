@@ -167,6 +167,11 @@ export function ColumnFilterPopover({
         initial?.valueMode === "exact" ? [] : (initial?.values ?? []),
     );
     const seededPresetsRef = useRef(false);
+    // The seed effect re-runs only for a different column/search, but it must
+    // see the CURRENT initial filter when it does. A ref mirror gives it that
+    // without making the effect depend on a caller-built object identity.
+    const initialRef = useRef(initial);
+    initialRef.current = initial;
     const [hasNulls, setHasNulls] = useState(false);
     const [nullCount, setNullCount] = useState<number | undefined>();
     // Distinct value count across the whole filtered scope — shown on the
@@ -415,9 +420,9 @@ export function ColumnFilterPopover({
                 const loaded = facets.values.map((entry) => entry.value);
                 setCounts(new Map(facets.values.map((entry) => [entry.value, entry.count])));
                 setPresets(facets.presets ?? []);
-                if (!seededPresetsRef.current && initial?.valueMode !== "exact") {
+                if (!seededPresetsRef.current && initialRef.current?.valueMode !== "exact") {
                     const initialPresets = (facets.presets ?? []).filter((preset) =>
-                        initial?.values.includes(preset.value),
+                        initialRef.current?.values.includes(preset.value),
                     );
                     if (initialPresets.length > 0) {
                         setPresetSelection(initialPresets.map((preset) => preset.value));
@@ -436,8 +441,10 @@ export function ColumnFilterPopover({
                     seededPresetsRef.current = true;
                 }
                 if (
-                    initial?.valueMode !== "exact" &&
-                    facets.presets?.some((preset) => initial?.values.includes(preset.value))
+                    initialRef.current?.valueMode !== "exact" &&
+                    facets.presets?.some((preset) =>
+                        initialRef.current?.values.includes(preset.value),
+                    )
                 ) {
                     setAllActive(false);
                 }

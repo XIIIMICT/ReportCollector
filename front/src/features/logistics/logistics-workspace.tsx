@@ -339,10 +339,12 @@ export function LogisticsWorkspace({
     }, [selectedTabId]);
 
     // Apply the saved user theme once on mount. next-themes' setTheme changes
-    // the identity on every theme switch, so the effect must not depend on it.
+    // the identity on every theme switch, so the effect must not depend on it;
+    // refs capture both values at mount instead of suppressing the rule.
+    const savedThemeAtMountRef = useRef(user.theme);
+    const setThemeAtMountRef = useRef(setTheme);
     useEffect(() => {
-        setTheme(user.theme);
-        // oxlint-disable-next-line react-hooks/exhaustive-deps
+        setThemeAtMountRef.current(savedThemeAtMountRef.current);
     }, []);
 
     const selectedTab =

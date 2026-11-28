@@ -51,7 +51,7 @@ export type PlanExcelImportResult =
           skippedRows?: number[];
       };
 
-const _ISSUE_LABELS: Record<string, string> = {
+const ISSUE_LABELS: Record<string, string> = {
     duplicate_codes: "дубли кодов",
     invalid_calculated_codes: "некорректные коды",
     invalid_data_types: "неверный тип данных",
@@ -342,7 +342,7 @@ function ImportErrors({
                         .filter(([, count]) => count > 0)
                         .map(
                             ([category, count]) =>
-                                `${_ISSUE_LABELS[category] ?? category}: ${count}`,
+                                `${ISSUE_LABELS[category] ?? category}: ${count}`,
                         )
                         .join("; ")}
                     . Исправьте файл и повторите проверку, чтобы увидеть остальные.

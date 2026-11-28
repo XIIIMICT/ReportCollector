@@ -722,7 +722,7 @@ export function LogisticsRatesSection({
                 setIsMutationPending(false);
             }
         },
-        [periodDate, refresh, refreshUndoState],
+        [periodDate, refresh, refreshUndoState, role],
     );
 
     const handlePlaceholderCommit = useCallback(

@@ -1535,10 +1535,12 @@ export function RawMaterialsWorkspace({
 
     // Apply the saved user theme once on mount. next-themes' setTheme changes
     // the identity on every theme switch, so the effect must not depend on it —
-    // otherwise it would reset the user's choice.
+    // otherwise it would reset the user's choice. Capturing both values in refs
+    // gives the same mount-only behaviour without suppressing the dependency rule.
+    const savedThemeAtMountRef = useRef(user.theme);
+    const setThemeAtMountRef = useRef(setTheme);
     useEffect(() => {
-        setTheme(user.theme);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
+        setThemeAtMountRef.current(savedThemeAtMountRef.current);
     }, []);
 
     const tabs: WorkspaceTab[] = useMemo(() => {
