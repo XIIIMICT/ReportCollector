@@ -5,16 +5,12 @@ service as deployed in the central DWH stack. It covers **logical** backups of
 the application database only; roles, tablespaces, server configuration and WAL
 are out of scope.
 
-## Evidence and decision
+## Scope and decision
 
 - Local and CI PostgreSQL are `postgres:18-alpine` with the named volume
   `rc-postgres-data` (`infra/compose.db.yaml:14,23-24,51-53`). Production is
-  PostgreSQL **14** (`docs/WORKFLOW.md:273-277`) on an external/central server
-  (`docs/ARCHITECTURE.md:72-76`).
-- Before this change there was **no** backup container, cron, script or job —
-  only a manual `pg_dump` instruction (`docs/DATA-JOBS.md:516`) — and no declared
-  RPO/RTO (`docs/REMEDIATION-PHASE0-RESEARCH.md` §5;
-  `docs/TODO.md:68,314`).
+  PostgreSQL **14** (`docs/WORKFLOW.md`, «Price audit timestamps and PostgreSQL 14»)
+  on an external/central server (`docs/ARCHITECTURE.md`, «Two deployment modes»).
 - **Decision: `pg_dump` custom-format sidecar (`pgbackup`), not WAL-G /
   pgBackRest.** WAL-based tools require server-side `archive_mode` /
   `archive_command` and a separate repository; the production server is not
@@ -33,7 +29,7 @@ are out of scope.
 
 | Contract | Value | Source |
 |---|---|---|
-| RPO (default assumption) | **≤ 24 h** — no stricter need is documented | `docs/TODO.md:68`, this doc |
+| RPO (default assumption) | **≤ 24 h** — no stricter need is documented | `docs/TODO.md` (P0), this doc |
 | Full backup | daily, `BACKUP_HOUR_UTC=2` (UTC) | `.env.example`, compose |
 | Local retention | newest `BACKUP_RETENTION_COUNT=7` dumps in volume `rc-postgres-backups` | `infra/compose.db.yaml` |
 | Restore drill | weekly, Sunday (`BACKUP_DRILL_WEEKDAY=6`) at `BACKUP_DRILL_HOUR_UTC=3` | compose |

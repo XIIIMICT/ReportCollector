@@ -149,11 +149,12 @@ counter deliberately records the total fan-out the stand must deliver.
 | `k=5`, 1 VU, 8 s | 41 | 2318 | 56.5 |
 
 Marginal cost beyond the fixed per-cycle overhead: **(56.5 − 28.3) / 4 ≈ 7.0
-Valkey commands per additional cell per cycle** (DERIVED). The code path
-accounts for **4k sequential Valkey round trips** per acquire+release (SET NX
-+ PUBLISH, EVAL + PUBLISH — `docs/REMEDIATION-PHASE0-RESEARCH.md`); the measured
-marginal count includes the extra REST-side `MGET` and room fan-out, so it is
-not a contradiction. These are command counts, not a bounded latency claim.
+Valkey commands per additional cell per cycle** (DERIVED). These runs predate
+the batched-lease change; the historical path was `k` sequential `SET NX` +
+`EVAL` calls per cycle, while the current path issues one EVALSHA per
+acquire/release (`docs/LEASE-BATCHING.md`). The measured marginal count includes
+the extra REST-side `MGET` and room fan-out, so it is not a contradiction.
+These are command counts, not a bounded latency claim.
 
 ## Valkey OPS/s (MEASURED, INFO stats delta)
 
