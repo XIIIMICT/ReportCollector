@@ -337,14 +337,16 @@ in that repo. The target-host drill, off-host backup destination and live
   plugin push, restored sorting on mount, priority markers, active-sorting
   notification) then moved into `use-grid-sorting.ts`; the pre-edit guards
   (editability, value/reference normalization and the three `beforeEdit*`
-  handlers) then moved into `use-grid-edit-guards.ts`. `afterEdit` stays in the
-  component because it calls its module-local translate helpers. The remaining
-  action-bar wiring stayed in `data-grid.tsx`, and no dependency list or effect
-  registration order changed. Gate: 767 unit tests, lint/typecheck/format, and the full smoke
+  handlers) then moved into `use-grid-edit-guards.ts`, and the pure funnel/unhide
+  geometry readers and identity guards into `grid-geometry.ts`. `afterEdit` stays
+  in the component because it calls its module-local translate helpers. The
+  measurement callbacks still own every style/state write in `data-grid.tsx`; no
+  dependency list or effect registration order changed. Gate: 767 unit tests, lint/typecheck/format, and the full smoke
   (52 passed / 1 flaky after the clipboard slice; 53 passed after the keyboard
   slice; 52 passed / 1 unrelated axe flaky after the event-wiring slice;
   51 passed / 2 flaky after the selection slice; 53 passed after the sorting
-  slice; 53 passed after the edit-guard slice) on a seeded isolated prod stack
+  slice; 53 passed after the edit-guard slice; 52 passed / 1 flaky after the
+  geometry slice) on a seeded isolated prod stack
   plus Chrome spot checks (cell selection
   label, Escape clearing the published range, sort priority marker, zero console
   errors).

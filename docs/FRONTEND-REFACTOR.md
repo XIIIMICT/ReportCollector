@@ -85,11 +85,11 @@ base route CSS list. No bundle improvement is claimed.
   and the selection-state cluster in `use-grid-selection-state.ts` (the React
   state stays in the component), the sorting helpers in `use-grid-sorting.ts`,
   and the pre-edit guards in `use-grid-edit-guards.ts` (`afterEdit` remains in the
-  component because it needs the module-local translate helpers). All six are
-  verbatim extractions with explicit inputs, so the remaining action-bar wiring,
-  all dependency lists and the effect registration order in `data-grid.tsx` are
-  unchanged. See `docs/TODO.md` §5.2/5.3 for the owner-approved smoke gate used
-  for these stateful slices.
+  component because it needs the module-local translate helpers). The pure
+  overlay geometry readers/identity guards live in `grid-geometry.ts` and are
+  unit-tested; the measurement callbacks still own the DOM/state writes. No
+  dependency list or effect registration order in `data-grid.tsx` changed. See
+  `docs/TODO.md` §5.2/5.3 for the owner-approved smoke gate used for these slices.
 - **HTTP DTOs and typed errors** are canonical in `docs/ARCHITECTURE.md`
   («API», «Errors»). Generated DTOs are compile-time only; the strict JSON
   boundary and `X-Request-ID` contract live there, not in this file.
