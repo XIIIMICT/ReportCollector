@@ -6,7 +6,7 @@ const BASE_URL = process.env.E2E_BASE_URL ?? "https://127.0.0.1";
 
 export default defineConfig({
     testDir: "./e2e",
-    testIgnore: ["**/probe/**", "**/*-probe*"],
+    testIgnore: ["**/probe/**", "**/*-probe*", "**/perf/**"],
     fullyParallel: false,
     forbidOnly: !!process.env.CI,
     retries: process.env.CI ? 2 : 0,

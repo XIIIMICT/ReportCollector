@@ -356,14 +356,13 @@ re-exported from `grid-config.ts` (732 unit tests after 43 new cases).
 
 ## Phase 2.2/2.4 — grid hot-path algorithms (2026-11-27, STATIC)
 
-**BLOCKED: runtime profiling was not possible here.** The documented ~94k-row
-plan fixture does not exist locally and the disposable DB has only **4 plan
-rows / 67 asset rows / 134 movement rows** (`docs/FRONTEND-AUDIT-BASELINE.md`
-§4); the 306k-row harness is a backend-only window benchmark. No browser trace,
-long-task/INP recording, FPS sample, React Profiler session or heap snapshot
-was taken, and no large-plan E2E was run. Everything labelled STATIC below is a
-source-reading conclusion about asymptotic behaviour — **not** a measured
-runtime gain. MEASURED means the exact check output at the end of the section.
+**Runtime profiling was BLOCKED when this section was written** (the old local
+stand had only 4 plan rows / 67 asset rows / 134 movement rows). On 2026-11-28 a
+disposable synthetic 94k-row fixture and a real-browser harness were added and
+run against both this commit and its parent; see `docs/FRONTEND-AUDIT.md` §11.
+The paired results overlap, so **no measured runtime gain is claimed** for the
+two indexing fixes. Everything labelled STATIC below remains a source-reading
+conclusion about asymptotic behaviour; MEASURED means check output below.
 
 ### Ownership and hot-path map (all rows STATIC unless tagged)
 
@@ -441,15 +440,12 @@ collab and undo tests were not weakened.
 | `bun run --cwd front build` | 0 | Next 16.4.6 Turbopack; compiled 1831 ms, TypeScript 1031 ms, 4 static pages, 16 routes |
 | `prek run --all-files` | 0 | all back/front/workspace hooks passed |
 
-**E2E: NOT RUN.** `E2E_TEST_PASSWORD` is not exported and neither disposable
-stand endpoint answered (`http://127.0.0.1:16000/api/health` and
-`http://127.0.0.1:19000/health` unavailable), so no Playwright grid, clipboard,
-collab or 94k-plan scenario was executed. Spec discovery alone was verified:
-`bunx --no-install playwright test --project=smoke --list` → 44 tests in 10
-files. `clipboard.spec.ts`, `smoke.spec.ts` (single-cell edit + Ctrl+A
-disabled), `collab.spec.ts` (undo/redo, presence, leases) and
-`workspace-panels.spec.ts` (sorted/filtered facets) remain the specs to run on
-a prepared stack. No runtime-performance claim is made for either fix.
+**E2E was NOT RUN at the time of this section** (`E2E_TEST_PASSWORD` was not
+exported and the stand did not answer). A later task added a dedicated
+94k-row browser harness and executed it on an isolated stand; the paired
+before/after results are in `docs/FRONTEND-AUDIT.md` §11. They show no resolvable
+gain for either fix, so no runtime-performance claim is made. The smoke suite
+is still the CI gate; its discovery command must be rerun after any spec change.
 
 ## Phase 4.3/4.4 — HTTP DTOs and error contracts (2026-11-27)
 
