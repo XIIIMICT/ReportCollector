@@ -328,11 +328,15 @@ in that repo. The target-host drill, off-host backup destination and live
   large-plan-e2e acceptance recorded below: that harness needs a dedicated
   94k-row stand and is not available here. First slices: `DataGrid`'s copy/cut/
   paste callbacks moved verbatim into `use-grid-clipboard.ts`, then the
-  capture-phase keyboard shortcut effect into `use-grid-keyboard.ts`. The
-  remaining native-event and action-bar wiring stayed in `data-grid.tsx`, and no
-  dependency list changed. Gate: 767 unit tests, lint/typecheck/format, and the
-  full smoke (52 passed / 1 flaky after the clipboard slice; 53 passed after the
-  keyboard slice) on a seeded isolated prod stack plus Chrome spot checks.
+  capture-phase keyboard shortcut effect into `use-grid-keyboard.ts`, then the
+  global event wiring (copy/paste, `setRange`/`focuscell`, outside pointer,
+  funnel interception, lease cancel) into `use-grid-global-events.ts`. The
+  remaining action-bar wiring stayed in `data-grid.tsx`, and no dependency list
+  or effect registration order changed. Gate: 767 unit tests,
+  lint/typecheck/format, and the full smoke (52 passed / 1 flaky after the
+  clipboard slice; 53 passed after the keyboard slice; 52 passed / 1 unrelated
+  axe flaky after the event-wiring slice) on a seeded isolated prod stack plus
+  Chrome spot checks (cell selection label, zero console errors).
   Data loading, collaboration, commit/undo, dialog composition and the remaining
   imperative selection/scroll integration stay in place; every further slice
   must repeat the same gate and keep callback identity and RevoGrid event order.
