@@ -314,6 +314,13 @@ in that repo. The target-host drill, off-host backup destination and live
       budgets are still not set: the paired run had overlapping ranges.
 - [ ] Keep multi-account Keycloak collaboration and browser-only grid contracts
   in the CI browser gate; the `ui-keycloak` project remains unstarted by CI.
+- [x] **Renovation READ surface split (extraction only).** The ~1,946-line
+  `back/src/renovation/plan_reads.py` was decomposed into `plan_query_filters.py`
+  (filters/sort/window SQL), `plan_export_reads.py` (export scope/streaming) and
+  `plan_facets.py` (facets/presets/search). `plan_reads.py` stays the historical
+  façade and re-exports every name; no query, authorization or transaction
+  changed. Both backend suites are the no-behavior-change gate: 840 passed /
+  17 skipped (memory) and 849 passed / 8 skipped (Valkey).
 - [ ] **Frontend audit §5.2/5.3 — stateful decomposition (deferred).** The pure
   workspace selectors and grid geometry/header-chain/value-normalization
   boundaries are extracted and tested. Data loading, collaboration,

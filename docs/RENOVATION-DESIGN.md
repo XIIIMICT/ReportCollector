@@ -14,8 +14,17 @@ sibling modules, one-way dependency `service → plan_reads → service_common`:
   the service: exceptions, error singletons/factories, audit/ID constants,
   plan-row read helpers, renovation-ID helpers, reference-label resolution,
   cell rule/coercion helpers. Both other modules import from here.
-- `plan_reads.py` — the READ surface: access resolution, meta, plan rows,
-  facets, summary, versions, diff and the streaming export queries. No writes.
+- `plan_reads.py` — the READ façade: access resolution, meta, plan rows,
+  summary, versions and diff. It re-exports every name from the three extracted
+  siblings, so `service.py`, `lifecycle.py`, routers, scripts and tests keep
+  importing from the historical module path. No writes.
+- `plan_query_filters.py` — pure SQL-building primitives: column filters,
+  renovation-ID correctness, audit bounds, sort expressions and the bounded
+  window/count helpers. No HTTP, no writes, no dependency on the other readers.
+- `plan_export_reads.py` — export scope/query/totals/stamp helpers and the two
+  public streaming export entry points (`read_plan_export_meta`,
+  `iter_plan_export_rows`, plus the synchronous `read_plan_export_data`).
+- `plan_facets.py` — `read_plan_facets` with its presets, search and display SQL.
 - `recompute.py` — formula materialization (`_materialize_row`,
   `_recalculate_row`) and the `recompute_plan_rows` backfill. Pure computation
   over rows within the caller's session; no HTTP or authorization.
@@ -28,8 +37,10 @@ sibling modules, one-way dependency `service → plan_reads → service_common`:
   names so router, collab, scripts and tests keep importing from one place.
 
 Dependency direction is one-way: `service → {plan_reads, recompute,
-cell_mutations, lifecycle} → service_common`; `plan_reads → service_common`.
-No module imports back into `service`; `export.py`'s deferred import of
+cell_mutations, lifecycle} → service_common`; `plan_reads → {plan_facets,
+plan_export_reads, plan_query_filters} → service_common`. The extracted readers
+never import back into `plan_reads` or `service`. No module imports back into
+`service`; `export.py`'s deferred import of
 `RenovationPlanExportData` is preserved to avoid a cycle. The split is
 extraction-only: transaction ownership, locking boundaries and authorization
 checks stayed at the same call sites; the full backend suite (677 passed /
