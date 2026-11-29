@@ -62,7 +62,12 @@ class LogisticsRate(UpdaterDisplay, table=True):
     """
 
     __tablename__ = "l_rates"
-    __table_args__ = (Index("ix_l_rates_period", "period_date"),)
+    __table_args__ = (
+        Index("ix_l_rates_period", "period_date"),
+        # Period views and the previous-month net lookup both filter by month
+        # and asset; keep that composite alongside the legacy single-column one.
+        Index("ix_l_rates_period_org", "period_date", "org_id"),
+    )
 
     id: UUID = Field(default_factory=uuid4, primary_key=True)
     period_date: date = Field(sa_column=Column(Date, nullable=False))

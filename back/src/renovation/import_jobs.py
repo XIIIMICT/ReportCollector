@@ -6,6 +6,7 @@ from collections.abc import AsyncGenerator, Callable
 from pathlib import Path
 from uuid import UUID
 
+from sqlalchemy import text
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from src.common.durable_exports import LeaseLostError
@@ -82,6 +83,14 @@ async def generate_plan_import(
     finally:
         if spool is not None:
             spool.close()
+    # A bulk import changes the plan's row count and column distributions.
+    # Refresh planner statistics after the write transaction has committed so
+    # facet/window queries pick the right plan immediately instead of waiting
+    # for autovacuum to notice a 20k-row jump. ANALYZE only samples rows; it
+    # changes no data and takes no write lock on the table.
+    async with async_session_factory() as session:
+        with observe_phase("import", "analyze"):
+            await session.execute(text("ANALYZE r_plan_rows"))  # ty: ignore[deprecated]
     return outcome
 
 

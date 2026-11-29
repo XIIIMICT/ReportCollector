@@ -353,7 +353,11 @@ only the written row ids from `plan_import_written` in 1000-row pages via
 `recompute_plan_rows(row_ids=…)` contract (bounded chunks of an iterable)
 remains for other callers. Every issue list, duplicate example and ambiguous-
 code detail stays bounded and actionable; no arbitrary row/column cap was added
-to either reader.
+to either reader. After the worker's write transaction commits, the durable
+import runs `ANALYZE r_plan_rows` in its own short session so the planner sees
+the new row count and column distributions immediately; without it a 94k-row
+synthetic load was estimated at 20 rows and chose a sequential scan until
+autovacuum caught up. It samples rows, changes no data and holds no write lock.
 
 **Phase measurements.** `observe_phase` records wall time for `parse`,
 `staging`, `project_gate_wait`, `project_gate_hold`, `apply`, `write_batch`,
