@@ -32,7 +32,7 @@ live in `back/AGENTS.md`; contracts in `docs/ARCHITECTURE.md` (API),
    delete dialog. On «Ремонт» (~94k rows) **Ctrl+A is fully disabled**,
    including revo-grid's built-in select-all: a whole-form copy would overflow
    the clipboard.
-5. **`afteredit` shape (revo-grid 4.32.0):** a plain single-cell edit carries
+5. **`afteredit` shape (revo-grid 4.32.1):** a plain single-cell edit carries
    `data` as an ARRAY; a range save (`rangeeditapply`) carries a keyed patch +
    `models`. `extractEdits` must distinguish by shape (keyed object AND no
    `prop`), not by `data` presence — otherwise cell edits silently do nothing.
