@@ -14,7 +14,7 @@ numbers or code paths) or **UNMEASURED** / **FAILED**.
 | Host | Windows host, PowerShell; `k6 version` → `k6.exe v2.4.0 (commit/dd9395906d, go1.26.11, windows/amd64)` |
 | Docker | Server `29.8.2` |
 | Stand | `reportcollector-ci` compose project: `back` `127.0.0.1:19000`, `front` `127.0.0.1:16000`, postgres `127.0.0.1:16432`, valkey `127.0.0.1:17379` (override `rc-ci-ports.yaml`, not committed) |
-| Images/config | `rc-back:ci` with 2 Granian workers, `rc-front:ci`, `postgres:18-alpine`, `valkey/valkey:8-alpine`, `KEYCLOAK_ENABLED=false`, `VALKEY_URL=redis://valkey:6379/0`, `AUTH_RATE_LIMIT_MAX=1000` |
+| Images/config | Historical measurement environment: `rc-back:ci` with 2 Granian workers, `rc-front:ci`, `postgres:18-alpine` (current Compose pins `postgres:19-alpine`), `valkey/valkey:8-alpine`, `KEYCLOAK_ENABLED=false`, `VALKEY_URL=redis://valkey:6379/0`, `AUTH_RATE_LIMIT_MAX=1000` |
 | Data | Disposable `rc_ci` / schema `rc`, 24 users (incl. the four reserved `user1..user4@test.local`), 134 `rm_material_movements` rows, 67 in report month `2026-08-01` |
 | Identity | reserved `user1@test.local`; password `LoadBaseline2026` was set on the **disposable stand only** through the documented `POST /api/auth/users/{id}/password` flow with a CI-only signed identity, then used via `E2E_TEST_PASSWORD` and the real front login/ticket flow |
 | WS endpoint | `ws://127.0.0.1:19000/api/ws/raw-materials?project=raw_materials&section=materialMovement&reportMonth=2026-08-01&clientId=…&sessionId=…&ticket=…` (from `back/src/collab/ws.py`, `docs/COLLAB.md`) |
