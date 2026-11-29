@@ -8,6 +8,8 @@ import {
     rateDirectionPreview,
     rateNetRub,
     rateNetUsd,
+    ratePair,
+    rateRub,
     rateUsd,
 } from "@/features/logistics/logistics-rates-rules";
 import {
@@ -70,6 +72,12 @@ const gridWarnings = gridWarningHandlers({ lockedVerb: "редактирует" 
 const NO_REFERENCES: ReferenceOption[] = [];
 const NEW_RATE_ID = "new-rate";
 const DEFAULT_USD_RATE = 83.9;
+/** Each pair stores both currencies; the typed one decides the derivation. */
+const RATE_PAIRS = [
+    ["freightRateRub", "freightRateUsd"],
+    ["pprRateRub", "pprRateUsd"],
+    ["deliveryRateRub", "deliveryRateUsd"],
+] as const;
 
 /** Editable cells; the server keeps the same closed list for undo/leases. */
 const RATE_EDITABLE_FIELDS = [
@@ -81,8 +89,11 @@ const RATE_EDITABLE_FIELDS = [
     "vehicleTypeId",
     "loadingTons",
     "freightRateRub",
+    "freightRateUsd",
     "pprRateRub",
+    "pprRateUsd",
     "deliveryRateRub",
+    "deliveryRateUsd",
     "priceKind",
     "note",
 ] as const;
@@ -103,13 +114,15 @@ type RateDraft = {
     transportTypeName: string;
     vehicleTypeId: string;
     vehicleTypeName: string;
-    loadingTons: number;
-    freightRateRub: number;
-    freightRateUsd: number;
-    pprRateRub: number;
-    pprRateUsd: number;
-    deliveryRateRub: number;
-    deliveryRateUsd: number;
+    // The draft starts empty: a new rate must be typed explicitly, never
+    // silently created with 0,00 in every rate cell.
+    loadingTons: number | null;
+    freightRateRub: number | null;
+    freightRateUsd: number | null;
+    pprRateRub: number | null;
+    pprRateUsd: number | null;
+    deliveryRateRub: number | null;
+    deliveryRateUsd: number | null;
     netRateRub: number;
     netRateUsd: number;
     priceKind: LogisticsPriceKind;
@@ -138,13 +151,13 @@ function emptyDraft(): RateDraft {
         transportTypeName: "",
         vehicleTypeId: "",
         vehicleTypeName: "",
-        loadingTons: 0,
-        freightRateRub: 0,
-        freightRateUsd: 0,
-        pprRateRub: 0,
-        pprRateUsd: 0,
-        deliveryRateRub: 0,
-        deliveryRateUsd: 0,
+        loadingTons: null,
+        freightRateRub: null,
+        freightRateUsd: null,
+        pprRateRub: null,
+        pprRateUsd: null,
+        deliveryRateRub: null,
+        deliveryRateUsd: null,
         netRateRub: 0,
         netRateUsd: 0,
         priceKind: "INDICATIVE",
@@ -163,6 +176,8 @@ type RateDeriveContext = {
     transportLabelById: Map<string, string>;
     vehicleOptionsByType: Map<string, SelectOption[]>;
     usdRate: number;
+    /** The last cell the remote room delivered for the row, if any. */
+    changedField?: string | undefined;
 };
 
 /**
@@ -212,18 +227,32 @@ function derivedRatePatch(row: GridRow, ctx: RateDeriveContext): Partial<GridRow
         row.hazardClassValue !== null &&
         row.hazardClassValue !== undefined &&
         String(row.hazardClassValue) !== "";
-    patch.freightRateUsd = rateUsd(Number(row.freightRateRub ?? 0), ctx.usdRate);
-    patch.pprRateUsd = rateUsd(Number(row.pprRateRub ?? 0), ctx.usdRate);
-    patch.deliveryRateUsd = rateUsd(Number(row.deliveryRateRub ?? 0), ctx.usdRate);
+    // One currency per pair is authoritative: the one the remote edit carried.
+    // The other arrives stale in the local row and must be re-derived from it.
+    for (const [rubField, usdField] of RATE_PAIRS) {
+        const entered = ctx.changedField === usdField ? "usd" : "rub";
+        const pair = ratePair(
+            Number(row[rubField] ?? 0),
+            Number(row[usdField] ?? 0),
+            ctx.usdRate,
+            entered,
+        );
+        patch[rubField] = pair.rub;
+        patch[usdField] = pair.usd;
+    }
+    const rubOf = (field: (typeof RATE_PAIRS)[number][0]) =>
+        Number(patch[field] ?? row[field] ?? 0);
+    const usdOf = (field: (typeof RATE_PAIRS)[number][1]) =>
+        Number(patch[field] ?? row[field] ?? 0);
     patch.netRateRub = rateNetRub(
-        Number(row.freightRateRub ?? 0),
-        Number(row.pprRateRub ?? 0),
-        Number(row.deliveryRateRub ?? 0),
+        rubOf("freightRateRub"),
+        rubOf("pprRateRub"),
+        rubOf("deliveryRateRub"),
     );
     patch.netRateUsd = rateNetUsd(
-        Number(patch.freightRateUsd),
-        Number(patch.pprRateUsd),
-        Number(patch.deliveryRateUsd),
+        usdOf("freightRateUsd"),
+        usdOf("pprRateUsd"),
+        usdOf("deliveryRateUsd"),
     );
     // The deviations ride on the previous month's net rates, which the row
     // read carries; without a previous row the server sent null and the
@@ -248,8 +277,8 @@ function draftRow(draft: RateDraft): GridRow {
         changedFields: [],
         isDeleted: false,
         isPlaceholder: true,
-        // The draft previews the computed cells (direction, dollars, deviations)
-        // while it is being filled, so they keep the green «do not fill me» tint.
+        // The draft previews the cells the server computes (direction, net,
+        // deviations) with the green tint. The six rate cells are editable now.
         highlightCalculatedInPlaceholder: true,
         // The vehicle type is a dependent field: without a transport type there
         // is nothing to choose from, so the cell stays read-only (and explains
@@ -551,6 +580,7 @@ export function LogisticsRatesSection({
             if (room) {
                 gridRow.canonicalCells = {};
                 let remoteApplied = false;
+                let changedField: string | undefined;
                 for (const field of RATE_EDITABLE_FIELDS) {
                     const key = `l_rates/${row.id}/${field}`;
                     gridRow.canonicalCells[field] = key;
@@ -558,11 +588,14 @@ export function LogisticsRatesSection({
                     if (remote !== undefined) {
                         gridRow[field] = remote.value;
                         remoteApplied = true;
+                        changedField = field;
                     }
                 }
                 // A remote edit delivers only the changed cell — its labels and
                 // the cells computed from it must be re-derived locally.
-                if (remoteApplied) Object.assign(gridRow, derivedRatePatch(gridRow, derive));
+                if (remoteApplied) {
+                    Object.assign(gridRow, derivedRatePatch(gridRow, { ...derive, changedField }));
+                }
             }
             // A dependent cell locks when its trigger is still empty (the
             // transport type may arrive remotely, so this is computed last).
@@ -631,27 +664,41 @@ export function LogisticsRatesSection({
                 if ("hazardClassValue" in patch) {
                     next.dangerous = String(patch.hazardClassValue ?? "") !== "";
                 }
-                for (const field of ["freightRateRub", "pprRateRub", "deliveryRateRub"] as const) {
-                    if (field in patch) {
-                        const rub = Number(patch[field]);
-                        next[field] = Number.isFinite(rub) ? rub : 0;
+                for (const [rubField, usdField] of RATE_PAIRS) {
+                    if (rubField in patch) {
+                        const rub = Number(patch[rubField]);
+                        const pair = ratePair(
+                            Number.isFinite(rub) ? rub : null,
+                            null,
+                            usdRate,
+                            "rub",
+                        );
+                        next[rubField] = pair.rub;
+                        next[usdField] = pair.usd;
+                    } else if (usdField in patch) {
+                        const usd = Number(patch[usdField]);
+                        const pair = ratePair(
+                            null,
+                            Number.isFinite(usd) ? usd : null,
+                            usdRate,
+                            "usd",
+                        );
+                        next[rubField] = pair.rub;
+                        next[usdField] = pair.usd;
                     }
                 }
-                next.freightRateUsd = rateUsd(next.freightRateRub, usdRate);
-                next.pprRateUsd = rateUsd(next.pprRateRub, usdRate);
-                next.deliveryRateUsd = rateUsd(next.deliveryRateRub, usdRate);
                 // «Ставка за 1 тонну» is calculated: the rub sum and the sum of
                 // the three already-computed dollar cells (not a fresh
                 // conversion of the rub sum — rounding would disagree by cents).
                 next.netRateRub = rateNetRub(
-                    next.freightRateRub,
-                    next.pprRateRub,
-                    next.deliveryRateRub,
+                    next.freightRateRub ?? 0,
+                    next.pprRateRub ?? 0,
+                    next.deliveryRateRub ?? 0,
                 );
                 next.netRateUsd = rateNetUsd(
-                    next.freightRateUsd,
-                    next.pprRateUsd,
-                    next.deliveryRateUsd,
+                    next.freightRateUsd ?? 0,
+                    next.pprRateUsd ?? 0,
+                    next.deliveryRateUsd ?? 0,
                 );
                 return next;
             });
@@ -686,8 +733,18 @@ export function LogisticsRatesSection({
     );
 
     const createFromDraft = useCallback(
-        async (current: RateDraft) => {
-            if (createPendingRef.current) return;
+        async (current: RateDraft): Promise<boolean> => {
+            if (createPendingRef.current) return false;
+            const requiredNumbers = [
+                current.loadingTons,
+                current.freightRateRub,
+                current.pprRateRub,
+                current.deliveryRateRub,
+            ];
+            if (requiredNumbers.some((value) => value === null || !Number.isFinite(value))) {
+                toast.warning("Введите загрузку и все три ставки — рубли или доллары");
+                return false;
+            }
             createPendingRef.current = true;
             setIsMutationPending(true);
             try {
@@ -701,10 +758,12 @@ export function LogisticsRatesSection({
                     countryToId: current.countryToId,
                     transportTypeId: current.transportTypeId,
                     vehicleTypeId: current.vehicleTypeId || null,
-                    loadingTons: current.loadingTons,
-                    freightRateRub: current.freightRateRub,
-                    pprRateRub: current.pprRateRub,
-                    deliveryRateRub: current.deliveryRateRub,
+                    loadingTons: current.loadingTons ?? 0,
+                    // The counterpart of a USD entry was derived in the draft;
+                    // the create API stays RUB-only and the server stores both.
+                    freightRateRub: current.freightRateRub ?? 0,
+                    pprRateRub: current.pprRateRub ?? 0,
+                    deliveryRateRub: current.deliveryRateRub ?? 0,
                     priceKind: current.priceKind,
                     note: current.note.trim() || null,
                 };
@@ -713,10 +772,12 @@ export function LogisticsRatesSection({
                 refresh();
                 void refreshUndoState();
                 toast.success("Ставка добавлена");
+                return true;
             } catch (reason) {
                 toast.danger("Не удалось добавить ставку", {
                     description: errorMessage(reason),
                 });
+                return false;
             } finally {
                 createPendingRef.current = false;
                 setIsMutationPending(false);
@@ -729,6 +790,17 @@ export function LogisticsRatesSection({
         async (patch: Record<string, unknown>): Promise<boolean> => {
             applyDraftPatch(patch);
             const next = { ...draft, ...patch } as RateDraft;
+            // The state update above is asynchronous; derive the counterpart of
+            // a USD/RUB entry here too, so the completeness check sees it.
+            for (const [rubField, usdField] of RATE_PAIRS) {
+                if (usdField in patch && !(rubField in patch)) {
+                    const usd = Number(patch[usdField]);
+                    if (Number.isFinite(usd)) next[rubField] = rateRub(usd, usdRate);
+                } else if (rubField in patch && !(usdField in patch)) {
+                    const rub = Number(patch[rubField]);
+                    if (Number.isFinite(rub)) next[usdField] = rateUsd(rub, usdRate);
+                }
+            }
             // Re-run the dependent names for the completeness check on the
             // merged draft (the state update above is asynchronous).
             if (
@@ -744,15 +816,34 @@ export function LogisticsRatesSection({
             }
             return true;
         },
-        [applyDraftPatch, createFromDraft, draft, requiredIdsFilled, vehicleOptionsByType],
+        [applyDraftPatch, createFromDraft, draft, requiredIdsFilled, usdRate, vehicleOptionsByType],
     );
 
     async function commit(updates: CellUpdate[]): Promise<boolean> {
         if (updates.length === 0 || pendingCommitRef.current) return false;
+        // A paste can carry both currencies of one pair. The server accepts
+        // only the typed one and recomputes its counterpart, so keep the LAST
+        // field seen for each pair (the grid emits RUB before USD in column
+        // order; the later cell is the one the user finished on).
+        const seenPairs = new Set<string>();
+        const selected: CellUpdate[] = [];
+        for (let index = updates.length - 1; index >= 0; index -= 1) {
+            const update = updates[index]!;
+            const pair = RATE_PAIRS.find(
+                ([rub, usd]) => rub === update.field || usd === update.field,
+            );
+            if (pair) {
+                const key = `${update.rowId}:${pair[0]}`;
+                if (seenPairs.has(key)) continue;
+                seenPairs.add(key);
+            }
+            selected.push(update);
+        }
+        selected.reverse();
         const run = (async () => {
             setIsMutationPending(true);
             try {
-                for (const update of updates) {
+                for (const update of selected) {
                     await updateLogisticsRateCell(update.rowId, update.field, update.value);
                 }
                 return true;

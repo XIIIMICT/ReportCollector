@@ -122,7 +122,8 @@ class LogisticsRateRowRead(BaseModel):
     vehicleTypeName: str
     loadingTons: float
     freightRateRub: float
-    # Computed: the rub value / the USD rate; never stored.
+    # Persisted counterpart of the ruble rate: the server recomputes whichever
+    # currency the client did NOT type from the one it did.
     freightRateUsd: float
     pprRateRub: float
     pprRateUsd: float

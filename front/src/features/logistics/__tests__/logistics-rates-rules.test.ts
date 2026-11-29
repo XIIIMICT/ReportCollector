@@ -5,6 +5,8 @@ import {
     rateDirectionPreview,
     rateNetRub,
     rateNetUsd,
+    ratePair,
+    rateRub,
     rateUsd,
 } from "../logistics-rates-rules";
 
@@ -32,6 +34,23 @@ describe("rateUsd", () => {
         expect(rateUsd(83900, 83.9)).toBe(1000);
         expect(rateUsd(1000, 83.9)).toBe(11.92);
         expect(rateUsd(0.84, 83.9)).toBe(0.01);
+    });
+});
+
+describe("rateRub", () => {
+    it("converts a dollar rate by MULTIPLYING by the rate, two decimals", () => {
+        expect(rateRub(2, 83.9)).toBe(167.8);
+        expect(rateRub(1, 83.9)).toBe(83.9);
+        expect(rateRub(0.01, 83.9)).toBe(0.84);
+    });
+});
+
+describe("ratePair", () => {
+    it("treats only the entered currency as authoritative", () => {
+        expect(ratePair(100, 2, 83.9, "usd")).toEqual({ rub: 167.8, usd: 2 });
+        expect(ratePair(100, 2, 83.9, "rub")).toEqual({ rub: 100, usd: 1.19 });
+        // No currency changed (a remote reference edit): rub stays authoritative.
+        expect(ratePair(100, 2, 83.9, null)).toEqual({ rub: 100, usd: 1.19 });
     });
 });
 

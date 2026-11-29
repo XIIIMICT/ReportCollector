@@ -81,8 +81,13 @@ class LogisticsRate(UpdaterDisplay, table=True):
     vehicle_type_id: UUID | None = Field(default=None, sa_column=Column(Uuid, nullable=True))
     loading_tons: Decimal = Field(sa_column=Column(Numeric(18, 2), nullable=False))
     freight_rate_rub: Decimal = Field(sa_column=Column(Numeric(18, 2), nullable=False))
+    # Stored counterparts of the three rub rates. The client may type either
+    # currency; the server recomputes and persists BOTH from the entered one.
+    freight_rate_usd: Decimal = Field(sa_column=Column(Numeric(18, 2), nullable=False))
     ppr_rate_rub: Decimal = Field(sa_column=Column(Numeric(18, 2), nullable=False))
+    ppr_rate_usd: Decimal = Field(sa_column=Column(Numeric(18, 2), nullable=False))
     delivery_rate_rub: Decimal = Field(sa_column=Column(Numeric(18, 2), nullable=False))
+    delivery_rate_usd: Decimal = Field(sa_column=Column(Numeric(18, 2), nullable=False))
     net_rate_rub: Decimal = Field(sa_column=Column(Numeric(18, 2), nullable=False))
     price_kind: LogisticsPriceKind = Field(sa_column=Column(LOGISTICS_PRICE_KIND, nullable=False))
     product: str | None = Field(default=None, sa_column=Column(Text, nullable=True))
