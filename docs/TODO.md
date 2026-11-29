@@ -15,6 +15,14 @@ in that repo. The target-host drill, off-host backup destination and live
 
 ## P0 — release acceptance and deployment
 
+- [ ] **PostgreSQL 19 production upgrade — OWNER GATE, NOT PERFORMED.** The
+  dependency wave recreated only the disposable local/CI stands on
+  `postgres:19-alpine` and reseeded them; the production server stays on
+  PostgreSQL 14. A live major upgrade needs an approved dump/restore (or
+  `pg_upgrade`) window, and a 19-created dump must not be assumed restorable
+  into 14. Durable pins and the compatibility caveat — `docs/WORKFLOW.md`,
+  `docs/RUNBOOKS.md`. RevoGrid `rv-pro-trial` 3.0.18 → 4.4.0 is a separate,
+  explicitly deferred wave.
 - [ ] **P0 FIRST — enforce work/repair-code uniqueness WITHIN ONE PLAN; schema
   rollout still BLOCKED.** Owner decision (2026-11-24): uniqueness scope is one
   plan/version (`r_plans.id`), NOT the whole database. `r_plan_rows` uses the

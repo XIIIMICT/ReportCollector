@@ -23,7 +23,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Validate GitHub Actions
-        run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.7 -color
+        run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12 -color
       - name: Validate Compose
         env:
           POSTGRES_USER: postgres
@@ -40,8 +40,8 @@ jobs:
         # change as the sidecar. Test the rules with the same promtool version
         # the monitoring container ships, so a broken expression cannot merge.
         run: |
-          docker run --rm --entrypoint promtool -v "$PWD/infra/prometheus:/rules" -w /rules prom/prometheus:v3.6.0 check rules alert-rules.yml
-          docker run --rm --entrypoint promtool -v "$PWD/infra/prometheus:/rules" -w /rules prom/prometheus:v3.6.0 test rules alert-rules.test.yml
+          docker run --rm --entrypoint promtool -v "$PWD/infra/prometheus:/rules" -w /rules prom/prometheus:v3.16.0 check rules alert-rules.yml
+          docker run --rm --entrypoint promtool -v "$PWD/infra/prometheus:/rules" -w /rules prom/prometheus:v3.16.0 test rules alert-rules.test.yml
           python3 -m json.tool infra/grafana/provisioning/dashboards-json/service.json > /dev/null
       - name: Reject host-wide port publications
         # Parses rendered `docker compose config --format json`, so includes,
@@ -85,7 +85,7 @@ jobs:
       COVERAGE_FILE: coverage-data
     services:
       postgres:
-        image: postgres:18-alpine
+        image: postgres:19-alpine
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: strong_password
@@ -104,7 +104,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.0
         with:
-          python-version: "3.15"
+          python-version: "3.15.2"
           enable-cache: true
           cache-dependency-glob: back/uv.lock
       - run: uv sync --locked
@@ -131,7 +131,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.0
         with:
-          python-version: "3.15"
+          python-version: "3.15.2"
           enable-cache: true
           cache-dependency-glob: back/uv.lock
       - run: uv sync --locked
@@ -139,7 +139,7 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           # Same exact pins as the front job: generator output must be stable.
-          bun-version: "1.4.4"
+          bun-version: "1.4.5"
       - uses: actions/setup-node@v7
         with:
           node-version: "26"
@@ -160,7 +160,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.0
         with:
-          python-version: "3.15"
+          python-version: "3.15.2"
           enable-cache: true
           cache-dependency-glob: back/uv.lock
       - uses: actions/download-artifact@v8
@@ -202,10 +202,10 @@ jobs:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
         with:
-          # Exact pin: the floating "1.4" resolved to 1.4.5 in CI while the
-          # green local suite runs on 1.4.4. Coverage and Playwright must not
+          # Exact pin: the floating "1.4" once resolved to a different patch
+          # than the validated local suite. Coverage and Playwright must not
           # depend on whichever patch release happens to be latest.
-          bun-version: "1.4.4"
+          bun-version: "1.4.5"
       - uses: actions/setup-node@v7
         with:
           node-version: "26"
@@ -284,17 +284,17 @@ jobs:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
         with:
-          # Exact pin: the floating "1.4" resolved to 1.4.5 in CI while the
-          # green local suite runs on 1.4.4. Coverage and Playwright must not
+          # Exact pin: the floating "1.4" once resolved to a different patch
+          # than the validated local suite. Coverage and Playwright must not
           # depend on whichever patch release happens to be latest.
-          bun-version: "1.4.4"
+          bun-version: "1.4.5"
       - uses: actions/setup-node@v7
         with:
           node-version: "26"
       - uses: docker/setup-buildx-action@v4
       - uses: astral-sh/setup-uv@v10.4.0
         with:
-          python-version: "3.15"
+          python-version: "3.15.2"
           enable-cache: true
           cache-dependency-glob: back/uv.lock
       - name: Build backend

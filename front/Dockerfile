@@ -1,4 +1,4 @@
-FROM oven/bun:1.4-slim AS base
+FROM oven/bun:1.4.5-slim AS base
 # Port из compose.yaml (FRONT_PORT в .env) — не решается внутри Dockerfile.
 ARG PORT=5000
 ENV NEXT_TELEMETRY_DISABLED=1 \

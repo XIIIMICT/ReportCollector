@@ -19,7 +19,7 @@ x-back-env: &back-env
   BACKEND_CORS_ORIGINS: '["http://127.0.0.1:15000"]'
 services:
   postgres:
-    image: postgres:18-alpine
+    image: postgres:19-alpine
     ports: ["127.0.0.1:15432:5432"]
     environment:
       POSTGRES_USER: postgres
