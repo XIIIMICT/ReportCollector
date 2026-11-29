@@ -17,6 +17,9 @@ Domain contracts — `docs/DOMAINS.md`; collaboration protocol — `docs/COLLAB.
   Tailwind 4, Zod 4), Bun 1.4.x. Frontend rules — `front/AGENTS.md`.
 - `back/` — FastAPI + SQLModel + Alembic (Python 3.15, **uv**), asyncpg, Valkey.
   Backend and cross-stack data rules — `back/AGENTS.md`.
+- Durable toolchain pins: Python 3.15.2, Bun 1.4.5, Node 26 (26.13.1 current),
+  CI actionlint 1.7.12; local/CI Postgres 19 (disposable only). Monitoring image
+  pins and the PG19 dump/restore caveat — `docs/WORKFLOW.md`, `docs/RUNBOOKS.md`.
 - Ports: `FRONT_PORT=5000` / `BACKEND_PORT=8000` from the root `.env` (mandatory) are **container-side only** — the app publishes no host ports. Only nginx is public (`80` → `443` TLS); DB/monitoring/Keycloak admin ports bind `127.0.0.1`; `infra/check_host_binds.py` guards the rendered config in CI. Full per-port decision table — `docs/ARCHITECTURE.md`, «Published-port contract».
 - Compose: `compose.yaml` with `prod`/`dev` profiles; infrastructure is started
   explicitly — `just db-stand`, `just auth-stand`, `just monitoring-stand`,

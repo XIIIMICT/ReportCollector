@@ -11,7 +11,7 @@
 services:
   postgres:
     container_name: rc-postgres
-    image: postgres:18-alpine
+    image: postgres:19-alpine
     restart: unless-stopped
     environment:
       # Значения из .env; приложение читает их через переменные POSTGRES_*.
@@ -19,9 +19,9 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:?Нужно указать POSTGRES_USER в окружении или .env}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Нужно указать POSTGRES_PASSWORD в окружении или .env}
       POSTGRES_DB: ${POSTGRES_DB:?Нужно указать POSTGRES_DB в окружении или .env}
-      PGDATA: /var/lib/postgresql/18/docker
+      PGDATA: /var/lib/postgresql/19/docker
     volumes:
-      - postgres-data:/var/lib/postgresql/18/docker
+      - postgres-data:/var/lib/postgresql/19/docker
     # Host-side admin only (just migrate/seeds). Containers use the service
     # name on `net`/`net-dev`; never expose the database on all interfaces.
     ports:

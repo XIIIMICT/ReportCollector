@@ -7,10 +7,18 @@ are out of scope.
 
 ## Scope and decision
 
-- Local and CI PostgreSQL are `postgres:18-alpine` with the named volume
-  `rc-postgres-data` (`infra/compose.db.yaml:14,23-24,51-53`). Production is
+- Local and CI PostgreSQL are disposable `postgres:19-alpine` stands. The dev
+  stand uses the named volume `rc-postgres-data` mounted at
+  `/var/lib/postgresql/19/docker` (`infra/compose.db.yaml`); the isolated CI
+  stand owns its volume and is removed with `down --volumes`. Production is
   PostgreSQL **14** (`docs/WORKFLOW.md`, «Price audit timestamps and PostgreSQL 14»)
   on an external/central server (`docs/ARCHITECTURE.md`, «Two deployment modes»).
+- **Major-version upgrade is a DATA operation, not a tag swap.** PostgreSQL 19
+  cannot start on an 18 PGDATA directory: recreate the disposable volume and
+  restore from a verified dump (or use `pg_upgrade`). The wave that moved the
+  local/CI stands to 19 recreated only those disposable volumes and reseeded
+  them; it did **not** upgrade any live or production database. The 0042/0043
+  rollout gate stays an independent maintainer data decision.
 - **Decision: `pg_dump` custom-format sidecar (`pgbackup`), not WAL-G /
   pgBackRest.** WAL-based tools require server-side `archive_mode` /
   `archive_command` and a separate repository; the production server is not
@@ -20,10 +28,15 @@ are out of scope.
   Escalation path: if a stricter RPO or PITR is requested, add WAL archiving on
   the server and a WAL-G/pgBackRest repository — do not pretend this sidecar
   provides PITR.
-- Client compatibility: the image is `postgres:18-alpine`, so `pg_dump` 18 can
-  dump both the local 18 stand and the production 14 server. The reverse
-  (a 14 client against an 18 server) is not supported and is why the generic
-  `postgresql-client` image is not used.
+- Client compatibility: the sidecar image is `postgres:19-alpine`, so `pg_dump`
+  19 can dump both the local/CI 19 stands and the older production 14 server.
+  The reverse (a 14 client against a 19 server) is not supported and is why the
+  generic `postgresql-client` image is not used. `pg_restore` can read older
+  dumps, but a dump created by the 19 client is **not guaranteed to load into
+  14**: never point a 19-created dump at the legacy server without an operator-
+  approved compatibility test. The weekly drill restores into a scratch DB on
+  the same target host as the client, so a legacy target needs a version-matched
+  client; see «Still OPEN».
 
 ## Schedule, retention and RPO
 
@@ -207,7 +220,7 @@ decisions, not part of this runbook's automatic behavior.
 it builds the `prod` image, creates two throwaway schemas in the disposable CI
 Postgres, seeds the dict fixture into the throwaway dict schema, runs the same
 preflight + `python -m migrations.upgrade` to `head`, asserts
-`alembic current` is `0043_plan_work_code_revision`, and drops both schemas in
+`alembic current` is `0045_l_rates_period_org_index` (verified `alembic heads`), and drops both schemas in
 a `finally`/`trap`. The local target is explicitly confirmed with
 `ALLOW_LOCAL_DB=1` **because it is the disposable CI compose postgres**. It
 never touches the shared `rc` schema, any persistent database or a
@@ -310,3 +323,6 @@ information in the metrics above instead of exiting.
   existing alert rules; it was not exercised in this repository.
 - Alert delivery to the operator mailbox was not re-verified here (last
   explicit check noted in `docs/TODO.md`).
+- PostgreSQL 19 was applied ONLY to the disposable local/CI stands. The
+  production 14 server, any 19→14 dump compatibility and a live major upgrade
+  are operator gates; no live rollout is claimed here.
