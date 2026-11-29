@@ -1,6 +1,6 @@
 # ReportCollector — remaining engineering work
 
-Updated 2026-11-28. Single backlog replacing the backend/frontend audits and
+Updated 2026-11-29. Single backlog replacing the backend/frontend audits and
 SCALING_BACKLOG; completed implementation history remains in Git. This list is
 not a production-readiness sign-off; checked code and deployment acceptance are
 different milestones. Do not reopen the explicit product deferrals below.
@@ -21,8 +21,12 @@ in that repo. The target-host drill, off-host backup destination and live
   PostgreSQL 14. A live major upgrade needs an approved dump/restore (or
   `pg_upgrade`) window, and a 19-created dump must not be assumed restorable
   into 14. Durable pins and the compatibility caveat — `docs/WORKFLOW.md`,
-  `docs/RUNBOOKS.md`. RevoGrid `rv-pro-trial` 3.0.18 → 4.4.0 is a separate,
-  explicitly deferred wave.
+  `docs/RUNBOOKS.md`. The separate RevoGrid wave is DONE on `deps/revogrid-4`:
+  `rv-pro-trial` 4.4.0, core override 4.32.1, wrapper 4.32.0. The plan's
+  `infinityScroll` sets `query: false` so the app-owned scope cache stays the
+  single writer. Pins, adopted fixes and evaluated/not-adopted Pro features —
+  `docs/GRID.md`, «Version pins and upgrade decisions»; installed matrix —
+  `docs/REVOGRID_CONTRACT.md`.
 - [ ] **P0 FIRST — enforce work/repair-code uniqueness WITHIN ONE PLAN; schema
   rollout still BLOCKED.** Owner decision (2026-11-24): uniqueness scope is one
   plan/version (`r_plans.id`), NOT the whole database. `r_plan_rows` uses the

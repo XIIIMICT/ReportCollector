@@ -1,10 +1,82 @@
 # Grid (frontend, revo-grid)
 
-Sections, in order: Forms and columns (`grid-config.ts`) · Hidden columns and service columns · Clipboard · Selection · Pinned header and scrollbars · Coordinates: sorting and filtering · Presence and tooltips · Responsive layout · Status summary and view strip · Misc · Ремонт (plan grid, split into `###` topics) · КППК.
+Sections, in order: Version pins and upgrade decisions · Forms and columns (`grid-config.ts`) · Hidden columns and service columns · Clipboard · Selection · Pinned header and scrollbars · Coordinates: sorting and filtering · Presence and tooltips · Responsive layout · Status summary and view strip · Misc · Ремонт (plan grid, split into `###` topics) · КППК.
 
 Main code: `front/src/shared/grid/` (`raw-materials-grid.tsx` — the grid component, `grid-config.ts` — forms/columns config, `grid-edit.ts` — edits, `grid-editors.tsx` — cell editors, `section-tabs.tsx` — form tabs). Orchestration: `front/src/features/raw-materials/raw-materials-workspace.tsx`.
 
-Stack: `@revolist/react-datagrid` 4.32.0 (revo-grid, pinned by the workspace override), React 19, HeroUI 3.2.8 (tooltips, modals, toasts), Tailwind 4, Next 16.4.6. Custom editors are registered through `revo-grid` (see `grid-editors.tsx`).
+Stack: `@revolist/react-datagrid` 4.32.0 (the React wrapper; no 4.32.1 exists on the trial registry or npm), `@revolist/revogrid` 4.32.1 (workspace override), `@revolist/rv-pro-trial` 4.4.0, React 19, HeroUI 3.2.8 (tooltips, modals, toasts), Tailwind 4, Next 16.4.6. Custom editors are registered through `revo-grid` (see `grid-editors.tsx`). The pins and the upgrade research are recorded in «Version pins and upgrade decisions» below.
+
+## Version pins and upgrade decisions (2026-11-29)
+
+Pins live only in `front/package.json` / `front/bun.lock`; this section records
+why. `rv-pro-trial` 3.0.18 → 4.4.0 is a Pro product line; core
+`@revolist/revogrid` 4.32.0 → 4.32.1 is an independent release line. The React
+wrapper stays at 4.32.0 — no 4.32.1 was published for it on the trial registry
+or npm, and rv-pro-trial 4.4.0 declares the optional peer as `^4.31.6`.
+
+Evidence reviewed:
+
+- Local tarball `.d.ts` diff of rv-pro-trial 3.0.18 vs 4.4.0: `index.d.ts` is
+  purely additive (`pointer-gesture`, `pagination`, `infinity-scroll`,
+  `tree-remote`, `server-side-grouping`, framework entries, query/command
+  adapters, many editors); `events.d.ts` adds `paginationmutation` and
+  `externalediterror` and removes nothing; the public
+  `clipboard-validation/index.d.ts` is unchanged. `CellMergePlugin` changed only
+  private internals. `InfinityScrollLoadData` gained one optional tenth
+  `{ signal }` argument; existing positional parameters stay valid.
+- Core release notes:
+  https://github.com/revolist/revogrid/releases/tag/v4.32.1 — fixes pinned-row
+  alignment when an editor is focused (no more independent viewport scrolling /
+  row drift). https://github.com/revolist/revogrid/releases/tag/v4.32.0 — fixes
+  clipboard shortcuts on remapped layouts, native copy/cut timing and an extra
+  empty row from a terminated paste; makes sortable headers keyboard accessible.
+- Pro migration guide: https://pro.rv-grid.com/guides/migrations/ — the 3.0
+  breaking changes (flat imports, direct plugin properties, `CorePlugin`,
+  automatic trial registration, required stylesheet) already apply to 3.0.18;
+  there is no 4.x breaking section, and Pro minors are documented as
+  backward-compatible (lockstep product versioning).
+- Pro query/loader contract: https://pro.rv-grid.com/guides/server-data-queries/
+  and https://pro.rv-grid.com/guides/infinity-scroll/ — Infinity Scroll now runs
+  `loadData` through a built-in TanStack Query engine by default (`staleTime`
+  30 s, `gcTime` 60 s, retries, shared sources, automatic refetch), appends
+  `context.signal` as argument ten, and bypasses that engine with `query: false`.
+
+Adopted:
+
+- Core 4.32.1's pinned-row editor alignment fix (override bump). Every grid has
+  a pinned top summary row and the plan has read-only pinned copies; the smoke
+  suite edits cells with those rows present and the axe scans stay green.
+- **`query: false` on the plan's `infinityScroll` config is an invariant.**
+  Our loader identity is stable across `scopeKey` changes while the workspace
+  owns scope invalidation, stale-answer drops, in-place row patches and the
+  collab mirror. A default cache keyed on the loader can resurrect rows from a
+  previous plan/filter scope, and automatic retries conflict with the
+  "never resolve a superseded chunk empty" rule in `chunk-loader.ts`. Bypassing
+  Query keeps same-view read coalescing, concurrency limits, cancellation and
+  obsolete-result protection. Do not remove it to "use the new feature".
+
+Evaluated, not adopted:
+
+- Pagination, server-side grouping, pointer gestures, tree-remote: Pro exports
+  them (now also as subpath exports), but none replaces a documented workaround.
+  The plan needs index-addressed offset windows, an 11-level custom header and
+  server-side facets; pagination would change «№» numbering and restore state,
+  grouping would duplicate the backend query contract, and gestures would fight
+  our capture-phase hotkeys and `keepsGridSelection` pointer rules.
+- Built-in Query polling/invalidation: it moves cache ownership away from the
+  workspace; collab seq/delta, undo/rollback and selection restoration require
+  one writer. No benefit was proven.
+- Clipboard-validation metadata (`clipboardSegmentCount`): only the internal
+  declaration changed; public API is identical. Our paste already flows through
+  `rangeeditapply` → `beforeRangeEdit` with visible-source mapping.
+- Core 4.32.0 clipboard/keyboard fixes: our `event.code` hotkeys already survive
+  the Russian layout, and `parsePastedText` trims trailing empty rows AND
+  columns while the upstream fix only covers a terminating newline. Replacing
+  the capture-phase handlers would risk paste ordering, lease release and undo
+  semantics for no measured gain.
+- `@tanstack/query-core`, `pdfmake` and the optional Angular/Vue peers are
+  internal Pro dependencies in `bun.lock`; the app imports none of them and must
+  not adopt an application-level query client because they appear in the tree.
 
 ## Panel layout and fullscreen behavior
 
@@ -335,7 +407,7 @@ A split-screen tab (≈ half a desktop) triggers the compact shell; one `@media 
 
 - **Tab strip groups: main tables <splitter> dictionaries <splitter> users.** Every admin workspace separates the three groups with `WorkspaceTab.separatorBefore` (a `Tabs.Separator` before the first tab of a group): «Сырьё» — before the first dictionary and before «Пользователи»; «Ремонт» — before «Предприятия» and before «Пользователи»; «КППК» — before «Продуктовые позиции» and before «Пользователи»; «Логистика» — before «Страны» (its main table «Ставки» comes first) and before «Пользователи». A single-row toolbar must keep `table-toolbar` > `table-toolbar__controls` + `ViewStrip` as DIRECT children — wrapping them in `table-toolbar__row` makes the row `flex: 0 0 auto`, the tabs stop filling the width and the «Вид таблицы» cluster no longer sits at the right edge. A filter that belongs beside the tabs uses `ToolbarFilters placement="inline"` (a flex line of its own, before the strip) — the only exception to the direct-children rule; `placement="below"` is the second row of a `--stacked` toolbar (КППК «Реализация»).
 - **No collaboration is displayed like an offline room.** `FormStatus` treats `room={null}` as `offline`: the badge shows «Совместное редактирование недоступно» (the same state «Сырьё» shows on fixed versions). Every workspace renders it, including sections with no room; do not hide the footer status when collaboration is unavailable.
-- **revo-grid 4.32.0 event shapes:** plain `afteredit` carries a `data` key even for single-cell edits — the whole source snapshot as an ARRAY; a range save carries a keyed patch object plus `models` and no `prop`. `extractEdits` (both `grid-edit.ts` and the renovation grid) keys off that shape — `data` presence alone is not a range-save marker, and getting it wrong silently drops every cell edit (the grid shows the new value locally, the server never hears about it).
+- **revo-grid 4.32.1 event shapes:** plain `afteredit` carries a `data` key even for single-cell edits — the whole source snapshot as an ARRAY; a range save carries a keyed patch object plus `models` and no `prop`. `extractEdits` (both `grid-edit.ts` and the renovation grid) keys off that shape — `data` presence alone is not a range-save marker, and getting it wrong silently drops every cell edit (the grid shows the new value locally, the server never hears about it).
 - **Ctrl+V goes through the native paste event** (the window `paste` listener): the keydown handlers don't intercept it, so Chrome's clipboard-read confirmation prompt never appears. The «Вставить» button still reads via `navigator.clipboard.readText()` — a one-time permission prompt is possible there.
 - Changes apply live: `cell:changed` from the room updates rows (see `use-collab-room.ts`).
 - **Loading state is one shared component** — `GridLoadingSkeleton` (`front/src/shared/ui/grid-loading-skeleton.tsx`), used by «Сырьё», «Ремонт» (plan and dictionaries), «КППК» and «Реализация». It is a miniature of the table (a «№» column + a wide data column, a 1px rule between every block, a taller header row, four data rows) and **only** shows on a first load: a background refresh keeps the grid mounted (unmounting would reset the scroll). Do not hoist the per-row JSX into one shared node — React keys collide across rows. It is aria-`role="status"` with «Загрузка таблицы», so the state is announced without a spinner.
@@ -458,7 +530,7 @@ Each of these shipped a broken header at least once; they are not style preferen
 
 ### Remote rows, live updates and performance
 
-- **Remote rows (RevoGrid Pro `InfinityScrollPlugin`).** The plan holds ~306k rows in the largest documented workload (the cited ~94k is a smaller total server scope), so the plugin owns a sparse source of `total` slots and fills/evicts it in chunks (`chunkSize 100`, `bufferSize 400`); the workspace only reads the scope head and supplies `loadRows(offset, limit)` → `GET /plan/rows`. A row's grid index equals its offset in the filtered plan. The config rebuilds on `[scopeKey, totalRows]`, where `scopeKey` identifies plan + asset + header filters. A 94k-browser fixture measured **100–200 materialized rows** at offsets 1 / 25k / 50k / 93.9k; the sparse array still reports `total` slots, so count rows with an `id`, not array length — `docs/FRONTEND-AUDIT.md` §11.
+- **Remote rows (RevoGrid Pro `InfinityScrollPlugin`).** The plan holds ~306k rows in the largest documented workload (the cited ~94k is a smaller total server scope), so the plugin owns a sparse source of `total` slots and fills/evicts it in chunks (`chunkSize 100`, `bufferSize 400`); the workspace only reads the scope head and supplies `loadRows(offset, limit)` → `GET /plan/rows`. A row's grid index equals its offset in the filtered plan. The config rebuilds on `[scopeKey, totalRows]`, where `scopeKey` identifies plan + asset + header filters; it also sets `query: false` so Pro 4.x uses our loader directly instead of its own cache (see «Version pins and upgrade decisions»). A 94k-browser fixture measured **100–200 materialized rows** at offsets 1 / 25k / 50k / 93.9k; the sparse array still reports `total` slots, so count rows with an `id`, not array length — `docs/FRONTEND-AUDIT.md` §11.
 
 - **Why the old flicker is gone.** The previous code replaced `source` on every chunk, which ran `ViewportStore.setViewport({ realCount })` and dropped `items` — the band went white. Patching the sparse source in place never resets the viewport.
 

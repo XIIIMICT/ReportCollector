@@ -12,15 +12,19 @@ to pass again.
 | `next` | `16.4.6` |
 | `react` / `react-dom` | `19.3.1` |
 | `@revolist/react-datagrid` | `4.32.0` |
-| `@revolist/revogrid` | `4.32.0` via the workspace override |
-| `@revolist/rv-pro-trial` | `3.0.18` |
+| `@revolist/revogrid` | `4.32.1` via the workspace override |
+| `@revolist/rv-pro-trial` | `4.4.0` |
 | `InfinityScrollPlugin` | exported by `@revolist/rv-pro-trial` |
 
 The wrapper and core versions are intentionally recorded separately because
-the override installs RevoGrid `4.32.0` on its own. The override is a
-compatibility decision, not evidence that the versions are interchangeable. Do
-not upgrade either side without updating this table and running the
-contract/browser checks.
+the override installs its own RevoGrid copy. The wrapper has no `4.32.1`
+release, so it stays at `4.32.0` while the core override moves to `4.32.1`.
+The override is a compatibility decision, not evidence that the versions are
+interchangeable. Do not upgrade either side without updating this table and
+running the contract/browser checks. The plan also passes `query: false` to
+`InfinityScrollPlugin` so the app-owned loader stays the only cache; upgrade
+research and the evaluated/not-adopted list live in `docs/GRID.md`,
+«Version pins and upgrade decisions».
 
 ## Application-owned adapter
 

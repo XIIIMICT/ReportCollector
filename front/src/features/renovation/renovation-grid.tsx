@@ -1774,6 +1774,14 @@ function RenovationGridInner(
             bufferSize: INFINITY_BUFFER_ROWS,
             preloadThreshold: INFINITY_PRELOAD_THRESHOLD,
             total: totalRows,
+            // Pro 4.x pipes `loadData` through its built-in Query cache by default
+            // (staleTime, retries, cross-view sharing). Our scope ownership lives
+            // in the workspace: `scopeKey` identifies plan + filters, stale-scope
+            // answers are dropped, and loaded rows are patched in place. The
+            // loader identity is stable across scopes, so a cache keyed on it
+            // could resurrect rows from the previous scope. Bypass it: every
+            // read goes to the app-owned loader. See docs/GRID.md.
+            query: false as const,
             // Never resolve a superseded chunk empty and never reject one as
             // "cancelled": the plugin would either mark it loaded forever or
             // surface an unhandled AbortError. See `chunk-loader.ts`.

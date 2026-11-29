@@ -23,7 +23,7 @@
         "@heroui/styles": "^3.2.8",
         "@internationalized/date": "3.12.4",
         "@revolist/react-datagrid": "4.32.0",
-        "@revolist/rv-pro-trial": "3.0.18",
+        "@revolist/rv-pro-trial": "4.4.0",
         "iconoir-react": "^7.12.2",
         "jose": "^6.2.18",
         "next": "16.4.6",
@@ -54,7 +54,7 @@
     },
     "overrides": {
         "@internationalized/date": "3.12.4",
-        "@revolist/revogrid": "4.32.0",
+        "@revolist/revogrid": "4.32.1",
         "react-stately": "3.51.0"
     },
     "engines": {
