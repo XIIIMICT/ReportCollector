@@ -32,6 +32,30 @@ export function rateUsd(rub: number, usdRate: number): number {
     return Math.round((rub / usdRate) * 100) / 100;
 }
 
+/** The ruble equivalent of a dollar rate: USD * the rate, two decimals. */
+export function rateRub(usd: number, usdRate: number): number {
+    return Math.round(usd * usdRate * 100) / 100;
+}
+
+/**
+ * Normalize one currency pair after an edit. Exactly one side is authoritative:
+ * the one the user typed (`entered`); the other is recomputed with the current
+ * rate. A null `entered` means no currency changed — the rub value wins.
+ */
+export function ratePair(
+    rub: number | null,
+    usd: number | null,
+    usdRate: number,
+    entered: "rub" | "usd" | null,
+): { rub: number; usd: number } {
+    if (entered === "usd") {
+        const dollars = usd ?? 0;
+        return { rub: rateRub(dollars, usdRate), usd: dollars };
+    }
+    const rubles = rub ?? 0;
+    return { rub: rubles, usd: rateUsd(rubles, usdRate) };
+}
+
 /** «Ставка за 1 тонну», rub: the sum of the three editable rates. */
 export function rateNetRub(freightRub: number, pprRub: number, deliveryRub: number): number {
     return Math.round((freightRub + pprRub + deliveryRub) * 100) / 100;

@@ -66,7 +66,8 @@ async def test_create_reads_computed_columns(client: AsyncClient) -> None:
     assert row["direction"] == "ДЗ"
     assert row["dangerous"] is False
     assert row["freightRateRub"] == 100.0
-    # The dollar cells are rub / 83.90 and are never stored.
+    # The dollar cells are derived from the entered rubles on create and
+    # persisted alongside them ( migration 0044 ).
     assert row["freightRateUsd"] == 1.19
     assert row["pprRateUsd"] == 2.38
     assert row["deliveryRateUsd"] == 3.58
@@ -101,6 +102,61 @@ async def test_net_rate_is_derived_from_the_three_rub_rates(client: AsyncClient)
         json={"field": "netRateRub", "value": 1.0},
     )
     assert refused.status_code == 400
+
+
+async def test_editing_usd_recomputes_and_stores_rub(client: AsyncClient) -> None:
+    row = await create(client)
+    patched = await client.patch(
+        f"/api/logistics/rates/{row['id']}",
+        headers=ADMIN_HEADERS,
+        params={"session_id": "rates-test"},
+        json={"field": "freightRateUsd", "value": 2.0},
+    )
+    assert patched.status_code == 200, patched.text
+    body = patched.json()
+    assert body["freightRateUsd"] == 2.0
+    # 2 * 83.90 = 167.80; the front-end never sent this value.
+    assert body["freightRateRub"] == 167.8
+    assert body["netRateRub"] == 667.8
+    assert body["netRateUsd"] == 7.96
+    stored = await client.get("/api/logistics/rates", headers=ADMIN_HEADERS, params={"month": 11, "year": 2026})
+    assert stored.json()["rows"][0]["freightRateRub"] == 167.8
+
+
+async def test_editing_rub_recomputes_and_stores_usd(client: AsyncClient) -> None:
+    row = await create(client)
+    patched = await client.patch(
+        f"/api/logistics/rates/{row['id']}",
+        headers=ADMIN_HEADERS,
+        params={"session_id": "rates-test"},
+        json={"field": "pprRateRub", "value": 83.9},
+    )
+    assert patched.status_code == 200, patched.text
+    assert patched.json()["pprRateUsd"] == 1.0
+
+
+async def test_undo_restores_both_currencies_after_a_usd_edit(client: AsyncClient) -> None:
+    row = await create(client, freightRateRub=167.8)
+    patch_response = await client.patch(
+        f"/api/logistics/rates/{row['id']}",
+        headers=ADMIN_HEADERS,
+        params={"session_id": "rates-test"},
+        json={"field": "freightRateUsd", "value": 1.0},
+    )
+    assert patch_response.status_code == 200
+    assert patch_response.json()["freightRateRub"] == 83.9
+    undone = await client.post(
+        "/api/logistics/rates/undo",
+        headers=ADMIN_HEADERS,
+        params={"session_id": "rates-test"},
+        json={"section": "logisticsRates", "reportMonth": PERIOD},
+    )
+    assert undone.status_code == 200, undone.text
+    rows = (await client.get("/api/logistics/rates", headers=ADMIN_HEADERS, params={"month": 11, "year": 2026})).json()[
+        "rows"
+    ]
+    assert rows[0]["freightRateRub"] == 167.8
+    assert rows[0]["freightRateUsd"] == 2.0
 
 
 async def test_deviations_compare_the_previous_month(client: AsyncClient) -> None:

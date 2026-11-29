@@ -45,6 +45,26 @@ _RUB_FIELDS: dict[str, str] = {
     "pprRateRub": "ppr_rate_rub",
     "deliveryRateRub": "delivery_rate_rub",
 }
+# The dollar cells are editable input fields now, not read-only projections.
+# Each pair is stored in both currencies; the field the client sent decides
+# which one is authoritative and which one the server recomputes.
+_USD_FIELDS: dict[str, str] = {
+    "freightRateUsd": "freight_rate_usd",
+    "pprRateUsd": "ppr_rate_usd",
+    "deliveryRateUsd": "delivery_rate_usd",
+}
+_RATE_PAIRS: dict[str, tuple[str, str]] = {
+    **{field: (attr, _USD_FIELDS[field.replace("Rub", "Usd")]) for field, attr in _RUB_FIELDS.items()},
+    **{field: (attr, _RUB_FIELDS[field.replace("Usd", "Rub")]) for field, attr in _USD_FIELDS.items()},
+}
+_RATE_LABELS: dict[str, str] = {
+    "freightRateRub": "Ставка фрахта, руб./т",
+    "freightRateUsd": "Ставка фрахта, дол./т",
+    "pprRateRub": "Ставка ППР, руб./т",
+    "pprRateUsd": "Ставка ППР, дол./т",
+    "deliveryRateRub": "Отправка из А до Б, руб./т",
+    "deliveryRateUsd": "Отправка из А до Б, дол./т",
+}
 _REFERENCE_FIELDS: dict[str, str] = {
     "assetId": "org_id",
     "countryFromId": "country_from_id",
@@ -58,6 +78,7 @@ RATE_EDITABLE_FIELDS: frozenset[str] = frozenset(
         "vehicleTypeId",
         "loadingTons",
         *_RUB_FIELDS,
+        *_USD_FIELDS,
         "priceKind",
         "note",
     }
@@ -96,8 +117,9 @@ def _usd_dec(value: Decimal) -> Decimal:
     return (value / USD_RATE).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
-def _usd(value: Decimal) -> float:
-    return float(_usd_dec(value))
+def _rub_dec(value: Decimal) -> Decimal:
+    """Convert a dollar amount to rubles: USD * rate, two places, half up."""
+    return (value * USD_RATE).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
 def _net_rub(freight: Decimal, ppr: Decimal, delivery: Decimal) -> Decimal:
@@ -105,9 +127,9 @@ def _net_rub(freight: Decimal, ppr: Decimal, delivery: Decimal) -> Decimal:
     return (freight + ppr + delivery).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
-def _net_usd(freight: Decimal, ppr: Decimal, delivery: Decimal) -> float:
-    """Sum the three already-computed dollar cells into the net dollar rate."""
-    return float((_usd_dec(freight) + _usd_dec(ppr) + _usd_dec(delivery)).quantize(Decimal("0.01")))
+def _net_usd(freight_usd: Decimal, ppr_usd: Decimal, delivery_usd: Decimal) -> float:
+    """Sum the three stored dollar cells into the net dollar rate."""
+    return float((freight_usd + ppr_usd + delivery_usd).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
 
 
 def _prev_period(period: date) -> date:
@@ -119,7 +141,7 @@ def _rate_nets(row: LogisticsRate) -> tuple[float, float]:
     """Compute the net rates of one row: (rub, dollar)."""
     return (
         float(_net_rub(row.freight_rate_rub, row.ppr_rate_rub, row.delivery_rate_rub)),
-        _net_usd(row.freight_rate_rub, row.ppr_rate_rub, row.delivery_rate_rub),
+        _net_usd(row.freight_rate_usd, row.ppr_rate_usd, row.delivery_rate_usd),
     )
 
 
@@ -266,7 +288,7 @@ def _rate_row_read(
     transport = transports.get(row.transport_type_id)
     vehicle = vehicles.get(row.vehicle_type_id) if row.vehicle_type_id is not None else None
     net_rub = float(_net_rub(row.freight_rate_rub, row.ppr_rate_rub, row.delivery_rate_rub))
-    net_usd = _net_usd(row.freight_rate_rub, row.ppr_rate_rub, row.delivery_rate_rub)
+    net_usd = _net_usd(row.freight_rate_usd, row.ppr_rate_usd, row.delivery_rate_usd)
     if prev_net is None:
         prev_rub = prev_usd = deviation = deviation_usd = None
     else:
@@ -299,11 +321,11 @@ def _rate_row_read(
         vehicleTypeName=_deleted_label(*vehicle) if vehicle is not None else "",
         loadingTons=float(row.loading_tons),
         freightRateRub=float(row.freight_rate_rub),
-        freightRateUsd=_usd(row.freight_rate_rub),
+        freightRateUsd=float(row.freight_rate_usd),
         pprRateRub=float(row.ppr_rate_rub),
-        pprRateUsd=_usd(row.ppr_rate_rub),
+        pprRateUsd=float(row.ppr_rate_usd),
         deliveryRateRub=float(row.delivery_rate_rub),
-        deliveryRateUsd=_usd(row.delivery_rate_rub),
+        deliveryRateUsd=float(row.delivery_rate_usd),
         netRateRub=net_rub,
         netRateUsd=net_usd,
         prevNetRateRub=prev_rub,
@@ -385,9 +407,12 @@ def rate_snapshot(row: LogisticsRate) -> dict[str, object]:
         "vehicleTypeId": str(row.vehicle_type_id) if row.vehicle_type_id is not None else None,
         "loadingTons": float(row.loading_tons),
         "freightRateRub": float(row.freight_rate_rub),
+        "freightRateUsd": float(row.freight_rate_usd),
         "pprRateRub": float(row.ppr_rate_rub),
+        "pprRateUsd": float(row.ppr_rate_usd),
         "deliveryRateRub": float(row.delivery_rate_rub),
-        # Computed server-side from the three editable rub rates; kept in the
+        "deliveryRateUsd": float(row.delivery_rate_usd),
+        # Computed server-side from the three editable rates; kept in the
         # snapshot for the journal's readability, never trusted on replay.
         "netRateRub": float(_net_rub(row.freight_rate_rub, row.ppr_rate_rub, row.delivery_rate_rub)),
         "priceKind": row.price_kind.value,
@@ -477,8 +502,11 @@ async def create_rate(
         vehicle_type_id=vehicle_type_id,
         loading_tons=request.loadingTons,
         freight_rate_rub=request.freightRateRub,
+        freight_rate_usd=_usd_dec(request.freightRateRub),
         ppr_rate_rub=request.pprRateRub,
+        ppr_rate_usd=_usd_dec(request.pprRateRub),
         delivery_rate_rub=request.deliveryRateRub,
+        delivery_rate_usd=_usd_dec(request.deliveryRateRub),
         net_rate_rub=_net_rub(request.freightRateRub, request.pprRateRub, request.deliveryRateRub),
         price_kind=request.priceKind,
         product=None,
@@ -584,19 +612,19 @@ async def _update_rate_cell(
         old = rate.loading_tons
         rate.loading_tons = _decimal(value, field="Загрузка в ТС, т")
         new = rate.loading_tons
-    elif field in _RUB_FIELDS:
-        attr = _RUB_FIELDS[field]
-        old = getattr(rate, attr)
-        label = {
-            "freightRateRub": "Ставка фрахта, руб./т",
-            "pprRateRub": "Ставка ППР, руб./т",
-            "deliveryRateRub": "Отправка из А до Б, руб./т",
-        }[field]
-        setattr(rate, attr, _decimal(value, field=label))
-        # «Ставка за 1 тонну» is derived, never edited: keep it in step with
-        # whichever of the three editable rates just changed.
+    elif field in _RATE_PAIRS:
+        entered_attr, derived_attr = _RATE_PAIRS[field]
+        old = getattr(rate, entered_attr)
+        entered = _decimal(value, field=_RATE_LABELS[field])
+        # Only the typed currency is trusted; the counterpart is recomputed
+        # server-side with the current FX rate and persisted alongside it.
+        derived = _usd_dec(entered) if entered_attr.endswith("_rub") else _rub_dec(entered)
+        setattr(rate, entered_attr, entered)
+        setattr(rate, derived_attr, derived)
+        # «Ставка за 1 тонну» is derived, never edited: keep its rub total in
+        # step with whichever of the three editable rates just changed.
         rate.net_rate_rub = _net_rub(rate.freight_rate_rub, rate.ppr_rate_rub, rate.delivery_rate_rub)
-        new = getattr(rate, attr)
+        new = getattr(rate, entered_attr)
     elif field == "priceKind":
         old = rate.price_kind
         try:
@@ -687,8 +715,23 @@ async def apply_logistics_rate_value(
                 vehicle_type_id=(UUID(str(value["vehicleTypeId"])) if value.get("vehicleTypeId") is not None else None),
                 loading_tons=Decimal(str(value["loadingTons"])),
                 freight_rate_rub=freight,
+                # Snapshots written before 0044 have no USD keys; derive them
+                # exactly as the migration backfilled the existing rows.
+                freight_rate_usd=(
+                    Decimal(str(value["freightRateUsd"]))
+                    if value.get("freightRateUsd") is not None
+                    else _usd_dec(freight)
+                ),
                 ppr_rate_rub=ppr,
+                ppr_rate_usd=(
+                    Decimal(str(value["pprRateUsd"])) if value.get("pprRateUsd") is not None else _usd_dec(ppr)
+                ),
                 delivery_rate_rub=delivery,
+                delivery_rate_usd=(
+                    Decimal(str(value["deliveryRateUsd"]))
+                    if value.get("deliveryRateUsd") is not None
+                    else _usd_dec(delivery)
+                ),
                 net_rate_rub=_net_rub(freight, ppr, delivery),
                 price_kind=LogisticsPriceKind(str(value["priceKind"])),
                 product=None,

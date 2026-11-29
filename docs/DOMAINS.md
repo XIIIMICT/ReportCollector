@@ -134,14 +134,24 @@ migration `0035` (the rates table's foreign keys).
 - **What is computed, not stored** (`rates.py`): «Направление» (departure country
   market «РФ» → the DESTINATION market «РФ»/«БЗ»/«ДЗ», so Россия → Беларусь is
   «БЗ»; any other departure → destination «РФ» is «Импорт», else «Экспорт»),
-  «Опасный» (`hazard_class_value IS NOT NULL`), the dollar
-  equivalents of the three rub rates (`rub / USD_RATE`, the constant `83.90`
-  until the corporate source provides it) and the month-over-month deviations:
+  «Опасный» (`hazard_class_value IS NOT NULL`) and the month-over-month deviations:
   each row read carries the previous month's net rates for the SAME asset ×
   route × transport × vehicle, «руб. без НДС»/«дол. без НДС» are net − previous
   net, and «%» is temporarily the same rub difference (the division arrives
   with the real formula). «Продукт», «Пункт отправления (А)» and «Пункт назначения (Б)» are
   nullable placeholders that stay NULL and read-only.
+- **Two-way currency entry** (migration `0044_logistics_usd_rates`): the three
+  freight/PPR/delivery rates are editable in BOTH rubles and dollars. The client
+  sends only the field the user typed (`freightRateUsd` or `freightRateRub`);
+  the backend recomputes the counterpart with `USD_RATE` (`83.90` until the
+  corporate source provides it) and persists BOTH values in `l_rates`, so a
+  forged pair from the browser can never be stored. `netRateRub`/`netRateUsd`
+  remain derived: the former sums the stored rub rates, the latter the stored
+  dollar rates. A USD-only new row is derived locally into the RUB-only create
+  payload, then the server stores both. The draft row starts with EMPTY rate
+  cells: all three rates and the loading weight must be entered explicitly.
+  For a multi-cell paste containing both currencies of one pair only the LAST
+  field seen for that pair is sent; the rest of the patch is unchanged.
 - **Validation** (`rates.py`): the four rub fields and «Загрузка в ТС, т» are
   non-negative decimals with at most two places; the vehicle type must belong to
   the selected transport type through
