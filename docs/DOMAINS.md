@@ -151,7 +151,9 @@ migration `0035` (the rates table's foreign keys).
   payload, then the server stores both. The draft row starts with EMPTY rate
   cells: all three rates and the loading weight must be entered explicitly.
   For a multi-cell paste containing both currencies of one pair only the LAST
-  field seen for that pair is sent; the rest of the patch is unchanged.
+  field seen for that pair is sent; the rest of the patch is unchanged. Migration
+  `0045_l_rates_period_org_index` adds `(period_date, org_id)` for the period view
+  and previous-month net lookup.
 - **Validation** (`rates.py`): the four rub fields and «Загрузка в ТС, т» are
   non-negative decimals with at most two places; the vehicle type must belong to
   the selected transport type through
