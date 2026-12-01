@@ -1,4 +1,4 @@
-"""Host-side Docker gate: fail closed on missing pins/gates, never print secrets."""
+"""Host-side Docker gate: fail closed on gates, never print secrets."""
 
 from __future__ import annotations
 
@@ -6,10 +6,9 @@ from io import StringIO
 
 import pytest
 
-from src.scripts.check_docker_target import render, resolve_target, validate_image_pin
+from src.scripts.check_docker_target import render, resolve_target
 
 _BASE = {
-    "RC_BACK_IMAGE": "ghcr.io/example/rc-back:v1.2.3",
     "POSTGRES_HOST_DOCKER": "db.example.ru",
     "POSTGRES_PORT": "5432",
     "POSTGRES_DB": "rc_ci",
@@ -38,11 +37,12 @@ def test_seed_without_allow_seed_is_refused() -> None:
     assert "db.example.ru" in out
 
 
-def test_seed_with_allow_seed_is_accepted() -> None:
+def test_seed_with_allow_seed_is_accepted_without_image_parameter() -> None:
     code, out, err = _render(_env(ALLOW_SEED="1"))
     assert code == 0
     assert "OK: gates confirmed" in out
     assert err == ""
+    assert "image" not in out
 
 
 def test_destructive_seed_without_explicit_flag_is_refused() -> None:
@@ -55,28 +55,6 @@ def test_destructive_seed_with_both_flags_is_accepted() -> None:
     code, out, err = _render(_env(ALLOW_SEED="1", ALLOW_DESTRUCTIVE_SEED="1"), destructive=True)
     assert code == 0
     assert "seed (destructive)" in out
-    assert err == ""
-
-
-@pytest.mark.parametrize("image", ["", "ghcr.io/example/rc-back", "ghcr.io/example/rc-back:latest", ":latest"])
-def test_missing_untagged_or_latest_pin_is_refused(image: str) -> None:
-    code, _out, err = _render(_env(RC_BACK_IMAGE=image, ALLOW_SEED="1"))
-    assert code == 2
-    assert "RC_BACK_IMAGE" in err
-
-
-def test_latest_tag_with_digest_is_a_valid_pin() -> None:
-    assert validate_image_pin(_env(RC_BACK_IMAGE="rc-back:latest@sha256:deadbeef")) == "rc-back:latest@sha256:deadbeef"
-
-
-@pytest.mark.parametrize(
-    "image",
-    ["rc-back:v1.2.3", "ghcr.io/example/rc-back:sha-abc1234", "ghcr.io/example/rc-back@sha256:deadbeef"],
-)
-def test_explicit_tag_or_digest_is_accepted(image: str) -> None:
-    code, out, err = _render(_env(RC_BACK_IMAGE=image, ALLOW_SEED="1"))
-    assert code == 0
-    assert image in out
     assert err == ""
 
 

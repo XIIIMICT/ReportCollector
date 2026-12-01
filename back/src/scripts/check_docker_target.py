@@ -78,28 +78,6 @@ def resolve_target(env: Mapping[str, str]) -> Target:
     )
 
 
-def validate_image_pin(env: Mapping[str, str]) -> str:
-    """Require an explicit RC_BACK_IMAGE tag or digest; never accept `latest`."""
-    image = env.get("RC_BACK_IMAGE", "").strip()
-    if not image:
-        msg = "RC_BACK_IMAGE is required: set the tested release tag or @sha256: digest"
-        raise ValueError(msg)
-    name = image.rsplit("/", 1)[-1]
-    if "@sha256:" in name:
-        if not name.split("@sha256:", 1)[1]:
-            msg = "RC_BACK_IMAGE has an empty @sha256: digest"
-            raise ValueError(msg)
-        return image
-    if ":" not in name:
-        msg = "RC_BACK_IMAGE must have an explicit tag or digest (untagged images are refused)"
-        raise ValueError(msg)
-    tag = name.rsplit(":", 1)[1]
-    if not tag or tag.lower() == "latest":
-        msg = "RC_BACK_IMAGE must not be `:latest` (a cached image may be stale)"
-        raise ValueError(msg)
-    return image
-
-
 def render(
     env: Mapping[str, str],
     stdout: TextIO,
@@ -111,11 +89,6 @@ def render(
     """Print the target and return 0 only when every gate is confirmed."""
     errors: list[str] = []
     try:
-        image = validate_image_pin(env)
-    except ValueError as exc:
-        image = "<invalid>"
-        errors.append(str(exc))
-    try:
         target: Target | None = resolve_target(env)
     except ValueError as exc:
         target = None
@@ -123,7 +96,8 @@ def render(
 
     stdout.write("=== DOCKER TARGET GATE (host side; no credentials are printed) ===\n")
     stdout.write(f"mode          : {mode}{' (destructive)' if destructive else ''}\n")
-    stdout.write(f"image         : {image} (RC_BACK_IMAGE)\n")
+    # The image is always rebuilt from the current tree by the just recipe;
+    # there is no version parameter to validate.
     if target is not None:
         stdout.write(f"target host   : {target.host or '<unset>'}\n")
         stdout.write(f"target port   : {target.port}\n")

@@ -5,10 +5,11 @@ The check reads `docker compose config --format json`, not the source YAML:
 binding that only becomes public after expansion cannot slip through. A raw
 text grep would miss that (and would flag comments).
 
-Only the containerized reverse proxy's HTTP/TLS ports are public; every other
-published port must bind to a loopback host IP. ``PUBLIC_PORTS`` carries the
-explicit justification for each of those exceptions. The isolated CI stack is
-checked with the same rule: its four ports are already loopback-only.
+The reverse proxy's HTTP/TLS ports and the front container's HTTP port are
+public; every other published port must bind to a loopback host IP.
+``PUBLIC_PORTS`` carries the explicit justification for each exception. The
+isolated CI stack is checked with the same rule: its four ports are already
+loopback-only.
 
 Usage: python infra/check_host_binds.py
 """
@@ -30,7 +31,9 @@ LOOPBACK_HOST_IPS = frozenset({"127.0.0.1", "::1", "[::1]", "localhost"})
 # an authenticated reverse proxy or reach them over the Compose network.
 PUBLIC_PORTS: dict[tuple[str, str, str], str] = {
     ("compose.yaml", "nginx", "80"): "HTTP entry point; redirects to HTTPS on 443",
-    ("compose.yaml", "nginx", "443"): "TLS/WSS termination for front and /api/ws/; only public app entry point",
+    ("compose.yaml", "nginx", "443"): "TLS/WSS termination for front and /api/ws/",
+    ("compose.yaml", "front", "5000"): "Front HTTP port, published exactly like DocMasker for host/LAN access; nginx remains the TLS entry point",
+    ("compose.yaml", "front-dev", "5000"): "Dev front inherits the same published port; nginx remains the TLS entry point",
 }
 
 

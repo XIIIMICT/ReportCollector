@@ -1,14 +1,18 @@
 # One-off override shared by `just migrate-docker*` and `just seed-docker*`.
-# RC_BACK_IMAGE MUST be an explicit, non-`latest` tag or an @sha256: digest of
-# the tested image; the host-side gate validates it before any compose call.
-# Load/use the tested archive for that SHA — never pass `--build` to `run`.
+# There is NO image version parameter: the just recipes always rebuild the
+# prod image from the current tree immediately before running, so the one-off
+# container uses the newest available source. Never pass `--build` to `run`.
+#
+# Only `extra_hosts` is overridden; build context, env_file, environment,
+# networks and volumes are INHERITED from the base `back` service.
 #
 # Usage (exact commands — docs/RUNBOOKS.md):
+#   docker compose -f compose.yaml -f infra/compose.migrate.yaml --profile prod \
+#     build back
 #   docker compose -f compose.yaml -f infra/compose.migrate.yaml --profile prod \
 #     run --rm --no-deps back python -m src.scripts.migration_preflight
 services:
   back:
-    image: "${RC_BACK_IMAGE:?RC_BACK_IMAGE must be a tested tag or @sha256: digest}"
     # Reach an external DB published on the Docker host (e.g. the disposable CI
     # Postgres at 127.0.0.1:15432). Harmless for a production DB address or the
     # compose `postgres` service name.
