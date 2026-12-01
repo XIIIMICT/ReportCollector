@@ -385,7 +385,7 @@ jobs:
   seed_smoke:
     name: Nightly Docker seed smoke
     # NOT a required PR gate: branch protection requires only `CI required`
-    # from ci.yaml. Exercises the pinned, gated one-off path on a DISPOSABLE
+    # from ci.yaml. Exercises the gated one-off path on a DISPOSABLE
     # stand; no destructive seed and no production image is ever touched.
     needs: config
     runs-on: ubuntu-24.04
@@ -428,22 +428,19 @@ jobs:
             echo "$label exit=$code"
             test "$code" -eq 2
           }
-          neg no-seed env -u ALLOW_SEED -u ALLOW_DESTRUCTIVE_SEED -u RC_BACK_IMAGE \
+          neg no-seed env -u ALLOW_SEED -u ALLOW_DESTRUCTIVE_SEED \
             python3 -m src.scripts.check_docker_target seed
           grep -q 'ALLOW_SEED' neg-no-seed.err
-          neg no-destructive env ALLOW_SEED=1 RC_BACK_IMAGE=rc-back:ci \
+          neg no-destructive env ALLOW_SEED=1 \
             python3 -m src.scripts.check_docker_target seed --destructive
           grep -q 'ALLOW_DESTRUCTIVE_SEED' neg-no-destructive.err
-          neg no-pin env -u RC_BACK_IMAGE ALLOW_SEED=1 \
-            python3 -m src.scripts.check_docker_target seed
-          grep -q 'RC_BACK_IMAGE' neg-no-pin.err
           test -z "$(docker ps -q --filter ancestor=rc-back:ci)"
       - name: Create throwaway schemas on the disposable CI Postgres
         run: |
           docker compose -f infra/compose.ci.yaml up -d --wait --wait-timeout 120 postgres
           docker compose -f infra/compose.ci.yaml exec -T postgres psql -U postgres -d rc_ci \
             -v ON_ERROR_STOP=1 -c "CREATE SCHEMA IF NOT EXISTS \"$SCHEMA\"; CREATE SCHEMA IF NOT EXISTS \"$DICT_SCHEMA\";"
-      - name: Pin the image and confirm the disposable target
+      - name: Confirm the disposable target
         shell: bash
         run: |
           set -euo pipefail
@@ -462,13 +459,12 @@ jobs:
           set_env LOGISTICS_DICT_SCHEMA "$DICT_SCHEMA"
           set_env ALLOW_LOCAL_DB 1
           set_env ALLOW_SEED 1
-          set_env RC_BACK_IMAGE rc-back:ci
           set_env KEYCLOAK_ENABLED false
           set_env RC_SEED_E2E_FIXTURES 1
           set_env E2E_TEST_PASSWORD "e2e-seed-smoke-${{ github.run_id }}"
           set_env AUTH_SECRET ci-only-secret-at-least-32-characters-long
           set_env AUTH_APP_ORIGIN http://127.0.0.1:15000
-      - name: Run the pinned seed chain twice (idempotency)
+      - name: Run the seed chain twice (idempotency)
         shell: bash
         run: |
           set -euo pipefail

@@ -130,9 +130,9 @@ contracts. Keep one home per fact.
   `just seed-dev-dict` is **local or isolated CI DB only**, never prod.
 - Migration connection has `lock_timeout=30s`. Never edit an applied migration.
 - Prod path: `just migrate-docker` / `just migrate-docker-current` use the same
-  **pinned** `prod` image (carrying `migrations/` + `alembic.ini`) via
+  freshly rebuilt `prod` image (carrying `migrations/` + `alembic.ini`) via
   `infra/compose.migrate.yaml`; the host-side `check_docker_target` gate refuses
-  a missing/untagged/`latest` `RC_BACK_IMAGE` before compose runs, and the
+  the target gates before compose runs, and the
   container preflight prints host/port/schema and refuses the local compose DB
   without `ALLOW_LOCAL_DB=1`. Runbook — `docs/RUNBOOKS.md`.
 - Docker seeds mirror that contract: `just seed-docker`, `...-data`,

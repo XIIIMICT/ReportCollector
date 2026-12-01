@@ -68,9 +68,12 @@ services:
       - ./logs:/app/logs
     extra_hosts:
       - "host.docker.internal:host-gateway"
-    # No host publication: browsers reach the backend only through the
-    # containerized nginx (`/api/ws/` → back), and front reaches it by service
-    # name on `net`. The isolated CI stack keeps its own loopback 18000 port.
+    ports:
+      - "127.0.0.1:${BACKEND_PORT:?}:${BACKEND_PORT:?}"
+    # Loopback-only host publication for host-side checks; browsers still reach
+    # the backend through the containerized nginx (`/api/ws/` → back), and front
+    # reaches it by service name on `net`. The isolated CI stack keeps its own
+    # loopback 18000 port.
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:${BACKEND_PORT:?}/health', timeout=5).read()"]
       interval: 10s
@@ -150,8 +153,10 @@ services:
       - ./logs:/app/logs
     extra_hosts:
       - "host.docker.internal:host-gateway"
-    # No host publication: the browser entry point is nginx 80/443 (TLS), which
-    # proxies `/` to this service over `net`/`net-dev`. See docs/ARCHITECTURE.md.
+    ports:
+      - "${FRONT_PORT:?}:${FRONT_PORT:?}"
+    # Published like DocMasker so the app is reachable from the host; nginx
+    # 80/443 remains the TLS entry point documented in docs/ARCHITECTURE.md.
     depends_on:
       back:
         condition: service_healthy

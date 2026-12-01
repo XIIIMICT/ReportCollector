@@ -6,13 +6,14 @@ set shell := ["powershell.exe", "-Command"]
 export UV_SYSTEM_CERTS := "1"
 export NODE_OPTIONS := "--use-system-ca"
 
-# One-off Docker contract shared by migrations and seeds: one pinned image,
-# a host-side gate, then a single --no-deps container from that same image.
-# RC_BACK_IMAGE must be an explicit tag/digest; ALLOW_SEED=1 gates EVERY seed,
+# One-off Docker contract shared by migrations and seeds: rebuild the prod
+# image from the current tree, then run a single --no-deps container from it.
+# There is no image version parameter. ALLOW_SEED=1 gates EVERY seed,
 # ALLOW_DESTRUCTIVE_SEED=1 gates --reset/--renovation/seed_kppk, and a local
 # target additionally needs ALLOW_LOCAL_DB=1. Exact rules — docs/RUNBOOKS.md.
 GATE := "uv run --no-sync --directory back python -m src.scripts.check_docker_target"
 DOCKER_ONE_OFF := "docker compose -f compose.yaml -f infra/compose.migrate.yaml --profile prod"
+BUILD := "docker compose -f compose.yaml -f infra/compose.migrate.yaml --profile prod build back"
 # Pass the resolved target/gates from the recipe environment (root .env or
 # explicit shell overrides) into the container preflight. Values never appear
 # on the command line; recipes below are @-prefixed so just echoes nothing.
@@ -150,53 +151,59 @@ recompute-renovation-plan:
     uv run --directory back -m src.scripts.recompute_renovation_plan
 
 # LEGACY / host-deps path. Kept for developers: needs `uv` + a synced back/.venv
-# on the host. Operators use `just migrate-docker` — same pinned prod image.
+# on the host. Operators use `just migrate-docker` — freshly rebuilt prod image.
 migrate:
     uv run --directory back -m migrations.upgrade
 
-# Production one-off migration from the SAME pinned image as the deployed app
-# (no migrate target, no second image). Host gate validates RC_BACK_IMAGE and
-# the target before compose is called; the container preflight repeats the
-# target check and prints host/port/schema — never a password. Never --build.
+# Production one-off migration from a freshly built prod image (no separate
+# migrate target). The host gate checks the target before compose is called;
+# the container preflight repeats it and prints host/port/schema — never a password.
 migrate-docker:
     {{GATE}} migrate
+    {{BUILD}}
     {{DOCKER_ONE_OFF}} run --rm --no-deps {{TARGET_ENV}} back python -m src.scripts.migration_preflight
     {{DOCKER_ONE_OFF}} run --rm --no-deps {{TARGET_ENV}} back python -m migrations.upgrade
 
-# Read-only revision check through the same pinned image and target contract.
+# Read-only revision check through the freshly built image and target contract.
 migrate-docker-current:
     {{GATE}} migrate
+    {{BUILD}}
     {{DOCKER_ONE_OFF}} run --rm --no-deps {{TARGET_ENV}} back python -m src.scripts.migration_preflight
     {{DOCKER_ONE_OFF}} run --rm --no-deps {{TARGET_ENV}} back python -m alembic current
 
-# ── Docker seeds (same pinned image, same preflight, one --no-deps container) ──
+# ── Docker seeds (freshly built image, same preflight, one --no-deps container) ──
 # SAFE / IDEMPOTENT. ALLOW_SEED=1 is required for EVERY recipe here. Local or
 # host-published targets also need ALLOW_LOCAL_DB=1. The destructive variants
 # (--reset, --renovation, seed_kppk) are SEPARATE recipes requiring
 # ALLOW_DESTRUCTIVE_SEED=1 as well; they are never reachable from these five.
 @seed-docker:
     {{GATE}} seed
+    {{BUILD}}
     {{DOCKER_ONE_OFF}} run --rm --no-deps {{TARGET_ENV}} {{SEED_E2E_ENV}} back python -m src.scripts.migration_preflight
     {{DOCKER_ONE_OFF}} run --rm --no-deps {{TARGET_ENV}} {{SEED_E2E_ENV}} back python -m src.scripts.seed_database
 
 @seed-docker-data:
     {{GATE}} seed
+    {{BUILD}}
     {{DOCKER_ONE_OFF}} run --rm --no-deps {{TARGET_ENV}} {{SEED_E2E_ENV}} back python -m src.scripts.migration_preflight
     {{DOCKER_ONE_OFF}} run --rm --no-deps {{TARGET_ENV}} {{SEED_E2E_ENV}} back python -m src.scripts.seed_database --data-only
 
 @seed-docker-dev-dict:
     {{GATE}} seed
+    {{BUILD}}
     {{DOCKER_ONE_OFF}} run --rm --no-deps {{TARGET_ENV}} back python -m src.scripts.migration_preflight
     {{DOCKER_ONE_OFF}} run --rm --no-deps {{TARGET_ENV}} back python -m src.scripts.seed_dev_dict --yes
 
 @seed-docker-logistics:
     {{GATE}} seed
+    {{BUILD}}
     {{DOCKER_ONE_OFF}} run --rm --no-deps {{TARGET_ENV}} back python -m src.scripts.migration_preflight
     {{DOCKER_ONE_OFF}} run --rm --no-deps {{TARGET_ENV}} back python -m src.scripts.seed_logistics
 
 # Read-only: alembic current + a presence count of the seeded marker tables.
 @seed-docker-current:
     {{GATE}} seed
+    {{BUILD}}
     {{DOCKER_ONE_OFF}} run --rm --no-deps {{TARGET_ENV}} back python -m src.scripts.migration_preflight
     {{DOCKER_ONE_OFF}} run --rm --no-deps {{TARGET_ENV}} back python -m alembic current
     {{DOCKER_ONE_OFF}} run --rm --no-deps {{TARGET_ENV}} back python -m src.scripts.seed_presence
@@ -208,16 +215,19 @@ migrate-docker-current:
 # Never point any of these at a production or shared database.
 @seed-docker-renovation:
     {{GATE}} seed --destructive
+    {{BUILD}}
     {{DOCKER_ONE_OFF}} run --rm --no-deps {{TARGET_ENV}} {{SEED_E2E_ENV}} back python -m src.scripts.migration_preflight
     {{DOCKER_ONE_OFF}} run --rm --no-deps {{TARGET_ENV}} {{SEED_E2E_ENV}} back python -m src.scripts.seed_database --renovation
 
 @seed-docker-kppk:
     {{GATE}} seed --destructive
+    {{BUILD}}
     {{DOCKER_ONE_OFF}} run --rm --no-deps {{TARGET_ENV}} back python -m src.scripts.migration_preflight
     {{DOCKER_ONE_OFF}} run --rm --no-deps {{TARGET_ENV}} back python -m src.scripts.seed_kppk
 
 @seed-docker-reset:
     {{GATE}} seed --destructive
+    {{BUILD}}
     {{DOCKER_ONE_OFF}} run --rm --no-deps {{TARGET_ENV}} {{SEED_E2E_ENV}} back python -m src.scripts.migration_preflight
     {{DOCKER_ONE_OFF}} run --rm --no-deps {{TARGET_ENV}} {{SEED_E2E_ENV}} back python -m src.scripts.seed_database --reset
 

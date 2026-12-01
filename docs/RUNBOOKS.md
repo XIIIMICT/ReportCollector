@@ -114,21 +114,22 @@ verify, then switch the connection.
 Operator path for schema changes: no `uv`/dev venv on the host (the host-side
 gate is stdlib-only). The `prod` image carries `migrations/` and `alembic.ini`
 (no separate `migrate` target or image to pull), so the one-off container is
-**the same image as the deployed app**. `just migrate` stays as the legacy
-developer path. Seeds use the same path — see «Containerized seeds» below.
+**a freshly built image from the current tree**. `just migrate` stays as the
+legacy developer path. Seeds use the same path — see «Containerized seeds» below.
 
 Both migration and seed recipes run through `infra/compose.migrate.yaml`, a
-one-off override that sets `image: ${RC_BACK_IMAGE:?...}` and
-`extra_hosts: host.docker.internal:host-gateway`. `RC_BACK_IMAGE` is mandatory.
+one-off override that adds `extra_hosts: host.docker.internal:host-gateway`
+only. There is no image version parameter: each recipe builds the `prod` target
+immediately before starting the one-off container, so the newest available
+source is always used.
 
-### Pin the image first
+### Target and gate check
 
-Set `RC_BACK_IMAGE` to the exact tested tag or `@sha256:` digest of the image
-loaded from the release archive (never `latest`, never untagged). The host-side
+The host-side
 `python -m src.scripts.check_docker_target migrate|seed [--destructive]` gate
-refuses a missing, untagged or `:latest` pin **before** any container starts;
-it also prints the resolved target and gate state without ever printing a
-password or DSN. Every refusal exits `2`, so `just` stops before compose.
+prints the resolved target and gate state without ever printing a password or
+DSN. Every refusal exits `2`, so `just` stops before any image build or
+container starts.
 
 Deployment publishes a tested image archive tagged with the release SHA; images
 are not rebuilt after tests (`docs/WORKFLOW.md`). Identify the digest actually
@@ -169,8 +170,8 @@ maintenance-window step below.
 1. Announce the window, stop/scale down all app workers, confirm no import job
    is pending, and take + verify a fresh dump before any schema change
    (`just backup-now`, `just backup-drill`; `docs/RUNBOOKS.md` above).
-2. Pin the image as shown above. All commands below run from the repo root
-   against the same loaded image.
+2. The recipes rebuild the prod image from the current tree. All commands
+   below run from the repo root.
 
    ```sh
    just migrate-docker-current          # preflight + alembic current (read-only)
@@ -241,16 +242,16 @@ a `finally`/`trap`. The local target is explicitly confirmed with
 never touches the shared `rc` schema, any persistent database or a
 non-disposable environment, and it is not a required PR gate (branch protection
 still requires only `CI required` from `ci.yaml`). The separate
-`Nightly Docker seed smoke` job exercises the same pinned path for seeds — see
+`Nightly Docker seed smoke` job exercises the same one-off path for seeds — see
 «Containerized seeds» below.
 
-## Containerized seeds (same pinned image, explicit gates)
+## Containerized seeds (freshly built image, explicit gates)
 
-The Docker seed recipes use exactly the migration contract: `RC_BACK_IMAGE`
-must name a tested tag/digest, `infra/compose.migrate.yaml` pins that image,
-the host-side `check_docker_target` gate runs first, then the one-off container
-repeats `migration_preflight` before the seeder. Everything runs with
-`--no-deps` and **never** with `--build`. All seed recipes are `@`-prefixed;
+The Docker seed recipes use exactly the migration contract: the host-side
+`check_docker_target` gate runs first, then the recipe builds the prod image
+from the current tree and the one-off container repeats `migration_preflight`
+before the seeder. Everything runs with `--no-deps`; there is no image version
+parameter. All seed recipes are `@`-prefixed;
 optional secrets are passed with `-e VAR` (no `=value`), so neither `just` nor
 the captured log prints a password. No `uv`/dev venv is needed on the host for
 the seed itself (the gate is stdlib-only).
@@ -258,7 +259,6 @@ the seed itself (the gate is stdlib-only).
 ### Gates — required before every recipe
 
 ```dotenv
-RC_BACK_IMAGE=ghcr.io/example/reportcollector-back:sha-<release>   # or @sha256:<digest>; NEVER latest/untagged
 ALLOW_SEED=1                       # EVERY seed, including the read-only -current recipe
 ALLOW_LOCAL_DB=1                   # ONLY for a local compose / host-published disposable DB
 ALLOW_DESTRUCTIVE_SEED=1            # ONLY for the three destructive recipes below
@@ -269,8 +269,8 @@ E2E_TEST_PASSWORD=<per-stand value> # optional: >=8 chars, one source for seed a
 
 The host gate refuses with exit `2` (and no container/DB contact) when
 `ALLOW_SEED` is unset, when a destructive recipe lacks
-`ALLOW_DESTRUCTIVE_SEED`, when `RC_BACK_IMAGE` is missing/untagged/`:latest`,
-or when a local/host-published target lacks `ALLOW_LOCAL_DB=1`. Set
+`ALLOW_DESTRUCTIVE_SEED`, or when a local/host-published target lacks
+`ALLOW_LOCAL_DB=1`. Set
 `POSTGRES_HOST_DOCKER` for an external DB; `host.docker.internal` reaches a DB
 published on the Docker host (the override supplies `host-gateway`).
 
@@ -322,7 +322,7 @@ production or a shared/persistent DB.
 - **0042 / 0043:** the migration wrapper always goes to `head`; 0042 uses a
   plain `CREATE UNIQUE INDEX` and fails on duplicates, 0043 is a linear child.
   A seed is **not** a cleanup path for that gate: run the read-only audit
-  (`audit_plan_work_code_duplicates`) from the same pinned image and leave
+  (`audit_plan_work_code_duplicates`) from a freshly built image and leave
   duplicate cleanup to a reviewed maintainer data change. No live rollout and
   no automatic row deletion is performed by these recipes.
 - **Valkey:** the seeders open no Valkey client; a one-off `--no-deps` container

@@ -74,7 +74,7 @@ in that repo. The target-host drill, off-host backup destination and live
   from older plan versions must NOT block a newer import — now enforced in both
   preflight and apply.
 - [x] **Docker seed path with explicit gates (2026-11-30, this branch).**
-  `infra/compose.migrate.yaml` pins `RC_BACK_IMAGE` (untagged/`latest` refused by
+  `infra/compose.migrate.yaml` has no image version parameter (the recipes rebuild from source;
   the stdlib host gate `check_docker_target`); `just migrate-docker*` and all
   `just seed-docker*` recipes use it with preflight + `--no-deps` and no
   `--build`. `ALLOW_SEED=1` gates every seed, `ALLOW_DESTRUCTIVE_SEED=1` gates the

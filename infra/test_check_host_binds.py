@@ -28,11 +28,14 @@ def rendered(**services: list[dict[str, Any]]) -> dict[str, Any]:
 class BindGuardTests(unittest.TestCase):
     def test_positive_rendered_config(self) -> None:
         config = rendered(
-            nginx=[port(80, "80"), port(443, "443")],
-            back=[],  # private to the compose network
-            front=[],  # private to the compose network
-            postgres=[port(5432, "5432", "127.0.0.1")],
-            grafana=[port(3000, "3000", "127.0.0.1")],
+            **{
+                "nginx": [port(80, "80"), port(443, "443")],
+                "back": [port(8000, "8000", "127.0.0.1")],
+                "front": [port(5000, "5000")],  # explicitly allow-listed
+                "front-dev": [port(5000, "5000")],  # inherits the published dev port
+                "postgres": [port(5432, "5432", "127.0.0.1")],
+                "grafana": [port(3000, "3000", "127.0.0.1")],
+            }
         )
         self.assertEqual(violations("compose.yaml", config), [])
 
@@ -61,6 +64,8 @@ class BindGuardTests(unittest.TestCase):
             public_port_justification("compose.yaml", "nginx", "443"),
             PUBLIC_PORTS[("compose.yaml", "nginx", "443")],
         )
+        self.assertIsNotNone(public_port_justification("compose.yaml", "front", "5000"))
+        self.assertIsNotNone(public_port_justification("compose.yaml", "front-dev", "5000"))
         # The allow-list is keyed by service AND published port: another port on
         # the same service, or the same port on another service, still fails.
         extra = rendered(nginx=[port(8443, "8443")])
