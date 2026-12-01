@@ -41,9 +41,10 @@ Domain contracts — `docs/DOMAINS.md`; collaboration protocol — `docs/COLLAB.
 | Observability | `just monitoring-stand` (full stack) · `just monitoring` (Alloy only, external Loki) · `just drift-check` (shared-config drift). Backend `/metrics`; logs carry `env=<LOG_ENV>`. Mail routing and the SMTP-relay deviation — `docs/ARCHITECTURE.md` |
 | PostgreSQL backup | `just backup-stand` (daily dump + weekly restore drill) · `just backup-now` · `just backup-drill` · `just backup-logs`. Contract, restore procedure and alert response — `docs/RUNBOOKS.md` |
 | Standalone proxy | `just proxy-stand` (80/443 → front + WS back; same files as the central stack) |
-| Migrations | `just migrate` (legacy host deps) or `just migrate-docker` (one-off container from the SAME prod image; preflight prints target, never a password) — never edit an applied prod migration. `lock_timeout=30s`: a blocked migration fails loudly. Operator runbook — `docs/RUNBOOKS.md` «Containerized migration»; process — `docs/WORKFLOW.md` |
+| Migrations | `just migrate` (legacy host deps) or `just migrate-docker` / `just migrate-docker-current` (one-off container from the SAME **pinned** prod image; preflight prints target, never a password) — never edit an applied prod migration. `lock_timeout=30s`: a blocked migration fails loudly. Operator runbook — `docs/RUNBOOKS.md` «Containerized migration»; process — `docs/WORKFLOW.md` |
 | New DB / legacy adoption | New: `just migrate`. Adopting legacy head `0015_plan_row_col_218` is unsupported after 0041 (`r_plan_rows` was rebuilt) — `docs/WORKFLOW.md` |
-| Seeds | `just seed` **recreates the schema — ask first**; `just seed-kppk`, `just seed-logistics`, `just seed-dev-dict` (local/CI only, never prod). Details — `back/AGENTS.md` |
+| Seeds (host, legacy) | `just seed` **recreates the schema — ask first**; `just seed-kppk`, `just seed-logistics`, `just seed-dev-dict` (local/CI only, never prod). Details — `back/AGENTS.md` |
+| Seeds (Docker) | Safe/idempotent: `just seed-docker`, `...-data`, `...-dev-dict`, `...-logistics`, `...-current`; DESTRUCTIVE and separate: `...-renovation`, `...-kppk`, `...-reset`. Same pinned image + preflight + `--no-deps`, no host uv. `ALLOW_SEED=1` for EVERY seed, `ALLOW_DESTRUCTIVE_SEED=1` for destructive ones, `ALLOW_LOCAL_DB=1` for local targets; `RC_BACK_IMAGE` must be a tag/digest, never `latest`. Procedure — `docs/RUNBOOKS.md` «Containerized seeds» |
 
 ## Tooling
 

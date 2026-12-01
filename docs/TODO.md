@@ -73,6 +73,20 @@ in that repo. The target-host drill, off-host backup destination and live
   rejected when a workbook repeats a code; that behavior stays. Historical rows
   from older plan versions must NOT block a newer import — now enforced in both
   preflight and apply.
+- [x] **Docker seed path with explicit gates (2026-11-30, this branch).**
+  `infra/compose.migrate.yaml` pins `RC_BACK_IMAGE` (untagged/`latest` refused by
+  the stdlib host gate `check_docker_target`); `just migrate-docker*` and all
+  `just seed-docker*` recipes use it with preflight + `--no-deps` and no
+  `--build`. `ALLOW_SEED=1` gates every seed, `ALLOW_DESTRUCTIVE_SEED=1` gates the
+  separate `...-renovation` / `...-kppk` / `...-reset` recipes, local targets need
+  `ALLOW_LOCAL_DB=1`; `--reset` reaches `DROP SCHEMA ... CASCADE` and is never in
+  a safe recipe. Safe seeds are idempotent (re-runs keep presence counts);
+  `...-current` is read-only (`alembic current` + `seed_presence`). Unit tests
+  cover gate negatives and no secret output; the nightly `Nightly Docker seed
+  smoke` runs the pinned chain twice on throwaway CI schemas with scratch
+  cleanup. No production DB was contacted, no live 0042/0043 rollout, no prod
+  image push, and CI's required PR check names are unchanged. Exact commands,
+  dependencies and scope — `docs/RUNBOOKS.md`, «Containerized seeds».
 - [ ] **RC-5 harness added; local evidence captured, target-host gates OPEN.**
   `back/tests/benchmark_rollout_workload.py` seeds a synthetic sparse 306k-row
   plan in a disposable `rc_workload*` schema and measures windows (head/deep/

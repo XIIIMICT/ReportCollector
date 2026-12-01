@@ -1,0 +1,16 @@
+# One-off override shared by `just migrate-docker*` and `just seed-docker*`.
+# RC_BACK_IMAGE MUST be an explicit, non-`latest` tag or an @sha256: digest of
+# the tested image; the host-side gate validates it before any compose call.
+# Load/use the tested archive for that SHA — never pass `--build` to `run`.
+#
+# Usage (exact commands — docs/RUNBOOKS.md):
+#   docker compose -f compose.yaml -f infra/compose.migrate.yaml --profile prod \
+#     run --rm --no-deps back python -m src.scripts.migration_preflight
+services:
+  back:
+    image: "${RC_BACK_IMAGE:?RC_BACK_IMAGE must be a tested tag or @sha256: digest}"
+    # Reach an external DB published on the Docker host (e.g. the disposable CI
+    # Postgres at 127.0.0.1:15432). Harmless for a production DB address or the
+    # compose `postgres` service name.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"

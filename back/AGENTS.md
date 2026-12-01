@@ -129,8 +129,20 @@ contracts. Keep one home per fact.
 - `just seed-kppk` / `just seed-logistics` are scoped as described above;
   `just seed-dev-dict` is **local or isolated CI DB only**, never prod.
 - Migration connection has `lock_timeout=30s`. Never edit an applied migration.
-- Prod path: `just migrate-docker` uses the same `prod` image (now carrying
-  `migrations/` + `alembic.ini`), preflights host/port/schema and refuses the
-  local compose DB without `ALLOW_LOCAL_DB=1`. Runbook — `docs/RUNBOOKS.md`.
+- Prod path: `just migrate-docker` / `just migrate-docker-current` use the same
+  **pinned** `prod` image (carrying `migrations/` + `alembic.ini`) via
+  `infra/compose.migrate.yaml`; the host-side `check_docker_target` gate refuses
+  a missing/untagged/`latest` `RC_BACK_IMAGE` before compose runs, and the
+  container preflight prints host/port/schema and refuses the local compose DB
+  without `ALLOW_LOCAL_DB=1`. Runbook — `docs/RUNBOOKS.md`.
+- Docker seeds mirror that contract: `just seed-docker`, `...-data`,
+  `...-dev-dict`, `...-logistics`, `...-current` are safe/idempotent;
+  `...-renovation` (TRUNCATE 3 renovation tables), `...-kppk` (TRUNCATE/rebuild
+  KPPK-owned tables) and `...-reset` (`DROP SCHEMA ... CASCADE`) are DESTRUCTIVE
+  and get separate recipes. `ALLOW_SEED=1` gates EVERY seed;
+  `ALLOW_DESTRUCTIVE_SEED=1` gates the destructive three; local/host-published
+  targets also need `ALLOW_LOCAL_DB=1`. Never run a seed against a non-disposable
+  DB during validation. Exact commands, idempotency and dependencies —
+  `docs/RUNBOOKS.md`, «Containerized seeds».
 - Legacy head `0015_plan_row_col_218` adoption is unsupported after 0041;
   live DB is 0040+. Details — `docs/WORKFLOW.md`.
