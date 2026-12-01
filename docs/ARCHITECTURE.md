@@ -99,7 +99,7 @@ Optional/derived:
 - Session cookies require a valid HMAC, exactly two token segments, nonempty subject/issuer and a finite unexpired numeric timestamp; malformed signed payloads are rejected too.
 - `AUTH_SEED_ADMIN_EMAIL` + `AUTH_SEED_ADMIN_PASSWORD` — seed admin (password = hash for local login; the email activates on first Keycloak login).
 - Corporate-proxy compatibility is retained: backend dependency downloads allow insecure `pypi.org`/`files.pythonhosted.org`; frontend Bun build/dev stages use `NODE_TLS_REJECT_UNAUTHORIZED=0`. This is an explicit certificate-verification exception, not a security best practice. It is not inherited by the Node production runtime. Prefer a trusted corporate CA when available; do not remove the existing workaround without testing downloads behind the proxy.
-- Production migrations run from the **same `prod` image** as the deployed app via `just migrate-docker` (preflight first, no host uv/venv); the host path `just migrate` remains for developers and CI stands. Operator procedure — `docs/RUNBOOKS.md`, «Containerized migration». Legacy `0001_baseline` adoption is documented in `docs/WORKFLOW.md`.
+- Production migrations and seeds run from the **same pinned `prod` image** as the deployed app via `just migrate-docker` / `just seed-docker*` (`RC_BACK_IMAGE` tag/digest, host-side gate + container preflight, `--no-deps`, no host uv/venv); the host paths `just migrate` / `just seed*` remain for developers and CI stands. Operator procedure and seed gates — `docs/RUNBOOKS.md`, «Containerized migration» and «Containerized seeds». Legacy `0001_baseline` adoption is documented in `docs/WORKFLOW.md`.
 
 ## Data model (project «Сырьё», key `raw_materials`)
 

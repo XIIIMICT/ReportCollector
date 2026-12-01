@@ -382,6 +382,120 @@ jobs:
         if: always()
         run: docker compose -f infra/compose.ci.yaml down --volumes --remove-orphans
 
+  seed_smoke:
+    name: Nightly Docker seed smoke
+    # NOT a required PR gate: branch protection requires only `CI required`
+    # from ci.yaml. Exercises the pinned, gated one-off path on a DISPOSABLE
+    # stand; no destructive seed and no production image is ever touched.
+    needs: config
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      SCHEMA: rc_seed_smoke_${{ github.run_id }}
+      DICT_SCHEMA: rc_seed_smoke_dict_${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - uses: astral-sh/setup-uv@v10.4.0
+        with:
+          python-version: "3.15.2"
+          enable-cache: true
+          cache-dependency-glob: back/uv.lock
+      - uses: extractions/setup-just@v3
+        with:
+          just-version: "1.55.1"
+      - name: Build prod backend image
+        uses: docker/build-push-action@v7
+        with:
+          context: ./back
+          target: prod
+          load: true
+          tags: rc-back:ci
+          cache-from: type=gha,scope=back-nightly
+          cache-to: type=gha,mode=max,scope=back-nightly
+      - name: Prove gate negatives start no container
+        working-directory: back
+        shell: bash
+        run: |
+          set -euo pipefail
+          neg() {
+            local label="$1"
+            shift
+            set +e
+            "$@" >"neg-$label.out" 2>"neg-$label.err"
+            local code=$?
+            set -e
+            echo "$label exit=$code"
+            test "$code" -eq 2
+          }
+          neg no-seed env -u ALLOW_SEED -u ALLOW_DESTRUCTIVE_SEED -u RC_BACK_IMAGE \
+            python3 -m src.scripts.check_docker_target seed
+          grep -q 'ALLOW_SEED' neg-no-seed.err
+          neg no-destructive env ALLOW_SEED=1 RC_BACK_IMAGE=rc-back:ci \
+            python3 -m src.scripts.check_docker_target seed --destructive
+          grep -q 'ALLOW_DESTRUCTIVE_SEED' neg-no-destructive.err
+          neg no-pin env -u RC_BACK_IMAGE ALLOW_SEED=1 \
+            python3 -m src.scripts.check_docker_target seed
+          grep -q 'RC_BACK_IMAGE' neg-no-pin.err
+          test -z "$(docker ps -q --filter ancestor=rc-back:ci)"
+      - name: Create throwaway schemas on the disposable CI Postgres
+        run: |
+          docker compose -f infra/compose.ci.yaml up -d --wait --wait-timeout 120 postgres
+          docker compose -f infra/compose.ci.yaml exec -T postgres psql -U postgres -d rc_ci \
+            -v ON_ERROR_STOP=1 -c "CREATE SCHEMA IF NOT EXISTS \"$SCHEMA\"; CREATE SCHEMA IF NOT EXISTS \"$DICT_SCHEMA\";"
+      - name: Pin the image and confirm the disposable target
+        shell: bash
+        run: |
+          set -euo pipefail
+          uv sync --directory back --locked --no-dev
+          cp .env.example .env
+          set_env() {
+            sed -i "/^$1=/d" .env
+            printf '%s=%s\n' "$1" "$2" >> .env
+          }
+          set_env POSTGRES_USER postgres
+          set_env POSTGRES_PASSWORD ci_password
+          set_env POSTGRES_DB rc_ci
+          set_env POSTGRES_HOST_DOCKER host.docker.internal
+          set_env POSTGRES_PORT 15432
+          set_env POSTGRES_SCHEMA "$SCHEMA"
+          set_env LOGISTICS_DICT_SCHEMA "$DICT_SCHEMA"
+          set_env ALLOW_LOCAL_DB 1
+          set_env ALLOW_SEED 1
+          set_env RC_BACK_IMAGE rc-back:ci
+          set_env KEYCLOAK_ENABLED false
+          set_env RC_SEED_E2E_FIXTURES 1
+          set_env E2E_TEST_PASSWORD "e2e-seed-smoke-${{ github.run_id }}"
+          set_env AUTH_SECRET ci-only-secret-at-least-32-characters-long
+          set_env AUTH_APP_ORIGIN http://127.0.0.1:15000
+      - name: Run the pinned seed chain twice (idempotency)
+        shell: bash
+        run: |
+          set -euo pipefail
+          cleanup() {
+            docker compose -f infra/compose.ci.yaml exec -T postgres psql -U postgres -d rc_ci \
+              -v ON_ERROR_STOP=1 \
+              -c "DROP SCHEMA IF EXISTS \"$SCHEMA\" CASCADE; DROP SCHEMA IF EXISTS \"$DICT_SCHEMA\" CASCADE;" || true
+          }
+          trap cleanup EXIT
+          # Migration 0035 has FKs into the external dict schema: seed it first.
+          just seed-docker-dev-dict
+          just migrate-docker
+          just seed-docker-current > current-migrated.txt
+          grep -q '0045_l_rates_period_org_index' current-migrated.txt
+          for pass in 1 2; do
+            just seed-docker-data
+            just seed-docker-logistics
+            just seed-docker-dev-dict
+            just seed-docker-current | tee "current-$pass.txt"
+          done
+          # Presence counts must not change on the second pass.
+          diff <(grep -E '^  [a-z_]+: [0-9]+$' current-1.txt) <(grep -E '^  [a-z_]+: [0-9]+$' current-2.txt)
+          grep -q 'projects: 4' current-2.txt
+      - name: Stop disposable Postgres
+        if: always()
+        run: docker compose -f infra/compose.ci.yaml down --volumes --remove-orphans
+
   load:
     name: Nightly k6 load (scaled-down)
     # Reuses load/ and the baseline job from load-baseline.yaml with fixed,

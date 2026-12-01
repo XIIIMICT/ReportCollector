@@ -111,12 +111,24 @@ verify, then switch the connection.
 
 ## Containerized migration (one-off prod image)
 
-Operator path for schema changes: no `uv`/dev venv on the host. The `prod`
-image carries `migrations/` and `alembic.ini` (no separate `migrate` target or
-image to pull), so the one-off container is **the same image as the deployed
-app**. `just migrate` stays as the legacy developer path.
+Operator path for schema changes: no `uv`/dev venv on the host (the host-side
+gate is stdlib-only). The `prod` image carries `migrations/` and `alembic.ini`
+(no separate `migrate` target or image to pull), so the one-off container is
+**the same image as the deployed app**. `just migrate` stays as the legacy
+developer path. Seeds use the same path — see «Containerized seeds» below.
+
+Both migration and seed recipes run through `infra/compose.migrate.yaml`, a
+one-off override that sets `image: ${RC_BACK_IMAGE:?...}` and
+`extra_hosts: host.docker.internal:host-gateway`. `RC_BACK_IMAGE` is mandatory.
 
 ### Pin the image first
+
+Set `RC_BACK_IMAGE` to the exact tested tag or `@sha256:` digest of the image
+loaded from the release archive (never `latest`, never untagged). The host-side
+`python -m src.scripts.check_docker_target migrate|seed [--destructive]` gate
+refuses a missing, untagged or `:latest` pin **before** any container starts;
+it also prints the resolved target and gate state without ever printing a
+password or DSN. Every refusal exits `2`, so `just` stops before compose.
 
 Deployment publishes a tested image archive tagged with the release SHA; images
 are not rebuilt after tests (`docs/WORKFLOW.md`). Identify the digest actually
@@ -141,8 +153,11 @@ set `ALLOW_LOCAL_DB=1` explicitly.
 `python -m src.scripts.migration_preflight` prints **host / port / database /
 schema / resolution source** and never a password or full DSN. It exits `2`
 and refuses to continue when the target is still the local compose `postgres`
-service and `ALLOW_LOCAL_DB != 1`. `just migrate-docker` runs this check first;
-`just` stops on a non-zero exit, so the upgrade never starts.
+service and `ALLOW_LOCAL_DB != 1`. Both checks agree: the host-side gate also
+treats loopback / `host.docker.internal` targets as local. `just` stops on any
+non-zero exit, so the upgrade never starts. The recipes pass the resolved
+`POSTGRES_*`, `LOGISTICS_DICT_SCHEMA` and `ALLOW_LOCAL_DB` values into the
+one-off container with `-e VAR` (no values on the command line).
 
 `--no-deps` is mandatory for the one-off `back` container: `front` has
 `depends_on: back`, and a plain `run` would start/recreate unrelated services.
@@ -162,8 +177,8 @@ maintenance-window step below.
    docker compose --profile prod run --rm --no-deps back \
      python -m src.scripts.audit_plan_work_code_duplicates --format json
    # equivalent explicit form, when overriding the target for one command:
-   docker compose --profile prod run --rm --no-deps \
-     -e POSTGRES_HOST_DOCKER=<prod-db-host> -e POSTGRES_PORT=5432 \
+   docker compose -f compose.yaml -f infra/compose.migrate.yaml --profile prod \
+     run --rm --no-deps -e POSTGRES_HOST_DOCKER=<prod-db-host> -e POSTGRES_PORT=5432 \
      back python -m src.scripts.migration_preflight
    ```
 
@@ -225,7 +240,105 @@ a `finally`/`trap`. The local target is explicitly confirmed with
 `ALLOW_LOCAL_DB=1` **because it is the disposable CI compose postgres**. It
 never touches the shared `rc` schema, any persistent database or a
 non-disposable environment, and it is not a required PR gate (branch protection
-still requires only `CI required` from `ci.yaml`).
+still requires only `CI required` from `ci.yaml`). The separate
+`Nightly Docker seed smoke` job exercises the same pinned path for seeds — see
+«Containerized seeds» below.
+
+## Containerized seeds (same pinned image, explicit gates)
+
+The Docker seed recipes use exactly the migration contract: `RC_BACK_IMAGE`
+must name a tested tag/digest, `infra/compose.migrate.yaml` pins that image,
+the host-side `check_docker_target` gate runs first, then the one-off container
+repeats `migration_preflight` before the seeder. Everything runs with
+`--no-deps` and **never** with `--build`. All seed recipes are `@`-prefixed;
+optional secrets are passed with `-e VAR` (no `=value`), so neither `just` nor
+the captured log prints a password. No `uv`/dev venv is needed on the host for
+the seed itself (the gate is stdlib-only).
+
+### Gates — required before every recipe
+
+```dotenv
+RC_BACK_IMAGE=ghcr.io/example/reportcollector-back:sha-<release>   # or @sha256:<digest>; NEVER latest/untagged
+ALLOW_SEED=1                       # EVERY seed, including the read-only -current recipe
+ALLOW_LOCAL_DB=1                   # ONLY for a local compose / host-published disposable DB
+ALLOW_DESTRUCTIVE_SEED=1            # ONLY for the three destructive recipes below
+KEYCLOAK_ENABLED=false             # when RC_SEED_E2E_FIXTURES=1 on an isolated stand
+RC_SEED_E2E_FIXTURES=1             # optional: four reserved local-auth users + demo codes
+E2E_TEST_PASSWORD=<per-stand value> # optional: >=8 chars, one source for seed and Playwright
+```
+
+The host gate refuses with exit `2` (and no container/DB contact) when
+`ALLOW_SEED` is unset, when a destructive recipe lacks
+`ALLOW_DESTRUCTIVE_SEED`, when `RC_BACK_IMAGE` is missing/untagged/`:latest`,
+or when a local/host-published target lacks `ALLOW_LOCAL_DB=1`. Set
+`POSTGRES_HOST_DOCKER` for an external DB; `host.docker.internal` reaches a DB
+published on the Docker host (the override supplies `host-gateway`).
+
+### Safe / idempotent recipes
+
+```sh
+just seed-docker-current      # READ-ONLY: migration_preflight + alembic current + seed_presence counts
+just seed-docker-dev-dict     # local/CI fixture: 5 `dict` tables IF NOT EXISTS + fixed-UUID demo rows
+just migrate-docker           # schema must exist before a data-only seed (0035 needs `dict`)
+just seed-docker-data         # seed_database --data-only: natural-key matched rows, no DDL
+just seed-docker              # seed_database (no flags): create_all + enum, idempotent, no DROP/TRUNCATE
+just seed-docker-logistics    # idempotent: logistics project, hazard classes 1..9, admin link
+just seed-docker-current      # verify revision and row counts again
+```
+
+`seed-docker-dev-dict` creates only the five read-only `dict` tables and demo
+rows with `ON CONFLICT DO NOTHING`; it never drops or alters anything, but its
+tables must be dropped before real corporate dumps are loaded. It is **local /
+disposable CI only, never prod** — migration `0035_logistics_rates` and every
+rates read need those tables. Run it **before** `migrate-docker` on a fresh
+stand. `seed-docker-data` creates the four projects, assets/raw-material links,
+two movement periods, price rows, users and the small renovation plan; re-runs
+reuse rows by natural key. `seed-docker` adds `CREATE TABLE IF NOT EXISTS` +
+the price-kind enum and is safe to repeat; it deliberately **never** reaches
+`DROP SCHEMA` or `TRUNCATE`. `seed-docker-logistics` creates only our own-side
+rows (it never reads or writes the external `dict` schema). A second run of any
+of these must leave the presence counts unchanged — that is the idempotency
+check documented in `docs/TODO.md`.
+
+### Destructive recipes — separate and hard-gated
+
+```sh
+just seed-docker-renovation   # seed_database --renovation: TRUNCATE r_plan_rows, r_plans, r_reference_values RESTART IDENTITY CASCADE
+just seed-docker-kppk         # seed_kppk: TRUNCATE/rebuild KPPK-owned copies, org_products, period/cost rows
+just seed-docker-reset        # seed_database --reset: DROP SCHEMA IF EXISTS "<schema>" CASCADE -- DISPOSABLE ONLY
+```
+
+Each requires **both** `ALLOW_SEED=1` and `ALLOW_DESTRUCTIVE_SEED=1`, plus
+`ALLOW_LOCAL_DB=1` for a local target. `--renovation` preserves `app_users`
+and `projects` but user edits in those three tables are unrecoverable.
+`seed_kppk` rebuilds its tables in one transaction and aborts with no writes on
+an unresolved dictionary; manual KPPK edits are discarded. `--reset` reaches
+`DROP SCHEMA ... CASCADE` (`back/src/scripts/seed_database.py:983-984`) and is
+**never** exposed through a safe recipe. Never point any destructive recipe at
+production or a shared/persistent DB.
+
+### Dependencies, gates and scope
+
+- **0042 / 0043:** the migration wrapper always goes to `head`; 0042 uses a
+  plain `CREATE UNIQUE INDEX` and fails on duplicates, 0043 is a linear child.
+  A seed is **not** a cleanup path for that gate: run the read-only audit
+  (`audit_plan_work_code_duplicates`) from the same pinned image and leave
+  duplicate cleanup to a reviewed maintainer data change. No live rollout and
+  no automatic row deletion is performed by these recipes.
+- **Valkey:** the seeders open no Valkey client; a one-off `--no-deps` container
+  does not need it. The app stack does (default `redis://valkey:6379/0`), and
+  e2e needs a running stand.
+- **Keycloak:** `RC_SEED_E2E_FIXTURES=1` requires `KEYCLOAK_ENABLED=false`;
+  `AUTH_SEED_ADMIN_*` must be set as a pair and overwrites seeded admin hashes —
+  use neither on a non-disposable stand.
+- **CI smoke:** `.github/workflows/nightly.yaml` has `Nightly Docker seed smoke`:
+  it builds the `prod` image, creates throwaway app + dict schemas on the
+  disposable CI Postgres, runs the pinned `seed-docker-dev-dict` →
+  `migrate-docker` → `seed-docker-data` → `seed-docker-current` chain (twice for
+  the idempotent steps), then drops the scratch schemas. It proves the gate
+  negatives (missing `ALLOW_SEED` / `ALLOW_DESTRUCTIVE_SEED` / pin → exit 2, no
+  container contact) and never touches the shared `rc` schema, a persistent
+  database, a live 0042/0043 rollout or a production image.
 
 ## Drill cadence and trigger
 
