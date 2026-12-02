@@ -235,6 +235,16 @@ export const DESCRIPTORS: Partial<Record<SectionId, ColumnDescriptor[]>> = {
     // The main form's descriptors are dynamic (reference options and the
     // vehicle-type dependency) and are supplied by the rates section.
     logisticsRates: [],
+    // «Мэппинги»: the three dictionaries are read-only projections of the
+    // corporate `dict` schema; the main table's reference options are dynamic
+    // and supplied by its section component.
+    mappingsProductGroups: [fixed("name", "Наименование группы продукции", 420)],
+    mappingsUom: [fixed("shortname", "Сокращённое наименование", 260)],
+    mappingsOrgs: [
+        fixed("shortname", "Краткое наименование", 220),
+        fixed("fullname", "Полное наименование", 420),
+    ],
+    mappingsRows: [],
     // «Реализация» has no static descriptors: the layout follows the template    // (Продукция | Рынок сбыта | Выкуп{Объем, Цена FCA} | Реализация{Объем,
     // Цена FCA}), and the editable columns come from the active slice pasted
     // as `columnDescriptors` by the section component.

@@ -11,9 +11,10 @@ resolves its labels there).
 What it does, in ONE transaction, against `LOGISTICS_DICT_SCHEMA` (default
 `dict`):
 
-- creates the five tables the application reads, ONLY IF THEY DO NOT EXIST
+- creates the tables the application reads, ONLY IF THEY DO NOT EXIST
   (`countries`, `orgs`, `transport_types`, `vehicle_types`,
-  `transport_types_vehicle_types`);
+  `transport_types_vehicle_types` for «Логистика», plus `product_groups`
+  and `uom` for «Мэппинги»);
 - inserts a small demo set with FIXED UUIDs and `ON CONFLICT DO NOTHING`.
 
 It never drops, alters or deletes anything. Two consequences worth knowing:
@@ -63,6 +64,18 @@ _VEHICLE_IDS = {
     "tent": "00000000-0000-0000-0000-000000000401",
     "reefer": "00000000-0000-0000-0000-000000000402",
     "gondola": "00000000-0000-0000-0000-000000000403",
+}
+# «Мэппинги» reads the same external schema; these two tables are absent from
+# a developer's database, so the fixture creates demo versions as well.
+_PRODUCT_GROUP_IDS = {
+    "ammonia": "00000000-0000-0000-0000-000000000501",
+    "urea": "00000000-0000-0000-0000-000000000502",
+    "soda": "00000000-0000-0000-0000-000000000503",
+}
+_UOM_IDS = {
+    "ton": "00000000-0000-0000-0000-000000000601",
+    "piece": "00000000-0000-0000-0000-000000000602",
+    "cubic": "00000000-0000-0000-0000-000000000603",
 }
 _IDENTIFIER = re.compile(r"^[a-z_][a-z0-9_]*$")
 
@@ -126,16 +139,36 @@ _MAPPINGS_DDL = """
         PRIMARY KEY (transport_type_id, vehicle_type_id)
     )
 """
+_PRODUCT_GROUPS_DDL = """
+    CREATE TABLE IF NOT EXISTS "{schema}".product_groups (
+        id uuid PRIMARY KEY,
+        name text NOT NULL UNIQUE,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        updated_at timestamptz NULL,
+        deleted_at timestamptz NULL
+    )
+"""
+_UOM_DDL = """
+    CREATE TABLE IF NOT EXISTS "{schema}".uom (
+        id uuid PRIMARY KEY,
+        shortname text NOT NULL UNIQUE,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        updated_at timestamptz NULL,
+        deleted_at timestamptz NULL
+    )
+"""
 
 
 def _ddl(schema: str) -> tuple[str, ...]:
-    """Build the five create-if-missing statements, parents first (no FKs on `orgs`)."""
+    """Build the create-if-missing statements, parents first (no FKs on `orgs`)."""
     return (
         _COUNTRIES_DDL.format(schema=schema),
         _ORGS_DDL.format(schema=schema),
         _TRANSPORT_TYPES_DDL.format(schema=schema),
         _VEHICLE_TYPES_DDL.format(schema=schema),
         _MAPPINGS_DDL.format(schema=schema),
+        _PRODUCT_GROUPS_DDL.format(schema=schema),
+        _UOM_DDL.format(schema=schema),
     )
 
 
@@ -243,6 +276,22 @@ def _demo_rows(schema: str) -> tuple[tuple[str, dict[str, object]], ...]:
                 },
             )
         )
+    group_sql = f"""
+        INSERT INTO "{schema}".product_groups (id, name) VALUES (:id, :name)
+        ON CONFLICT (id) DO NOTHING
+    """
+    for key, name in (
+        ("ammonia", "Аммиак"),
+        ("urea", "Карбамид"),
+        ("soda", "Сода кальцинированная"),
+    ):
+        statements.append((group_sql, {"id": _PRODUCT_GROUP_IDS[key], "name": name}))
+    uom_sql = f"""
+        INSERT INTO "{schema}".uom (id, shortname) VALUES (:id, :shortname)
+        ON CONFLICT (id) DO NOTHING
+    """
+    for key, shortname in (("ton", "т"), ("piece", "шт"), ("cubic", "м³")):
+        statements.append((uom_sql, {"id": _UOM_IDS[key], "shortname": shortname}))
     return tuple(statements)
 
 
@@ -278,11 +327,17 @@ def main() -> None:
             "(или через `just seed-dev-dict`), если это ваш локальный Postgres."
         )
         raise SystemExit(message)
-    schema = get_settings().logistics_dict_schema
+    settings = get_settings()
+    schema = settings.logistics_dict_schema
     result = asyncio.run(run(schema))
+    inserted = result["inserted"]
+    if settings.mappings_dict_schema != schema:
+        # Both projects read the corporate `dict` by default; only seed a
+        # second schema when the operator deliberately separated them.
+        inserted += asyncio.run(run(settings.mappings_dict_schema))["inserted"]
     print(
         f"Демонстрационные справочники в схеме {schema} готовы: "
-        f"добавлено строк={result['inserted']}. "
+        f"добавлено строк={inserted}. "
         "Перед загрузкой настоящих дампов эти таблицы нужно удалить."
     )
 

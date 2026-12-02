@@ -1,4 +1,4 @@
-# Project domains: КППК and Логистика
+# Project domains: КППК, Логистика and Мэппинги
 
 Data-model detail moved from `ARCHITECTURE.md` (Phase 8 split). The system
 overview, environment and API contract stay in `ARCHITECTURE.md`.
@@ -127,10 +127,10 @@ migration `0035` (the rates table's foreign keys).
   «Справочники «Логистики» недоступны …» instead of a raw SQL error, so a
   half-provisioned installation is diagnosable from the UI. A developer machine
   without the corporate dumps can fill the schema with `just seed-dev-dict`
-  (`back/src/scripts/seed_dev_dict.py`, local only: it creates the five tables
-  only when missing and inserts fixed-id demo rows — it never drops or alters
-  anything, and the tables it created must be dropped before the real dumps are
-  loaded).
+  (`back/src/scripts/seed_dev_dict.py`, local only: it creates the seven tables
+  — five here plus `product_groups`/`uom` for «Мэппинги» — only when missing
+  and inserts fixed-id demo rows; it never drops or alters anything, and the
+  tables it created must be dropped before the real dumps are loaded).
 - **What is computed, not stored** (`rates.py`): «Направление» (departure country
   market «РФ» → the DESTINATION market «РФ»/«БЗ»/«ДЗ», so Россия → Беларусь is
   «БЗ»; any other departure → destination «РФ» is «Импорт», else «Экспорт»),
@@ -209,3 +209,39 @@ migration `0035` (the rates table's foreign keys).
   sorted countries (`CellMergePlugin`); a user sorting or any active column
   filter disables the merge. The computed country market is highlighted like a
   calculated column but rendered as text.
+
+## Data model (project «Мэппинги», key `mappings`)
+
+Admin-only project (`/mappings`, table prefix `m_`) for matching a user-entered
+value to a product group, unit of measure and organization over a date period.
+
+- **Main table** `m_product_group_mappings` (migration
+  `0046_mappings_product_group_mappings`, the current head): `user_value` (text,
+  NOT NULL), `product_group_id` → `dict.product_groups(id, name)`, `uom_id` →
+  `dict.uom(id, shortname)`, `org_id` → `dict.orgs(id, shortname, fullname)`
+  (UUIDs with external FKs `ON DELETE RESTRICT`), `period_start`/`period_end`
+  (`date`, `period_end > period_start`) and the audit trio `created_at` /
+  `updated_at` / `updater_user_id` → `app_users.id`. No uniqueness or
+  non-overlap constraint yet — owner decision «пока не делаем». The migration
+  inserts the `mappings` project row idempotently and FAILS with a Russian
+  message when any of the three `dict` tables is absent: `MAPPINGS_DICT_SCHEMA`
+  (default `dict`, mirrors `LOGISTICS_DICT_SCHEMA`) points at them.
+- **External dictionaries** are immutable corporate `dict` tables — the app
+  only reads them; no migration creates them and no prod seeder writes them.
+  `back/src/mappings/dictionaries.py` filters `deleted_at IS NULL` and returns
+  `source="external" | "fallback"`: a missing table yields a built-in demo list
+  plus a warning banner, while an existing EMPTY table stays empty
+  (`external`, no rows). `back/dicts.sql` documents the expected shape;
+  `just seed-dev-dict` creates `product_groups`/`uom` alongside the logistics
+  tables in dev/CI only.
+- **Access and collaboration:** `resolve_mappings_access` requires an active
+  project `admin` link (blocked and missing links are refused); the UI shows a
+  placeholder to non-admins and has no users tab in this phase. The main table
+  uses full collaboration, the three dictionaries are `READ_ONLY` (no room, no
+  journal, no edits) but exportable — section ids, room and undo scope in
+  `docs/COLLAB.md`, grid behaviour in `docs/GRID.md`.
+- **Excel:** export only (`POST /api/mappings/export`), no import.
+- **Seeds:** `just seed-mappings` / `just seed-docker-mappings` (safe,
+  idempotent, gates apply) ensure the project and its admin link;
+  `seed_database.py` calls `seed_mappings()` and the test fixture grants the
+  test admin the link, so CI needs no extra step.

@@ -36,6 +36,7 @@ from src.config import get_settings
 from src.database import async_engine, async_session_factory
 from src.logistics.constants import LOGISTICS_PROJECT_KEY, LOGISTICS_PROJECT_NAME
 from src.logistics.models import LOGISTICS_PRICE_KIND
+from src.mappings.constants import MAPPINGS_PROJECT_KEY, MAPPINGS_PROJECT_NAME
 from src.raw_materials.models import (
     AssetRawMaterial,
     DeliveryBasis,
@@ -54,6 +55,7 @@ from src.renovation.reference_data import REFERENCE_OPTIONS, reference_option_id
 from src.renovation.service import recompute_plan_rows
 from src.scripts.seed_kppk import seed_administrators
 from src.scripts.seed_logistics import seed_logistics
+from src.scripts.seed_mappings import seed_mappings
 
 # ─── Seed data (first version) ───────────────────────────────────────────
 
@@ -62,6 +64,7 @@ PROJECTS: list[tuple[str, str]] = [
     (RENOVATION_PROJECT_KEY, RENOVATION_PROJECT_NAME),
     ("kppk", "КППК"),
     (LOGISTICS_PROJECT_KEY, LOGISTICS_PROJECT_NAME),
+    (MAPPINGS_PROJECT_KEY, MAPPINGS_PROJECT_NAME),
 ]
 
 ASSET_NAMES: list[str] = [
@@ -950,6 +953,7 @@ async def seed(session: AsyncSession) -> None:
         await _seed_e2e_users_and_snapshot(session, projects, assets, now)
 
     await seed_logistics(session)
+    await seed_mappings(session)
     await session.commit()
 
 
@@ -999,6 +1003,7 @@ async def run(
         if renovation_only:
             await seed_renovation(session)
             await seed_logistics(session)
+            await seed_mappings(session)
             await session.commit()
             plan_rows_count = session.info.get("renovation_plan_rows", 0)
             recomputed = session.info.get("renovation_plan_recomputed", 0)

@@ -1,0 +1,437 @@
+"""«Мэппинги» API: the mapping table plus its three read-only `dict` dictionaries."""
+
+from collections.abc import Sequence
+from typing import Annotated
+from urllib.parse import quote
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, Response, status
+from pydantic import BaseModel
+from sqlmodel.ext.asyncio.session import AsyncSession
+
+from src.auth.router import read_signed_identity
+from src.auth.service import CurrentUserIdentity
+from src.collab.events import publish_cell_changed, publish_rows_changed
+from src.collab.journal import AppliedCell, record_cell_updates
+from src.collab.persistence import JournalStore
+from src.collab.schemas import UndoConflictRead, UndoRequest, UndoResponse, UndoStateRead
+from src.collab.undo import UndoOutcome, redo_last_undo, undo_last_edit
+from src.common.export import ExportValidationError
+from src.database import get_session
+from src.downloads import XLSX_MEDIA_TYPE
+
+from .constants import (
+    MAPPINGS_PROJECT_KEY,
+    MAPPINGS_SECTION_ORGS,
+    MAPPINGS_SECTION_PRODUCT_GROUPS,
+    MAPPINGS_SECTION_ROWS,
+    MAPPINGS_SECTION_UOM,
+)
+from .dictionaries import read_orgs, read_product_groups, read_uom
+from .errors import (
+    MappingsNotFoundError,
+    MappingsSourceUnavailableError,
+    MappingsValidationError,
+    NoMappingsAccessError,
+)
+from .export import render_workbook, validate_request
+from .models import ProductGroupMapping
+from .rows import (
+    create_mapping,
+    delete_mapping,
+    mapping_snapshot,
+    read_mapping_row,
+    read_mapping_rows,
+    update_mapping_cell,
+)
+from .schemas import (
+    MappingsDictionaryRead,
+    MappingsExportViewRequest,
+    MappingsOrgRowRead,
+    MappingsProductGroupRowRead,
+    MappingsUomRowRead,
+    ProductGroupMappingCellUpdate,
+    ProductGroupMappingCreateRequest,
+    ProductGroupMappingRowRead,
+    ProductGroupMappingViewRead,
+)
+from .service import MappingsMembership, resolve_mappings_access
+
+router = APIRouter(prefix="/mappings", tags=["mappings"])
+
+SessionDependency = Annotated[AsyncSession, Depends(get_session, scope="function")]
+IdentityDependency = Annotated[CurrentUserIdentity, Depends(read_signed_identity)]
+
+
+class MappingsAccess:
+    """Resolved administrator access to the «Мэппинги» project."""
+
+    def __init__(self, *, membership: MappingsMembership) -> None:
+        self.user = membership.user
+        self.role = membership.role
+        self.is_admin = membership.is_admin
+
+
+async def require_mappings_admin(
+    session: SessionDependency,
+    identity: IdentityDependency,
+) -> MappingsAccess:
+    """Only an active project administrator may use «Мэппинги» in this phase."""
+    try:
+        membership = await resolve_mappings_access(session, identity)
+    except NoMappingsAccessError as error:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Нет доступа к проекту «Мэппинги».",
+        ) from error
+    return MappingsAccess(membership=membership)
+
+
+AdminDependency = Annotated[MappingsAccess, Depends(require_mappings_admin)]
+
+
+# ─── Read-only dictionaries ─────────────────────────────────────────────────
+
+
+@router.get("/dictionaries/product-groups", response_model=MappingsDictionaryRead[MappingsProductGroupRowRead])
+async def get_product_groups(
+    session: SessionDependency,
+    _access: AdminDependency,
+) -> MappingsDictionaryRead[MappingsProductGroupRowRead]:
+    """Return the immutable `dict.product_groups` options (demo rows if absent)."""
+    return await read_product_groups(session)
+
+
+@router.get("/dictionaries/uom", response_model=MappingsDictionaryRead[MappingsUomRowRead])
+async def get_uom(
+    session: SessionDependency,
+    _access: AdminDependency,
+) -> MappingsDictionaryRead[MappingsUomRowRead]:
+    """Return the immutable `dict.uom` options (demo rows if absent)."""
+    return await read_uom(session)
+
+
+@router.get("/dictionaries/orgs", response_model=MappingsDictionaryRead[MappingsOrgRowRead])
+async def get_orgs(
+    session: SessionDependency,
+    _access: AdminDependency,
+) -> MappingsDictionaryRead[MappingsOrgRowRead]:
+    """Return the immutable `dict.orgs` options (the same source as «Логистика»)."""
+    return await read_orgs(session)
+
+
+# ─── Excel export ───────────────────────────────────────────────────────────
+
+
+async def _export_rows(session: AsyncSession, request: MappingsExportViewRequest) -> Sequence[BaseModel]:
+    """Load the rows of the exported section (visible rows are filtered by id)."""
+    if request.section == MAPPINGS_SECTION_ROWS:
+        rows: Sequence[BaseModel] = await read_mapping_rows(session)
+    else:
+        payload = {
+            MAPPINGS_SECTION_PRODUCT_GROUPS: read_product_groups,
+            MAPPINGS_SECTION_UOM: read_uom,
+            MAPPINGS_SECTION_ORGS: read_orgs,
+        }[request.section]
+        rows = list((await payload(session)).rows)
+    if request.rowIds is not None:
+        wanted = set(request.rowIds)
+        rows = [row for row in rows if str(getattr(row, "id", "")) in wanted]
+    return rows
+
+
+@router.post("/export")
+async def export_section(
+    request: MappingsExportViewRequest,
+    session: SessionDependency,
+    _access: AdminDependency,
+) -> Response:
+    """Render one «Мэппинги» grid as XLSX («вся» / «видимая»)."""
+    try:
+        validate_request(request)
+    except ExportValidationError as error:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(error)) from error
+    rows = await _export_rows(session, request)
+    payload = render_workbook(request, rows)
+    quoted = quote(request.fileName)
+    return Response(
+        content=payload,
+        media_type=XLSX_MEDIA_TYPE,
+        headers={"Content-Disposition": f"attachment; filename=\"{quoted}\"; filename*=UTF-8''{quoted}"},
+    )
+
+
+# ─── «Мэппинги групп продукции» (the main table) ────────────────────────────
+
+
+async def _record_updates(
+    session: AsyncSession,
+    *,
+    access: MappingsAccess,
+    applied: list[AppliedCell],
+    session_id: str,
+) -> None:
+    """Journal one edit and fan it out to the project's collaboration room."""
+    if not applied:
+        return
+    if session_id:
+        await record_cell_updates(
+            JournalStore(session),
+            user_id=access.user.id,
+            user_name=access.user.name or "",
+            project_key=MAPPINGS_PROJECT_KEY,
+            section=MAPPINGS_SECTION_ROWS,
+            report_month=None,
+            session_id=session_id,
+            applied=applied,
+        )
+    await publish_cell_changed(
+        JournalStore(session),
+        project_key=MAPPINGS_PROJECT_KEY,
+        section=MAPPINGS_SECTION_ROWS,
+        report_month=None,
+        user_id=access.user.id,
+        user_name=access.user.name or "",
+        user_email=access.user.email or "",
+        cells=applied,
+    )
+
+
+@router.get("/rows", response_model=ProductGroupMappingViewRead)
+async def get_rows(
+    session: SessionDependency,
+    _access: AdminDependency,
+) -> ProductGroupMappingViewRead:
+    """Return the whole mapping table with labels resolved from `dict`."""
+    try:
+        return ProductGroupMappingViewRead(rows=await read_mapping_rows(session))
+    except MappingsSourceUnavailableError as error:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(error)) from error
+
+
+@router.post("/rows", response_model=ProductGroupMappingRowRead, status_code=status.HTTP_201_CREATED)
+async def post_row(
+    request: ProductGroupMappingCreateRequest,
+    session: SessionDependency,
+    access: AdminDependency,
+    session_id: str = "",
+) -> ProductGroupMappingRowRead:
+    """Insert a complete mapping row (the draft row is completed on the client)."""
+    try:
+        row = await create_mapping(session, request=request, editor=access.user)
+        read = await read_mapping_row(session, row.id)
+    except MappingsValidationError as error:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(error)) from error
+    except MappingsNotFoundError as error:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(error)) from error
+    except MappingsSourceUnavailableError as error:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(error)) from error
+    await _record_updates(
+        session,
+        access=access,
+        session_id=session_id,
+        applied=[
+            AppliedCell(
+                target_table=ProductGroupMapping.__tablename__,
+                row_id=row.id,
+                field="__created",
+                old_value=None,
+                new_value=mapping_snapshot(row),
+            )
+        ],
+    )
+    await publish_rows_changed(
+        JournalStore(session),
+        project_key=MAPPINGS_PROJECT_KEY,
+        section=MAPPINGS_SECTION_ROWS,
+        report_month=None,
+        user_id=access.user.id,
+        user_name=access.user.name or "",
+        user_email=access.user.email or "",
+    )
+    return read
+
+
+@router.patch("/rows/{row_id}", response_model=ProductGroupMappingRowRead)
+async def patch_row(
+    row_id: UUID,
+    request: ProductGroupMappingCellUpdate,
+    session: SessionDependency,
+    access: AdminDependency,
+    session_id: str = "",
+) -> ProductGroupMappingRowRead:
+    """Edit one cell of a mapping row (journal + room fan-out)."""
+    try:
+        old_value, new_value = await update_mapping_cell(
+            session, row_id=row_id, field=request.field, value=request.value, editor=access.user
+        )
+        read = await read_mapping_row(session, row_id)
+    except MappingsValidationError as error:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(error)) from error
+    except MappingsNotFoundError as error:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(error)) from error
+    except MappingsSourceUnavailableError as error:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(error)) from error
+    await _record_updates(
+        session,
+        access=access,
+        session_id=session_id,
+        applied=[
+            AppliedCell(
+                target_table=ProductGroupMapping.__tablename__,
+                row_id=row_id,
+                field=request.field,
+                old_value=old_value,
+                new_value=new_value,
+            )
+        ],
+    )
+    return read
+
+
+@router.delete("/rows/{row_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_row_endpoint(
+    row_id: UUID,
+    session: SessionDependency,
+    access: AdminDependency,
+    session_id: str = "",
+) -> None:
+    """Delete a mapping row (journaled as an existence action)."""
+    try:
+        snapshot = await delete_mapping(session, row_id=row_id)
+    except MappingsNotFoundError as error:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(error)) from error
+    if session_id:
+        # The row is gone: undo restores the snapshot, redo deletes it again.
+        await record_cell_updates(
+            JournalStore(session),
+            user_id=access.user.id,
+            user_name=access.user.name or "",
+            project_key=MAPPINGS_PROJECT_KEY,
+            section=MAPPINGS_SECTION_ROWS,
+            report_month=None,
+            session_id=session_id,
+            applied=[
+                AppliedCell(
+                    target_table=ProductGroupMapping.__tablename__,
+                    row_id=row_id,
+                    field="__created",
+                    old_value=snapshot,
+                    new_value=None,
+                )
+            ],
+        )
+    await publish_rows_changed(
+        JournalStore(session),
+        project_key=MAPPINGS_PROJECT_KEY,
+        section=MAPPINGS_SECTION_ROWS,
+        report_month=None,
+        user_id=access.user.id,
+        user_name=access.user.name or "",
+        user_email=access.user.email or "",
+    )
+
+
+@router.get("/rows/undo-state", response_model=UndoStateRead)
+async def rows_undo_state(
+    session: SessionDependency,
+    access: AdminDependency,
+    session_id: str = "",
+    section: str = MAPPINGS_SECTION_ROWS,
+) -> UndoStateRead:
+    """Undo/redo availability of the current editor's mapping history."""
+    can_undo, can_redo = await JournalStore(session).undo_state(str(access.user.id), session_id, f"{section}/")
+    return UndoStateRead(canUndo=can_undo > 0, canRedo=can_redo > 0)
+
+
+@router.post("/rows/undo", response_model=UndoResponse)
+async def rows_undo(
+    session: SessionDependency,
+    access: AdminDependency,
+    session_id: str,
+    request: UndoRequest | None = None,
+) -> UndoResponse:
+    """Undo the current editor's last mapping edit."""
+    section = request.section if request is not None and request.section else MAPPINGS_SECTION_ROWS
+    outcome = await undo_last_edit(
+        session,
+        user=access.user,
+        store=JournalStore(session),
+        scope=f"{section}/",
+        session_id=session_id,
+        skip_action_id=request.skipActionId if request is not None else None,
+        project_key=MAPPINGS_PROJECT_KEY,
+    )
+    return await _undo_response(session, outcome, access=access)
+
+
+@router.post("/rows/redo", response_model=UndoResponse)
+async def rows_redo(
+    session: SessionDependency,
+    access: AdminDependency,
+    session_id: str,
+    request: UndoRequest | None = None,
+) -> UndoResponse:
+    """Redo the current editor's oldest undone mapping edit."""
+    section = request.section if request is not None and request.section else MAPPINGS_SECTION_ROWS
+    outcome = await redo_last_undo(
+        session,
+        user=access.user,
+        store=JournalStore(session),
+        scope=f"{section}/",
+        session_id=session_id,
+        skip_action_id=request.skipActionId if request is not None else None,
+        project_key=MAPPINGS_PROJECT_KEY,
+    )
+    return await _undo_response(session, outcome, access=access)
+
+
+async def _undo_response(
+    session: AsyncSession,
+    outcome: UndoOutcome,
+    *,
+    access: MappingsAccess,
+) -> UndoResponse:
+    """Undo/redo outcome in the shared shape, published to the mapping room."""
+    if outcome.applied and outcome.applied_cells:
+        await publish_cell_changed(
+            JournalStore(session),
+            project_key=MAPPINGS_PROJECT_KEY,
+            section=outcome.section or MAPPINGS_SECTION_ROWS,
+            report_month=None,
+            user_id=access.user.id,
+            user_name=access.user.name or "",
+            user_email=access.user.email or "",
+            cells=outcome.applied_cells,
+        )
+    if not outcome.applied:
+        conflict = outcome.conflict
+        return UndoResponse(
+            applied=False,
+            reason=outcome.reason,
+            conflicts=(
+                [
+                    UndoConflictRead(
+                        rowId=conflict.row_id,
+                        field=conflict.field,
+                        user=conflict.user_name,
+                        actionId=conflict.action_id,
+                        reason=conflict.reason,
+                    )
+                ]
+                if conflict is not None
+                else []
+            ),
+        )
+    cells = outcome.applied_cells
+    if not cells:
+        return UndoResponse(applied=True, reason="applied", section=outcome.section)
+    return UndoResponse(
+        applied=True,
+        reason="applied",
+        section=outcome.section,
+        rowId=cells[0].row_id,
+        field=cells[0].field,
+        value=cells[0].new_value,
+        revision=cells[0].revision,
+    )

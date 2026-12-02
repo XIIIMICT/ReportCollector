@@ -146,6 +146,13 @@ const SECTION_POLICIES: Record<PolicySectionId, SectionPolicy> = {
     // section, so `rowOps` is "none". Kept on ONE line: the backend parity
     // test parses inline entries only.
     logisticsRates: { ...FORM, export: "member" },
+    // ── «Мэппинги» ────────────────────────────────────────────────────────
+    // The three dictionaries are corporate `dict` tables: read-only, no room,
+    // no journal, but still exportable. The main table collaborates like a form.
+    mappingsProductGroups: READ_ONLY,
+    mappingsUom: READ_ONLY,
+    mappingsOrgs: READ_ONLY,
+    mappingsRows: { ...FORM, export: "member" },
 };
 
 const CATALOG_POLICY: SectionPolicy = DICTIONARY;

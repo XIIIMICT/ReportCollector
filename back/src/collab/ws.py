@@ -50,6 +50,8 @@ from src.kppk.constants import KPPK_PROJECT_KEY
 from src.kppk.service import NoKppkAccessError, resolve_kppk_access
 from src.logistics.constants import LOGISTICS_PROJECT_KEY
 from src.logistics.service import NoLogisticsAccessError, resolve_logistics_access
+from src.mappings.constants import MAPPINGS_PROJECT_KEY
+from src.mappings.service import resolve_mappings_access
 from src.metrics import (
     WS_ACCESS_CHECK_DURATION,
     WS_CONNECTIONS_ACTIVE,
@@ -448,6 +450,21 @@ async def logistics_ws(
     )
 
 
+@router.websocket("/ws/mappings")
+async def mappings_ws(
+    websocket: WebSocket,
+    session: SessionDependency,
+) -> None:
+    """Collaboration room for the «Мэппинги» main table (admin-only)."""
+    await _serve_room(
+        websocket,
+        session,
+        resolve_access=_resolve_mappings_access,
+        default_section="mappingsRows",
+        default_project=MAPPINGS_PROJECT_KEY,
+    )
+
+
 async def _resolve_raw_materials_access(
     session: AsyncSession,
     identity: CurrentUserIdentity,
@@ -480,6 +497,15 @@ async def _resolve_logistics_access(
     """«Логистика» access: any working member; a worker brings their asset ids."""
     membership = await resolve_logistics_access(session, identity)
     return membership.user, [membership.role], sorted(membership.asset_ids), None
+
+
+async def _resolve_mappings_access(
+    session: AsyncSession,
+    identity: CurrentUserIdentity,
+) -> tuple[User, list[Any], list[Any], None]:
+    """«Мэппинги» access: an active administrator, no asset grants."""
+    membership = await resolve_mappings_access(session, identity)
+    return membership.user, [membership.role], [], None
 
 
 async def _serve_room(

@@ -1,6 +1,6 @@
 # Grid (frontend, revo-grid)
 
-Sections, in order: Version pins and upgrade decisions · Forms and columns (`grid-config.ts`) · Hidden columns and service columns · Clipboard · Selection · Pinned header and scrollbars · Coordinates: sorting and filtering · Presence and tooltips · Responsive layout · Status summary and view strip · Misc · Ремонт (plan grid, split into `###` topics) · КППК.
+Sections, in order: Version pins and upgrade decisions · Forms and columns (`grid-config.ts`) · Hidden columns and service columns · Clipboard · Selection · Pinned header and scrollbars · Coordinates: sorting and filtering · Presence and tooltips · Responsive layout · Status summary and view strip · Misc · Ремонт (plan grid, split into `###` topics) · КППК · Логистика · Мэппинги.
 
 Main code: `front/src/shared/grid/` (`raw-materials-grid.tsx` — the grid component, `grid-config.ts` — forms/columns config, `grid-edit.ts` — edits, `grid-editors.tsx` — cell editors, `section-tabs.tsx` — form tabs). Orchestration: `front/src/features/raw-materials/raw-materials-workspace.tsx`.
 
@@ -93,7 +93,7 @@ Native fullscreen is always attempted. Keyboard Lock is optional: when granted, 
   forced into a single line. Header row heights remain controlled by the grid.
 
 - `SectionId`: `materialMovement` («Движение»), `rawMaterialPrices` («Цены»), and the dictionaries `rawMaterials`, `assets`, `deliveryBases`, `users`. `MAIN_SECTIONS` = movement+prices; dictionaries are admin-only. The `users` table shows «Время последнего входа» (`lastAuthenticatedAt` from `app_users`, read-only `datetime` column) — the last successful authentication (Keycloak or local), null until the user has logged in. The «Сбросить пароль» action column is hidden when Keycloak is enabled (passwords are managed in Keycloak) — flag flows through `GridColumnContext` into `getVisibleDescriptors`/`editableFieldKeys`/export. The profile modal hides its password-change fields the same way (it fetches `/api/auth/config` itself; if the config is unknown it keeps the fields).
-- `ColumnDescriptor`: key, label, width, kind (`text|number|boolean|asset|assetsMulti|basis|datetime|calculated`), `fixed` (read-only in every row), `pinned` (the table's identifying column — never hideable), `path` (nested header, e.g. «Потребность / План, т»), `adminOnly`, `exportable`, `readOnly` (editable in no row — e.g. the renovation users' `email`, which only the creation dialog sets), `allowsNull` (a NULL is a legal state — the boolean checkbox then cycles three ways, see below).
+- `ColumnDescriptor`: key, label, width, kind (`text|number|boolean|asset|assetsMulti|basis|date|datetime|calculated`), `fixed` (read-only in every row), `pinned` (the table's identifying column — never hideable), `path` (nested header, e.g. «Потребность / План, т»), `adminOnly`, `exportable`, `readOnly` (editable in no row — e.g. the renovation users' `email`, which only the creation dialog sets), `allowsNull` (a NULL is a legal state — the boolean checkbox then cycles three ways, see below).
 - Merged headers (`ColumnGrouping`) are built from `path`; editors: `reference` (single pick from `source`), `multiAssets` (multi-pick), booleans — one native checkbox template shared by every grid (see «Boolean cells» below).
 - Each row is a `GridRow`: id, `rowState` (`unchanged|new|deleted`), `changedFields`, `isDeleted`, `canonicalCells` (canonical cell keys), `isPlaceholder` (the trailing «добавить запись» row; the users dictionaries have none), `highlightCalculatedInPlaceholder` (a draft that PREVIEWS computed values keeps their green «do not fill me» tint in the add-row — only the «Ставки» draft sets it; a plain add-row has no computed values yet and stays neutral). Its row-header button shows **«+» instead of a number** («Добавить строку» tooltip) — same as the renovation plan grid.
 - **Users are created through a dialog, not the placeholder row.** The `users` dictionaries of both projects (and only they) create records through the shared `AddRecordModal` (`front/src/shared/ui/add-record-modal.tsx`) opened by the «Добавить пользователя» action-bar button (the same `Plus` icon as every other dictionary). The trailing placeholder row is not rendered for `users`. The modal's fields are role-dependent: in «Ремонт» the role picker drives which fields show — the «Дирекция» for `block_owner`/`asset_worker`, the «Активы» picker only for `asset_worker` (admin/approver/blocked implicitly cover no grants, so they show neither); in «Сырьё», «КППК» and «Логистика» the «Активы» picker shows only for `asset_worker`, and a new member is created «Заблокирован» until the role is chosen. The modal validates (email/ФИО/role/block/assets) and keeps itself open with the message on failure; a successful create refreshes the grid and offers Ctrl+Z (the server journals it like any dictionary create).
@@ -612,3 +612,36 @@ The workspace opens on the main «Ставки» table and continues with three 
 - **Transport types are never a separate dictionary.** The tab is one matrix: transport type × vehicle type, sorted type-first and then by vehicle name. Consecutive rows of one `transportTypeId` merge the LEFT cell over them, exactly like the «Продуктовые позиции» product block. A type with no mappings (or only mappings to deleted vehicles) keeps one row with an empty right cell. The same sort/filter rule disables the merge.
 - **Every read filters `deleted_at IS NULL`** on the table and on both sides of the mapping join; the backend returns already-sorted rows.
 - **Fallback:** the payload carries `source: "external" | "fallback"`. `fallback` means the external table does not exist; the grid shows a warning banner and the built-in demo rows. An existing but empty table is `external` with no rows — the banner must not appear there. The banner class is `.grid-source-warning`.
+
+## Мэппинги (`front/src/features/mappings/`)
+
+The workspace opens on the collaborative main table «Мэппинги групп продукции»
+and continues with three READ-ONLY projections of the corporate `dict` schema —
+«Группы продукции», «Единицы измерения», «Организации». The project has only
+the administrator role in this phase: the server refuses everybody else, and
+the UI renders a placeholder instead of tabs; there is no users tab. The main
+table has full collaboration (room `rm:mappings:mappingsRows:`, WS
+`/api/ws/mappings`, undo scope `mappingsRows/`, canonical keys
+`m_product_group_mappings/<rowId>/<field>`); the dictionary sections are
+`READ_ONLY` in both section policies — no room, no journal, no edits. Details —
+`docs/COLLAB.md`, `docs/DOMAINS.md`.
+
+- **Main-table descriptors** (`mappings-descriptors.ts`): the pinned
+  «Пользовательское значение» is plain text; the three reference cells are
+  `select` editors whose stored value is the UUID while the label comes from
+  the row via `displayKey` (`productGroupName`, `uomShortname`, `orgShortname`)
+  — the server resolves it, so a soft-deleted reference keeps its label.
+  «Начало периода»/«Конец периода» use the generic `date` column kind (the
+  shared `DateEditor` + `dateCellTemplate`); the audit trio is fixed.
+- **Dictionaries** are `readOnly` grids with header filters, sorting, copy and
+  a remembered scroll position. `source="fallback"` shows the same
+  `.grid-source-warning` banner as «Логистика»; an existing empty table shows
+  an empty grid and no warning.
+- **Excel:** export only — every tab posts through `exportMappingsTable`
+  (`front/src/shared/api/mappings.ts`) to `/api/mappings/export`; there is no
+  import.
+
+Frontend wiring: `front/src/shared/api/mappings.ts`, proxy route
+`front/src/app/api/mappings/[...path]/route.ts`, `projects.ts` (slug/name),
+`report-workspace.tsx` (a `dynamic(...)` entry), the shared `SectionId`/
+section-policy labels and the `ws-client.ts` path map.

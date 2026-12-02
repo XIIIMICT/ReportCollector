@@ -41,6 +41,9 @@ from src.logistics.constants import LOGISTICS_PROJECT_KEY
 from src.logistics.models import LogisticsRate, LogisticsUserAsset
 from src.logistics.rates import apply_logistics_rate_value
 from src.logistics.users import apply_logistics_user_value
+from src.mappings.constants import MAPPINGS_PROJECT_KEY
+from src.mappings.models import ProductGroupMapping
+from src.mappings.rows import apply_mapping_value
 from src.raw_materials.models import (
     AssetRawMaterial,
     MaterialMovement,
@@ -81,6 +84,7 @@ KPPK_TABLES = frozenset(
 )
 
 LOGISTICS_TABLES = frozenset({LogisticsRate.__tablename__})
+MAPPINGS_TABLES = frozenset({ProductGroupMapping.__tablename__})
 
 
 @dataclass
@@ -270,6 +274,8 @@ async def _switch_entry(
                 )
             elif target_table in LOGISTICS_TABLES:
                 await apply_logistics_rate_value(session, row_id=row_id, field=field, value=value, editor=user)
+            elif target_table in MAPPINGS_TABLES:
+                await apply_mapping_value(session, row_id=row_id, field=field, value=value, editor=user)
             else:
                 await apply_cell_value(
                     session,
@@ -522,6 +528,11 @@ async def _authorize_action(session: AsyncSession, user: User, action: dict, cel
                 ).first()
                 if grant is None:
                     return False
+        elif action["project"] == MAPPINGS_PROJECT_KEY and table in MAPPINGS_TABLES:
+            # «Мэппинги» is administrator-only in this phase: a stale action of
+            # a former admin is not replayed after their role was revoked.
+            if not admin:
+                return False
         elif not await _dictionary_writable(user=user, link=link, section=action.get("section") or ""):
             # A stale dictionary action of a member is not replayed while the
             # dictionary is admin-only (the rule lives in `section_policy`).
