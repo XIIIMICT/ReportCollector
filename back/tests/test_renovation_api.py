@@ -358,24 +358,20 @@ async def test_read_plan_facets_asset_column(client: AsyncClient) -> None:
     assert [item["value"] for item in body["values"]] == ["АО «БСК»", "АО «Волжский Оргсинтез»"]
 
 
-async def test_renovation_id_filter_lists_buckets_and_codes(client: AsyncClient, db_session: AsyncSession) -> None:
-    """
-    The ID column keeps «Корректные»/«Некорректные» first and lists codes too.
-
-    With the generator off a code is judged by uniqueness: «Некорректные» are the
-    codes repeated inside the plan plus the empty ones — exactly what blocks
-    submit.
-    """
+async def test_renovation_id_is_a_plain_searchable_text_facet(client: AsyncClient, db_session: AsyncSession) -> None:
+    """Unique work codes need no buckets and no counting: they are text values."""
     facets = await client.get(
         "/api/renovation/plan/facets", headers=ADMIN_HEADERS, params={"column": "work_or_repair_code"}
     )
     assert facets.status_code == 200
     body = facets.json()
+    assert body["presets"] == []
     assert body["hasNulls"] is False
-    assert [item["value"] for item in body["presets"]] == ["Корректные", "Некорректные"]
     assert [item["value"] for item in body["values"]] == sorted(["2027_BSKR_1.1.1_1382467", "2027_VOZR_1.1.1_2247000"])
-    assert body["total"] == body["totalWithoutSearch"] == body["rowCount"] == 2
-    assert [item["count"] for item in body["presets"]] == [2, 0]
+    assert [item["count"] for item in body["values"]] == [1, 1]
+    assert body["total"] == body["rowCount"] == 2
+    # A plain text facet has no search baseline (only the old code bucket did).
+    assert body["totalWithoutSearch"] is None
 
     searched = await client.post(
         "/api/renovation/plan/facets/query",
@@ -385,35 +381,34 @@ async def test_renovation_id_filter_lists_buckets_and_codes(client: AsyncClient,
     )
     assert searched.status_code == 200, searched.text
     assert [item["value"] for item in searched.json()["values"]] == ["2027_VOZR_1.1.1_2247000"]
-    assert searched.json()["presets"] == body["presets"]
+    assert searched.json()["presets"] == []
     assert searched.json()["total"] == searched.json()["rowCount"] == 1
-    assert searched.json()["totalWithoutSearch"] == 2
+    assert searched.json()["totalWithoutSearch"] is None
     page = await client.get(
         "/api/renovation/plan/facets",
         headers=ADMIN_HEADERS,
         params={"column": "work_or_repair_code", "offset": 1, "limit": 1},
     )
     assert page.json()["values"] == body["values"][1:]
-    assert page.json()["presets"] == body["presets"]
+    assert page.json()["presets"] == []
 
-    async def rows_for(bucket: str) -> int:
-        filters = json.dumps([{"column": "work_or_repair_code", "values": [bucket], "includeNulls": False}])
+    async def rows_for(code: str) -> int:
         response = await client.post(
             "/api/renovation/plan/rows/query",
             headers=ADMIN_HEADERS,
             params={"offset": 0, "limit": 100},
-            json={"filters": json.loads(filters)},
+            json={"filters": [{"column": "work_or_repair_code", "values": [code], "includeNulls": False}]},
         )
         assert response.status_code == 200, response.text
         return response.json()["total"]
 
-    assert await rows_for("Корректные") == 2
-    assert await rows_for("Некорректные") == 0
     assert await rows_for("2027_BSKR_1.1.1_1382467") == 1
+    # Legacy group labels are no longer special filter values.
+    assert await rows_for("Корректные") == 0
+    assert await rows_for("Некорректные") == 0
 
-    # A repeated code makes BOTH of its rows incorrect. The legacy state is
-    # representable only without the new unique index; the DROP is inside this
-    # test's transaction and the outer fixture rollback restores the index.
+    # A legacy plan can still carry duplicates; the generic facet simply counts
+    # both rows under the same text value (the DROP is inside this transaction).
     await db_session.execute(text("DROP INDEX uq_r_plan_rows_plan_work_or_repair_code"))  # ty: ignore[deprecated]
     first = (await db_session.exec(select(RenovationPlanRow).where(col(RenovationPlanRow.position) == 1))).one()
     second = (await db_session.exec(select(RenovationPlanRow).where(col(RenovationPlanRow.position) == 2))).one()
@@ -422,21 +417,21 @@ async def test_renovation_id_filter_lists_buckets_and_codes(client: AsyncClient,
     facets = await client.get(
         "/api/renovation/plan/facets", headers=ADMIN_HEADERS, params={"column": "work_or_repair_code"}
     )
-    assert [item["count"] for item in facets.json()["presets"]] == [0, 2]
+    assert facets.json()["presets"] == []
     assert facets.json()["values"] == [{"value": first.work_or_repair_code, "count": 2}]
-    assert await rows_for("Некорректные") == 2
+    assert await rows_for("Некорректные") == 0
 
-    # An empty code is incorrect on its own, even with no duplicate around.
+    # An empty code is just the «Пустые» bucket of a text facet.
     second.work_or_repair_code = "2027_BSKR_1.1.1_9999999"
     first.work_or_repair_code = None
     await db_session.flush()
     facets = await client.get(
         "/api/renovation/plan/facets", headers=ADMIN_HEADERS, params={"column": "work_or_repair_code"}
     )
-    assert [item["count"] for item in facets.json()["presets"]] == [1, 1]
+    assert facets.json()["presets"] == []
     assert facets.json()["hasNulls"] is True
     assert facets.json()["nullCount"] == 1
-    assert await rows_for("Некорректные") == 1
+    assert await rows_for("Некорректные") == 0
 
 
 async def test_code_facets_search_literal_symbols_unicode_and_preceding_scope(
@@ -461,7 +456,7 @@ async def test_code_facets_search_literal_symbols_unicode_and_preceding_scope(
         )
         assert result.status_code == 200, result.text
         assert [entry["value"] for entry in result.json()["values"]] == expected
-        assert len(result.json()["presets"]) == 2
+        assert result.json()["presets"] == []
     scoped = await client.post(
         "/api/renovation/plan/facets/query",
         headers=ADMIN_HEADERS,
@@ -474,7 +469,7 @@ async def test_code_facets_search_literal_symbols_unicode_and_preceding_scope(
         },
     )
     assert scoped.json()["values"] == [{"value": first.work_or_repair_code, "count": 1}]
-    assert [entry["count"] for entry in scoped.json()["presets"]] == [1, 0]
+    assert scoped.json()["presets"] == []
 
 
 async def test_literal_code_matching_group_label_survives_filter_and_export(
@@ -711,11 +706,13 @@ async def test_plan_rows_total_all_is_the_whole_plan(
     db_session: AsyncSession,
 ) -> None:
     """The «всего» counter (totalAll) is the plan's row count, filters or not."""
-    row = (await db_session.exec(select(RenovationPlanRow).where(col(RenovationPlanRow.position) == 1))).one()
-    row.work_or_repair_code = None  # empty — «Некорректные», so «Корректные» hides it
+    rows = (await db_session.exec(select(RenovationPlanRow).order_by(col(RenovationPlanRow.position)))).all()
+    rows[0].work_or_repair_code = None  # the empty bucket is excluded below
     await db_session.flush()
-
-    filters = json.dumps([{"column": "work_or_repair_code", "values": ["Корректные"], "includeNulls": False}])
+    # An exact code selection keeps one row while «всего» stays the plan total.
+    filters = json.dumps(
+        [{"column": "work_or_repair_code", "values": [rows[1].work_or_repair_code], "includeNulls": False}]
+    )
     response = await client.post(
         "/api/renovation/plan/rows/query",
         headers=ADMIN_HEADERS,

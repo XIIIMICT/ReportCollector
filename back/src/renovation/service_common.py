@@ -92,20 +92,6 @@ EXPORT_BATCH_SIZE = 5000
 # (there is no matching row column — it is joined from r_assets).
 _ASSET_COLUMN_PROP = "__assetName"
 
-# Validation presets accompany the concrete code list.
-_RENOVATION_ID_COLUMN = "work_or_repair_code"
-_RENOVATION_ID_OK_LABEL = "Корректные"
-_RENOVATION_ID_BAD_LABEL = "Некорректные"
-
-# Identification-code search must fold case on PostgreSQL 14 (production) as
-# well as 18 (CI). `casefold()` and the `pg_unicode_fast` collation exist only
-# in 18, and `lower()`'s mapping follows the database collation — a `C`
-# database would leave Cyrillic uppercase untouched. `translate` is
-# locale-independent and covers the identifiers' alphabet (ASCII + Russian
-# Cyrillic); the sharp s expands like Python's `str.casefold`.
-_ID_FOLD_UPPER = "ABCDEFGHIJKLMNOPQRSTUVWXYZАБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ"
-_ID_FOLD_LOWER = "abcdefghijklmnopqrstuvwxyzабвгдеёжзийклмнопрстуфхцчшщъыьэюя"
-
 _CELL_MISSING_ROW_OR_FIELD = ValueError("Ячейка не содержит идентификатор строки или поля.")
 _CELL_PLAN_ROW_NOT_FOUND = ValueError("Строка плана не найдена.")
 _ERR_NO_WORKING_PLAN = RenovationPlanNotFoundError("Нет рабочего плана.")

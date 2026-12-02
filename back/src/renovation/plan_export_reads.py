@@ -145,7 +145,7 @@ def _plan_export_scope(
         asset_condition = asset_condition | (col(RenovationPlanRow.asset_id).is_(None) & literal(bool(asset_ids)))
     condition = condition & asset_condition
     for column_filter in filters or []:
-        condition = condition & _column_filter_condition(column_filter, label_map or {}, plan_id)
+        condition = condition & _column_filter_condition(column_filter, label_map or {})
     return condition
 
 
