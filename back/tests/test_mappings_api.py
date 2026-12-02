@@ -171,7 +171,6 @@ async def test_users_are_admin_only_and_support_role_changes(client: AsyncClient
     )
     assert created.status_code == 201, created.text
     user_id = created.json()["id"]
-    assert created.json()["isActive"] is True
 
     blocked = await client.patch(
         f"/api/mappings/users/{user_id}",
@@ -181,7 +180,6 @@ async def test_users_are_admin_only_and_support_role_changes(client: AsyncClient
     )
     assert blocked.status_code == 200, blocked.text
     assert blocked.json()["role"] == "blocked"
-    assert blocked.json()["isActive"] is False
     # A blocked member is refused immediately, not after a reload.
     denied = await client.get(
         "/api/mappings/rows",

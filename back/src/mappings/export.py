@@ -49,7 +49,7 @@ ALLOWED_KEYS: dict[str, frozenset[str]] = {
     MAPPINGS_SECTION_PRODUCT_GROUPS: frozenset({"name"}),
     MAPPINGS_SECTION_UOM: frozenset({"shortname"}),
     MAPPINGS_SECTION_ORGS: frozenset({"prefixRu"}),
-    "mappingsUsers": frozenset({"email", "fullname", "role", "isActive"}),
+    "mappingsUsers": frozenset({"email", "fullname", "role"}),
 }
 
 

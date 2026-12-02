@@ -194,7 +194,7 @@ export function MappingsUsersSection({
                 for (const field of USER_FIELDS) {
                     gridRow.canonicalCells[field] = `app_users/${row.id}/${field}`;
                 }
-                gridRow.lockedCells = ["email", "isActive"];
+                gridRow.lockedCells = ["email"];
                 return gridRow;
             }),
         [data],

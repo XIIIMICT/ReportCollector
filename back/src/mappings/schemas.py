@@ -93,7 +93,6 @@ class MappingsUserRowRead(BaseModel):
     email: str
     fullname: str
     role: ProjectRole
-    isActive: bool
     createdAt: datetime
     updatedAt: datetime
     updatedBy: str
