@@ -178,3 +178,52 @@ test("a request failure still releases the pending state", async () => {
     // the contract is that the button does not stay stuck in "exporting".
     await waitFor(() => expect(result.current.pending).toBe(false));
 });
+
+/**
+ * A durable job's file URL streams the growing workbook. The browser must open
+ * the download on the first 202 — waiting for `status === "done"` made even a
+ * small БСК-only plan look frozen for the whole queue/metadata latency, with no
+ * progress hint at all.
+ */
+test("a job export hands the streaming URL to the browser immediately", async () => {
+    const originalClick = HTMLAnchorElement.prototype.click;
+    const originalFetch = globalThis.fetch;
+    const clicked: string[] = [];
+    HTMLAnchorElement.prototype.click = function () {
+        clicked.push(this.href);
+    };
+    globalThis.fetch = Object.assign(
+        async () =>
+            Response.json({
+                id: "job-1",
+                status: "done",
+                progress: 1,
+                total: 1,
+                fileName: "plan.xlsx",
+                error: null,
+            }),
+        { preconnect: originalFetch.preconnect },
+    );
+    try {
+        const { result } = renderHook(() =>
+            useTableExport({
+                gridRef: gridRef(),
+                fileName: () => "plan.xlsx",
+                request: async () => ({
+                    fileUrl: "/api/renovation/plan/export/jobs/job-1/file",
+                    jobsBaseUrl: "/api/renovation/plan/export/jobs",
+                    job: { id: "job-1", fileName: "plan.xlsx" },
+                }),
+            }),
+        );
+        act(() => result.current.exportTable("all"));
+        await waitFor(() => expect(clicked).toHaveLength(1));
+        expect(clicked[0]).toBe("/api/renovation/plan/export/jobs/job-1/file");
+        // The status poll still finishes the flow, but never starts a 2nd download.
+        await waitFor(() => expect(result.current.pending).toBe(false));
+        expect(clicked).toHaveLength(1);
+    } finally {
+        HTMLAnchorElement.prototype.click = originalClick;
+        globalThis.fetch = originalFetch;
+    }
+});

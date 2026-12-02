@@ -94,6 +94,14 @@ export function useTableExport({
             activeJobRef.current = job;
             setActiveJob(job);
             setPending(true);
+            // Start the browser-owned download NOW, on the first 202. The job
+            // file URL streams the growing .part, so Chrome's own save dialog
+            // and progress bar open immediately and advance while the worker
+            // writes. Waiting for `status === "done"` here silently hid a
+            // minutes-long export behind "nothing happens" — and even a small
+            // БСК-only plan paid the job-queue and metadata latency first.
+            triggerNativeDownload(job.fileUrl, job.fileName);
+            toast("Выгрузка началась — файл сохраняется по мере готовности");
             pollController.current = new AbortController();
             const poll = async (): Promise<void> => {
                 try {
@@ -103,7 +111,8 @@ export function useTableExport({
                         pollController.current?.signal,
                     );
                     if (status.status === "done") {
-                        triggerNativeDownload(job.fileUrl, job.fileName);
+                        // The download was already handed to the browser when
+                        // the job was created; never trigger a second one.
                         toast.success("Файл выгружен", { description: job.fileName });
                         end();
                         return;

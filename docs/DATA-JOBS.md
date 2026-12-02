@@ -678,6 +678,14 @@ enabled «Отменить» while the durable job runs. Cancellation sends `DEL
 the job endpoint and aborts local polling/POST (DocMasker pattern), then the
 button returns to «Скачать в Excel». Inline exports stay a direct Blob download.
 
+For a durable job the browser starts the native download on the FIRST `202`,
+pointing it at the job's `/file` URL; that endpoint streams the growing `.part`,
+so Chrome's save dialog and progress bar open immediately and advance while the
+worker writes. Status polling only drives the toast, the «Отменить» action and
+error reporting — it must never wait for `status === "done"` before starting
+the download (that made even a small БСК-only plan look frozen for the whole
+queue/metadata latency, with no estimate for the user).
+
 ## Renovation plan export jobs
 Excel-export plumbing is shared by every project in `back/src/common/`:
 `xlsx_stream.py` carries the raw-XML streaming mechanics (static package parts,

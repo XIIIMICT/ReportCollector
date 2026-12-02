@@ -1,6 +1,38 @@
 import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 
-import { CollabWsClient, getCollabSessionId } from "../ws-client";
+import { CollabWsClient, getCollabSessionId, resolveCollabWsUrl } from "../ws-client";
+
+test("a stale loopback WS URL never follows a remote user to their own machine", () => {
+    expect(
+        resolveCollabWsUrl(
+            "ws://127.0.0.1:8000/api/ws/renovation",
+            "/api/ws/renovation",
+            "plan.example.ru",
+            "https:",
+        ),
+    ).toBe("wss://plan.example.ru/api/ws/renovation");
+    // A local dev stand is allowed to keep its explicit backend port.
+    expect(
+        resolveCollabWsUrl(
+            "ws://127.0.0.1:8000/api/ws/renovation",
+            "/api/ws/renovation",
+            "127.0.0.1:5000",
+            "http:",
+        ),
+    ).toBe("ws://127.0.0.1:8000/api/ws/renovation");
+    // A dedicated remote WS host is still honoured; empty means same origin.
+    expect(
+        resolveCollabWsUrl(
+            "wss://ws.example.ru/api/ws/renovation",
+            "/api/ws/renovation",
+            "plan.example.ru",
+            "https:",
+        ),
+    ).toBe("wss://ws.example.ru/api/ws/renovation");
+    expect(resolveCollabWsUrl("", "/api/ws/renovation", "plan.example.ru", "https:")).toBe(
+        "wss://plan.example.ru/api/ws/renovation",
+    );
+});
 
 class TestSocket {
     static OPEN = 1;
