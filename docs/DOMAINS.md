@@ -218,8 +218,10 @@ value to a product group, unit of measure and organization over a date period.
 - **Main table** `m_product_group_mappings` (migration
   `0046_mappings_product_group_mappings`, the current head): `user_value` (text,
   NOT NULL), `product_group_id` → `dict.product_groups(id, name)`, `uom_id` →
-  `dict.uom(id, shortname)`, `org_id` → `dict.orgs(id, shortname, fullname)`
-  (UUIDs with external FKs `ON DELETE RESTRICT`), `period_start`/`period_end`
+  `dict.uom(id, shortname)`, `org_id` → `dict.orgs(id, prefix_ru)` — like
+  «Логистика», the only organization field used here is `prefix_ru`, both in
+  the select and in the «Актив» cell (UUIDs with external FKs `ON DELETE
+  RESTRICT`), `period_start`/`period_end`
   (`date`, `period_end > period_start`) and the audit trio `created_at` /
   `updated_at` / `updater_user_id` → `app_users.id`. No uniqueness or
   non-overlap constraint yet — owner decision «пока не делаем». The migration
@@ -236,9 +238,11 @@ value to a product group, unit of measure and organization over a date period.
   tables in dev/CI only.
 - **Access and collaboration:** `resolve_mappings_access` requires an active
   project `admin` link (blocked and missing links are refused); the UI shows a
-  placeholder to non-admins and has no users tab in this phase. The main table
-  uses full collaboration, the three dictionaries are `READ_ONLY` (no room, no
-  journal, no edits) but exportable — section ids, room and undo scope in
+  placeholder to non-admins. «Пользователи» (`mappingsUsers`, admin room,
+  dialog create, role `admin`/`blocked`, self-edit/self-delete refused) is a
+  normal project dictionary like every other project's. The main table uses
+  full collaboration; the three `dict` dictionaries are `READ_ONLY` (no room,
+  no journal, no edits) but exportable — section ids, rooms and undo scopes in
   `docs/COLLAB.md`, grid behaviour in `docs/GRID.md`.
 - **Excel:** export only (`POST /api/mappings/export`), no import.
 - **Seeds:** `just seed-mappings` / `just seed-docker-mappings` (safe,

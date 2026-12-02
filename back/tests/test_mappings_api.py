@@ -63,7 +63,7 @@ async def test_create_reads_dictionary_labels(client: AsyncClient) -> None:
     assert row["userValue"] == "Аммиак / БСК"
     assert row["productGroupName"] == "Аммиак"
     assert row["uomShortname"] == "т"
-    assert row["orgShortname"] == "БСК"
+    assert row["orgPrefixRu"] == "БСК"
     assert row["periodStart"] == "2026-01-01"
     assert row["updatedBy"] == "Admin User"
 
@@ -157,6 +157,66 @@ async def test_delete_removes_the_row(client: AsyncClient) -> None:
     assert again.status_code == 404
     view = await client.get("/api/mappings/rows", headers=ADMIN_HEADERS)
     assert view.json()["rows"] == []
+
+
+async def test_users_are_admin_only_and_support_role_changes(client: AsyncClient) -> None:
+    forbidden = await client.get("/api/mappings/users", headers=VIEWER_HEADERS)
+    assert forbidden.status_code == 403
+
+    created = await client.post(
+        "/api/mappings/users",
+        headers=ADMIN_HEADERS,
+        params={"session_id": SESSION},
+        json={"email": "mapping.member@example.ru", "fullname": "Тестовый участник", "role": "admin"},
+    )
+    assert created.status_code == 201, created.text
+    user_id = created.json()["id"]
+    assert created.json()["isActive"] is True
+
+    blocked = await client.patch(
+        f"/api/mappings/users/{user_id}",
+        headers=ADMIN_HEADERS,
+        params={"session_id": SESSION},
+        json={"role": "blocked"},
+    )
+    assert blocked.status_code == 200, blocked.text
+    assert blocked.json()["role"] == "blocked"
+    assert blocked.json()["isActive"] is False
+    # A blocked member is refused immediately, not after a reload.
+    denied = await client.get(
+        "/api/mappings/rows",
+        headers=signed_identity_headers(email="mapping.member@example.ru", name="Blocked"),
+    )
+    assert denied.status_code == 403
+
+    undone = await client.post(
+        "/api/mappings/users/undo",
+        headers=ADMIN_HEADERS,
+        params={"session_id": SESSION},
+        json={"section": "mappingsUsers"},
+    )
+    assert undone.status_code == 200, undone.text
+    assert undone.json()["applied"] is True
+    users = await client.get("/api/mappings/users", headers=ADMIN_HEADERS)
+    assert next(item for item in users.json() if item["id"] == user_id)["role"] == "admin"
+
+    # A user cannot revoke their own access.
+    me = next(item for item in users.json() if item["email"] == "admin@example.ru")
+    self_edit = await client.patch(
+        f"/api/mappings/users/{me['id']}",
+        headers=ADMIN_HEADERS,
+        json={"role": "blocked"},
+    )
+    assert self_edit.status_code == 400
+
+    deleted = await client.delete(
+        f"/api/mappings/users/{user_id}",
+        headers=ADMIN_HEADERS,
+        params={"session_id": SESSION},
+    )
+    assert deleted.status_code == 204
+    users = await client.get("/api/mappings/users", headers=ADMIN_HEADERS)
+    assert all(item["id"] != user_id for item in users.json())
 
 
 async def test_export_accepts_only_the_section_columns(client: AsyncClient) -> None:

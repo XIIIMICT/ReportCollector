@@ -3,6 +3,9 @@ import type {
     MappingsDictionaryReadMappingsOrgRowRead,
     MappingsDictionaryReadMappingsProductGroupRowRead,
     MappingsDictionaryReadMappingsUomRowRead,
+    MappingsUserCreateRequest,
+    MappingsUserRowRead,
+    MappingsUserUpdateRequest,
     ProductGroupMappingCreateRequest,
     ProductGroupMappingRowRead,
     ProductGroupMappingViewRead,
@@ -33,6 +36,9 @@ export type MappingsProductGroupRow =
 export type MappingsUomRow = MappingsDictionaryReadMappingsUomRowRead["rows"][number];
 export type MappingsOrgRow = MappingsDictionaryReadMappingsOrgRowRead["rows"][number];
 export type MappingRow = ProductGroupMappingRowRead;
+export type MappingsUser = MappingsUserRowRead;
+export type MappingsUserCreatePayload = MappingsUserCreateRequest;
+export type MappingsUserUpdatePayload = MappingsUserUpdateRequest;
 export type MappingsView = ProductGroupMappingViewRead;
 export type MappingCreatePayload = ProductGroupMappingCreateRequest;
 
@@ -82,7 +88,7 @@ export async function deleteMappingRow(id: string): Promise<void> {
 }
 
 export type MappingsExportRequest = {
-    section: "mappingsRows" | MappingsSectionId;
+    section: "mappingsRows" | "mappingsUsers" | MappingsSectionId;
     headerPinned: boolean;
     columns: ExportColumn[];
     /** `null` — «вся таблица»; the visible rows' ids — «видимая». */
@@ -123,6 +129,49 @@ export async function undoMappingsRows(skipActionId?: number): Promise<MappingsU
 export async function redoMappingsRows(skipActionId?: number): Promise<MappingsUndoResult> {
     return requestWrite(`/api/mappings/rows/redo?session_id=${getCollabSessionId()}`, "POST", {
         section: "mappingsRows",
+        skipActionId,
+    });
+}
+
+export async function getMappingsUsers(): Promise<MappingsUser[]> {
+    return requestJson("/api/mappings/users");
+}
+
+export async function createMappingsUser(
+    payload: MappingsUserCreatePayload,
+): Promise<MappingsUser> {
+    return requestWrite(`/api/mappings/users?session_id=${getCollabSessionId()}`, "POST", payload);
+}
+
+export async function updateMappingsUser(
+    id: string,
+    payload: MappingsUserUpdatePayload,
+): Promise<MappingsUser> {
+    return requestWrite(
+        `/api/mappings/users/${id}?session_id=${getCollabSessionId()}`,
+        "PATCH",
+        payload,
+    );
+}
+
+export async function deleteMappingsUser(id: string): Promise<void> {
+    await requestWrite(`/api/mappings/users/${id}?session_id=${getCollabSessionId()}`, "DELETE");
+}
+
+export async function getMappingsUsersUndoState(): Promise<MappingsUndoState> {
+    return requestJson(`/api/mappings/users/undo-state?session_id=${getCollabSessionId()}`);
+}
+
+export async function undoMappingsUsers(skipActionId?: number): Promise<MappingsUndoResult> {
+    return requestWrite(`/api/mappings/users/undo?session_id=${getCollabSessionId()}`, "POST", {
+        section: "mappingsUsers",
+        skipActionId,
+    });
+}
+
+export async function redoMappingsUsers(skipActionId?: number): Promise<MappingsUndoResult> {
+    return requestWrite(`/api/mappings/users/redo?session_id=${getCollabSessionId()}`, "POST", {
+        section: "mappingsUsers",
         skipActionId,
     });
 }

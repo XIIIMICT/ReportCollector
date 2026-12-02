@@ -4,8 +4,9 @@ from datetime import date, datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, EmailStr, Field
 
+from src.auth.models import ProjectRole  # noqa: TC001 — Pydantic resolves the enum at runtime
 from src.common.export import ExportColumnRequest  # noqa: TC001 — Pydantic needs the runtime model
 
 
@@ -24,11 +25,10 @@ class MappingsUomRowRead(BaseModel):
 
 
 class MappingsOrgRowRead(BaseModel):
-    """One immutable `dict.orgs` option (the same source as «Логистика»)."""
+    """One immutable `dict.orgs` option — the «Актив» is its `prefix_ru`."""
 
     id: str
-    shortname: str
-    fullname: str
+    prefixRu: str
 
 
 class MappingsDictionaryRead[T](BaseModel):
@@ -54,7 +54,7 @@ class ProductGroupMappingRowRead(BaseModel):
     uomId: UUID
     uomShortname: str
     orgId: UUID
-    orgShortname: str
+    orgPrefixRu: str
     periodStart: date
     periodEnd: date
     createdAt: datetime
@@ -86,10 +86,38 @@ class ProductGroupMappingViewRead(BaseModel):
     rows: list[ProductGroupMappingRowRead]
 
 
+class MappingsUserRowRead(BaseModel):
+    """A project member. The project has only `admin` and `blocked` roles."""
+
+    id: UUID
+    email: str
+    fullname: str
+    role: ProjectRole
+    isActive: bool
+    createdAt: datetime
+    updatedAt: datetime
+    updatedBy: str
+
+
+class MappingsUserCreateRequest(BaseModel):
+    """Add an existing app user (or provision a new one) to the project."""
+
+    email: EmailStr
+    fullname: str = Field(min_length=1, max_length=255)
+    role: Literal["admin", "blocked"] = "admin"
+
+
+class MappingsUserUpdateRequest(BaseModel):
+    """Change a member's display name and/or role."""
+
+    fullname: str | None = Field(default=None, max_length=255)
+    role: Literal["admin", "blocked"] | None = None
+
+
 class MappingsExportViewRequest(BaseModel):
     """Excel export of a «Мэппинги» grid («вся» / «видимая»)."""
 
-    section: Literal["mappingsRows", "mappingsProductGroups", "mappingsUom", "mappingsOrgs"]
+    section: Literal["mappingsRows", "mappingsProductGroups", "mappingsUom", "mappingsOrgs", "mappingsUsers"]
     headerPinned: bool = True
     columns: list[ExportColumnRequest] = Field(min_length=1, max_length=64)
     rowIds: list[str] | None = None

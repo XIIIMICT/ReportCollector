@@ -18,6 +18,7 @@ MAPPINGS_SECTION_ROWS = "mappingsRows"
 MAPPINGS_SECTION_PRODUCT_GROUPS = "mappingsProductGroups"
 MAPPINGS_SECTION_UOM = "mappingsUom"
 MAPPINGS_SECTION_ORGS = "mappingsOrgs"
+MAPPINGS_SECTION_USERS = "mappingsUsers"
 
 MAPPINGS_DICTIONARY_SECTIONS = (
     MAPPINGS_SECTION_PRODUCT_GROUPS,
@@ -49,8 +50,4 @@ FALLBACK_PRODUCT_GROUPS: tuple[str, ...] = (
 
 FALLBACK_UOM: tuple[str, ...] = ("т", "шт", "м³", "л", "кг")
 
-FALLBACK_ORGS: tuple[tuple[str, str], ...] = (
-    ("БСК", "АО «Башкирская содовая компания»"),
-    ("МИНУДОБР", "АО «Минудобрения»"),
-    ("ВОЗР", "АО «Волжский Оргсинтез»"),
-)
+FALLBACK_ORGS: tuple[str, ...] = ("БСК", "МИНУДОБР", "ВОЗР")

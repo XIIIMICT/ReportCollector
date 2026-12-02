@@ -44,6 +44,7 @@ from src.logistics.users import apply_logistics_user_value
 from src.mappings.constants import MAPPINGS_PROJECT_KEY
 from src.mappings.models import ProductGroupMapping
 from src.mappings.rows import apply_mapping_value
+from src.mappings.users import apply_mapping_user_value
 from src.raw_materials.models import (
     AssetRawMaterial,
     MaterialMovement,
@@ -263,6 +264,8 @@ async def _switch_entry(
                 await apply_kppk_user_value(session, row_id=row_id, field=field, value=value, editor=user)
             elif target_table == "app_users" and project_key == LOGISTICS_PROJECT_KEY:
                 await apply_logistics_user_value(session, row_id=row_id, field=field, value=value, editor=user)
+            elif target_table == "app_users" and project_key == MAPPINGS_PROJECT_KEY:
+                await apply_mapping_user_value(session, user_id=row_id, field=field, value=value, editor=user)
             elif target_table in KPPK_TABLES:
                 await apply_kppk_cell_value(
                     session,
@@ -528,7 +531,7 @@ async def _authorize_action(session: AsyncSession, user: User, action: dict, cel
                 ).first()
                 if grant is None:
                     return False
-        elif action["project"] == MAPPINGS_PROJECT_KEY and table in MAPPINGS_TABLES:
+        elif action["project"] == MAPPINGS_PROJECT_KEY and (table in MAPPINGS_TABLES or table == "app_users"):
             # «Мэппинги» is administrator-only in this phase: a stale action of
             # a former admin is not replayed after their role was revoked.
             if not admin:

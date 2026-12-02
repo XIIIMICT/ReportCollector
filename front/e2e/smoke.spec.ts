@@ -504,7 +504,7 @@ test("mappings workspace opens the main table and read-only dictionaries", async
         page.getByRole("tab", { name: "Мэппинги групп продукции", exact: true }),
     ).toBeVisible({ timeout: 30000 });
     await expect(page.locator("revogr-data .rgCell").first()).toBeVisible({ timeout: 30000 });
-    for (const name of ["Группы продукции", "Единицы измерения", "Организации"]) {
+    for (const name of ["Группы продукции", "Единицы измерения", "Организации", "Пользователи"]) {
         await page.getByRole("tab", { name, exact: true }).click();
         await expect(page.locator("revogr-data .rgCell").first()).toBeVisible({ timeout: 30000 });
     }

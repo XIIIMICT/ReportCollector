@@ -78,6 +78,7 @@ SECTION_POLICIES: dict[str, SectionPolicy] = {
     "mappingsUom": _READ_ONLY,
     "mappingsOrgs": _READ_ONLY,
     "mappingsRows": SectionPolicy(collab="full", undo="member", export="member", row_ops="none"),
+    "mappingsUsers": SectionPolicy(collab="admin", undo="admin", export="member", row_ops="dialog"),
 }
 
 #: The renovation catalogs are dynamic ids (`renovationCatalog:<catalog>`).
