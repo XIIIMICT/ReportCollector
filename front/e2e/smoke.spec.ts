@@ -495,3 +495,18 @@ test("axe: narrow viewport shell and renovation grid satisfy WCAG 2/2.1 A/AA", a
     await expect(page.locator("revogr-data .rgCell").first()).toBeVisible({ timeout: 30000 });
     await expectNoWcagViolations(page, "narrow renovation workspace");
 });
+
+test("mappings workspace opens the main table and read-only dictionaries", async ({ page }) => {
+    test.setTimeout(90000);
+    await loginAsTestUser(page, "admin");
+    await page.goto("/mappings");
+    await expect(
+        page.getByRole("tab", { name: "Мэппинги групп продукции", exact: true }),
+    ).toBeVisible({ timeout: 30000 });
+    await expect(page.locator("revogr-data .rgCell").first()).toBeVisible({ timeout: 30000 });
+    for (const name of ["Группы продукции", "Единицы измерения", "Организации"]) {
+        await page.getByRole("tab", { name, exact: true }).click();
+        await expect(page.locator("revogr-data .rgCell").first()).toBeVisible({ timeout: 30000 });
+    }
+    await expectNoWcagViolations(page, "mappings workspace");
+});

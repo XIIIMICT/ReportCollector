@@ -8,9 +8,11 @@ only the section your task needs, then follow the pointer.
 
 Corporate raw-material planning system: Excel-like «Движение» and «Цены» forms,
 dictionaries, real-time collaborative editing (cell leases, presence),
-report-month fixing with a version archive, and Excel import/export. Two further
-projects: **КППК** (`/kppk`, corporate `raw.kppk_*` dumps loaded by the operator)
-and **Логистика** (`/logistics`, role-based rates on the external `dict` schema).
+report-month fixing with a version archive, and Excel import/export. Three further
+projects: **КППК** (`/kppk`, corporate `raw.kppk_*` dumps loaded by the operator),
+**Логистика** (`/logistics`, role-based rates on the external `dict` schema) and
+**Мэппинги** (`/mappings`, admin-only product-group mappings over read-only `dict`
+tables, export only).
 Domain contracts — `docs/DOMAINS.md`; collaboration protocol — `docs/COLLAB.md`.
 
 - `front/` — Next.js 16.4.6 (App Router, React 19, revo-grid 4.32.0, HeroUI v3,
@@ -43,8 +45,8 @@ Domain contracts — `docs/DOMAINS.md`; collaboration protocol — `docs/COLLAB.
 | Standalone proxy | `just proxy-stand` (80/443 → front + WS back; same files as the central stack) |
 | Migrations | `just migrate` (legacy host deps) or `just migrate-docker` / `just migrate-docker-current` (one-off container from a freshly rebuilt prod image; preflight prints target, never a password) — never edit an applied prod migration. `lock_timeout=30s`: a blocked migration fails loudly. Operator runbook — `docs/RUNBOOKS.md` «Containerized migration»; process — `docs/WORKFLOW.md` |
 | New DB / legacy adoption | New: `just migrate`. Adopting legacy head `0015_plan_row_col_218` is unsupported after 0041 (`r_plan_rows` was rebuilt) — `docs/WORKFLOW.md` |
-| Seeds (host, legacy) | `just seed` **recreates the schema — ask first**; `just seed-kppk`, `just seed-logistics`, `just seed-dev-dict` (local/CI only, never prod). Details — `back/AGENTS.md` |
-| Seeds (Docker) | Safe/idempotent: `just seed-docker`, `...-data`, `...-dev-dict`, `...-logistics`, `...-current`; DESTRUCTIVE and separate: `...-renovation`, `...-kppk`, `...-reset`. Freshly rebuilt prod image + preflight + `--no-deps`, no host uv. `ALLOW_SEED=1` for EVERY seed, `ALLOW_DESTRUCTIVE_SEED=1` for destructive ones, `ALLOW_LOCAL_DB=1` for local targets; Procedure — `docs/RUNBOOKS.md` «Containerized seeds» |
+| Seeds (host, legacy) | `just seed` **recreates the schema — ask first**; `just seed-kppk`, `just seed-logistics`, `just seed-mappings`, `just seed-dev-dict` (local/CI only, never prod). Details — `back/AGENTS.md` |
+| Seeds (Docker) | Safe/idempotent: `just seed-docker`, `...-data`, `...-dev-dict`, `...-logistics`, `...-mappings`, `...-current`; DESTRUCTIVE and separate: `...-renovation`, `...-kppk`, `...-reset`. Freshly rebuilt prod image + preflight + `--no-deps`, no host uv. `ALLOW_SEED=1` for EVERY seed, `ALLOW_DESTRUCTIVE_SEED=1` for destructive ones, `ALLOW_LOCAL_DB=1` for local targets; Procedure — `docs/RUNBOOKS.md` «Containerized seeds» |
 
 ## Tooling
 
@@ -114,7 +116,7 @@ picks another interpreter (use `uv run pytest`); `npx` picks another resolver.
 - `docs/DATA-JOBS.md` — renovation import/preflight, durable jobs, streaming XLSX.
 - `docs/FRONTEND-REFACTOR.md` — frontend analyzer workflow, bundle comparison baseline, current CSS/store decisions, keyed grid hot paths and lint triage.
 - `docs/ACCESSIBILITY.md` — canonical axe strategy, WCAG findings/source fixes and the manual keyboard/focus review; screen-reader verification is OUT OF SCOPE by maintainer decision (2026-11-28) — do not claim a screen-reader audit.
-- `docs/DOMAINS.md` — КППК and Логистика data models.
+- `docs/DOMAINS.md` — КППК, Логистика and Мэппинги data models.
 - `docs/RENOVATION-DESIGN.md` — service/router/API boundaries and query cost.
 - `docs/COLLAB.md` — WebSocket protocol, leases, presence, undo/redo, locks.
 - `docs/GRID.md` — revo-grid forms, columns, clipboard, selection, coordinates,

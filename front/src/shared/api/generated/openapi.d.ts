@@ -1335,6 +1335,98 @@ export interface LogisticsUserUpdateRequest {
     role?: ProjectRole | null;
 }
 
+/** MappingsDictionaryRead[MappingsOrgRowRead] */
+export interface MappingsDictionaryReadMappingsOrgRowRead {
+    /** Rows */
+    rows: MappingsOrgRowRead[];
+    /** Source */
+    source: "external" | "fallback";
+}
+
+/** MappingsDictionaryRead[MappingsProductGroupRowRead] */
+export interface MappingsDictionaryReadMappingsProductGroupRowRead {
+    /** Rows */
+    rows: MappingsProductGroupRowRead[];
+    /** Source */
+    source: "external" | "fallback";
+}
+
+/** MappingsDictionaryRead[MappingsUomRowRead] */
+export interface MappingsDictionaryReadMappingsUomRowRead {
+    /** Rows */
+    rows: MappingsUomRowRead[];
+    /** Source */
+    source: "external" | "fallback";
+}
+
+/**
+ * MappingsExportViewRequest
+ * Excel export of a «Мэппинги» grid («вся» / «видимая»).
+ */
+export interface MappingsExportViewRequest {
+    /**
+     * Columns
+     * @maxItems 64
+     * @minItems 1
+     */
+    columns: ExportColumnRequest[];
+    /**
+     * Filename
+     * @minLength 1
+     * @maxLength 255
+     */
+    fileName: string;
+    /**
+     * Headerpinned
+     * @default true
+     */
+    headerPinned?: boolean;
+    /** Rowids */
+    rowIds?: string[] | null;
+    /** Section */
+    section: "mappingsRows" | "mappingsProductGroups" | "mappingsUom" | "mappingsOrgs";
+    /**
+     * Valuesonly
+     * @default true
+     */
+    valuesOnly?: boolean;
+}
+
+/**
+ * MappingsOrgRowRead
+ * One immutable `dict.orgs` option (the same source as «Логистика»).
+ */
+export interface MappingsOrgRowRead {
+    /** Fullname */
+    fullname: string;
+    /** Id */
+    id: string;
+    /** Shortname */
+    shortname: string;
+}
+
+/**
+ * MappingsProductGroupRowRead
+ * One immutable `dict.product_groups` option.
+ */
+export interface MappingsProductGroupRowRead {
+    /** Id */
+    id: string;
+    /** Name */
+    name: string;
+}
+
+/**
+ * MappingsUomRowRead
+ * One immutable `dict.uom` option.
+ */
+export interface MappingsUomRowRead {
+    /** Id */
+    id: string;
+    /** Shortname */
+    shortname: string;
+}
+
 /**
  * MovementMetaRead
  * «Движение» form status: completeness, finality, version archive.
@@ -1539,6 +1631,121 @@ export interface PriceUpdateRequest {
      * @minItems 1
      */
     updates: SrcRawMaterialsSchemasCellUpdate[];
+}
+
+/**
+ * ProductGroupMappingCellUpdate
+ * One editable cell; the service validates the field/value pair.
+ */
+export interface ProductGroupMappingCellUpdate {
+    /** Field */
+    field: string;
+    /** Value */
+    value: any;
+}
+
+/**
+ * ProductGroupMappingCreateRequest
+ * Insert a complete mapping row (the trailing draft row is completed locally).
+ */
+export interface ProductGroupMappingCreateRequest {
+    /**
+     * Orgid
+     * @format uuid
+     */
+    orgId: string;
+    /**
+     * Periodend
+     * @format date
+     */
+    periodEnd: string;
+    /**
+     * Periodstart
+     * @format date
+     */
+    periodStart: string;
+    /**
+     * Productgroupid
+     * @format uuid
+     */
+    productGroupId: string;
+    /**
+     * Uomid
+     * @format uuid
+     */
+    uomId: string;
+    /**
+     * Uservalue
+     * @minLength 1
+     * @maxLength 512
+     */
+    userValue: string;
+}
+
+/**
+ * ProductGroupMappingRowRead
+ * One mapping row; the reference labels are resolved from `dict` on read.
+ */
+export interface ProductGroupMappingRowRead {
+    /**
+     * Createdat
+     * @format date-time
+     */
+    createdAt: string;
+    /**
+     * Id
+     * @format uuid
+     */
+    id: string;
+    /**
+     * Orgid
+     * @format uuid
+     */
+    orgId: string;
+    /** Orgshortname */
+    orgShortname: string;
+    /**
+     * Periodend
+     * @format date
+     */
+    periodEnd: string;
+    /**
+     * Periodstart
+     * @format date
+     */
+    periodStart: string;
+    /**
+     * Productgroupid
+     * @format uuid
+     */
+    productGroupId: string;
+    /** Productgroupname */
+    productGroupName: string;
+    /**
+     * Uomid
+     * @format uuid
+     */
+    uomId: string;
+    /** Uomshortname */
+    uomShortname: string;
+    /**
+     * Updatedat
+     * @format date-time
+     */
+    updatedAt: string;
+    /** Updatedby */
+    updatedBy: string;
+    /** Uservalue */
+    userValue: string;
+}
+
+/**
+ * ProductGroupMappingViewRead
+ * The whole mapping table (it is not period-scoped).
+ */
+export interface ProductGroupMappingViewRead {
+    /** Rows */
+    rows: ProductGroupMappingRowRead[];
 }
 
 /**

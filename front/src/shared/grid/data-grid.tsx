@@ -85,7 +85,7 @@ import {
 } from "./grid-config";
 import { SUMMARY_ROW_ID } from "./grid-constants";
 import { extractEdits } from "./grid-edit";
-import { MultiAssetEditor, ReferenceEditor, SelectEditor } from "./grid-editors";
+import { DateEditor, MultiAssetEditor, ReferenceEditor, SelectEditor } from "./grid-editors";
 import { collectFunnelPositions, sameFunnelPositions, sameUnhideButtons } from "./grid-geometry";
 import type { GridViewStats } from "./grid-types";
 import { scrollScopeKey } from "./scroll-position";
@@ -956,6 +956,7 @@ function DataGridInner(
             multiAssets: reactEditor(MultiAssetEditor),
             reference: reactEditor(ReferenceEditor),
             select: reactEditor(SelectEditor),
+            date: reactEditor(DateEditor),
         }),
         [],
     );

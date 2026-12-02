@@ -36,6 +36,10 @@ const LogisticsWorkspace = dynamic(
     () => import("@/features/logistics/logistics-workspace").then((m) => m.LogisticsWorkspace),
     { ssr: false },
 );
+const MappingsWorkspace = dynamic(
+    () => import("@/features/mappings/mappings-workspace").then((m) => m.MappingsWorkspace),
+    { ssr: false },
+);
 
 export type ReportWorkspaceUser = CurrentUser;
 
@@ -107,6 +111,9 @@ export function ReportWorkspace({
     }
     if (activeProjectKey === "logistics") {
         return <LogisticsWorkspace {...sharedProps} />;
+    }
+    if (activeProjectKey === "mappings") {
+        return <MappingsWorkspace {...sharedProps} />;
     }
     return <RawMaterialsWorkspace {...sharedProps} />;
 }

@@ -377,7 +377,7 @@ jobs:
           compose back python -m src.scripts.migration_preflight
           compose back python -m migrations.upgrade
           compose back python -m alembic current | tee migration-current.txt
-          grep -q '0045_l_rates_period_org_index' migration-current.txt
+          grep -q '0046_mappings_product_group_mappings' migration-current.txt
       - name: Stop disposable Postgres
         if: always()
         run: docker compose -f infra/compose.ci.yaml down --volumes --remove-orphans
@@ -478,16 +478,17 @@ jobs:
           just seed-docker-dev-dict
           just migrate-docker
           just seed-docker-current > current-migrated.txt
-          grep -q '0045_l_rates_period_org_index' current-migrated.txt
+          grep -q '0046_mappings_product_group_mappings' current-migrated.txt
           for pass in 1 2; do
             just seed-docker-data
             just seed-docker-logistics
+            just seed-docker-mappings
             just seed-docker-dev-dict
             just seed-docker-current | tee "current-$pass.txt"
           done
           # Presence counts must not change on the second pass.
           diff <(grep -E '^  [a-z_]+: [0-9]+$' current-1.txt) <(grep -E '^  [a-z_]+: [0-9]+$' current-2.txt)
-          grep -q 'projects: 4' current-2.txt
+          grep -q 'projects: 5' current-2.txt
       - name: Stop disposable Postgres
         if: always()
         run: docker compose -f infra/compose.ci.yaml down --volumes --remove-orphans

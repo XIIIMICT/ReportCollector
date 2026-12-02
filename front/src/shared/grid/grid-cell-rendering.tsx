@@ -7,7 +7,7 @@ import type {
     SectionId,
     SelectOption,
 } from "./grid-config-types";
-import { renderDateTimeText, renderNumberText } from "./grid-format";
+import { renderDateText, renderDateTimeText, renderNumberText } from "./grid-format";
 
 export function isCellReadOnly(
     descriptor: ColumnDescriptor,
@@ -245,5 +245,10 @@ export function fixedDecimalsCellTemplate(
 
 export function dateTimeCellTemplate(h: HyperFunc<VNode>, { value }: { value?: unknown }): VNode {
     const text = renderDateTimeText(value);
+    return h("span", {}, text);
+}
+
+export function dateCellTemplate(h: HyperFunc<VNode>, { value }: { value?: unknown }): VNode {
+    const text = renderDateText(value);
     return h("span", {}, text);
 }

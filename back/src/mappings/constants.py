@@ -1,0 +1,56 @@
+"""Static reference data of the «Мэппинги» project (project key and section ids)."""
+
+from src.config import get_settings
+
+# The project row is inserted by migration 0046; the dev seed also lists it in
+# `PROJECTS`. Production runs `just migrate` and gets the row without any seed.
+MAPPINGS_PROJECT_KEY = "mappings"
+MAPPINGS_PROJECT_NAME = "Мэппинги"
+
+# The corporate `dict` schema is read-only here: no migration and no seeder
+# creates these tables in production, and the API exposes no mutations for them.
+# The setting exists so the tests can point at their own schema.
+MAPPINGS_SOURCE_SCHEMA = get_settings().mappings_dict_schema
+
+# Dictionary ids of the workspace tabs. The three dictionaries are owned by
+# another system: read-only, no collaboration room, no undo journal.
+MAPPINGS_SECTION_ROWS = "mappingsRows"
+MAPPINGS_SECTION_PRODUCT_GROUPS = "mappingsProductGroups"
+MAPPINGS_SECTION_UOM = "mappingsUom"
+MAPPINGS_SECTION_ORGS = "mappingsOrgs"
+
+MAPPINGS_DICTIONARY_SECTIONS = (
+    MAPPINGS_SECTION_PRODUCT_GROUPS,
+    MAPPINGS_SECTION_UOM,
+    MAPPINGS_SECTION_ORGS,
+)
+
+# The editable fields of one mapping row. The order is the grid order and is
+# shared by the create payload, the cell PATCH allowlist and undo snapshots.
+MAPPINGS_ROW_FIELDS = (
+    "userValue",
+    "productGroupId",
+    "uomId",
+    "orgId",
+    "periodStart",
+    "periodEnd",
+)
+
+# Demo values used ONLY when an external table is absent. An existing but empty
+# table is a real empty dictionary and must stay empty (the UI then shows no
+# options instead of silently substituting demo data).
+FALLBACK_PRODUCT_GROUPS: tuple[str, ...] = (
+    "Аммиак",
+    "Аммиачная селитра",
+    "Карбамид",
+    "Фосфорные удобрения",
+    "Сода кальцинированная",
+)
+
+FALLBACK_UOM: tuple[str, ...] = ("т", "шт", "м³", "л", "кг")
+
+FALLBACK_ORGS: tuple[tuple[str, str], ...] = (
+    ("БСК", "АО «Башкирская содовая компания»"),
+    ("МИНУДОБР", "АО «Минудобрения»"),
+    ("ВОЗР", "АО «Волжский Оргсинтез»"),
+)

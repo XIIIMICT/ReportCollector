@@ -1,0 +1,182 @@
+"""The «Мэппинги» main table: references, period rule, undo and read-only dictionaries."""
+
+from conftest import signed_identity_headers
+from httpx2 import AsyncClient
+
+ADMIN_HEADERS = signed_identity_headers(email="admin@example.ru", name="Admin User")
+VIEWER_HEADERS = signed_identity_headers(email="viewer@example.ru", name="Viewer User")
+SESSION = "mappings-test"
+
+GROUP = "00000000-0000-0000-0000-000000000501"
+GROUP_2 = "00000000-0000-0000-0000-000000000502"
+GROUP_ARCHIVED = "00000000-0000-0000-0000-000000000504"
+UOM = "00000000-0000-0000-0000-000000000601"
+UOM_ARCHIVED = "00000000-0000-0000-0000-000000000604"
+ORG = "00000000-0000-0000-0000-000000000101"
+
+
+def payload(**overrides: object) -> dict[str, object]:
+    values: dict[str, object] = {
+        "userValue": "Аммиак / БСК",
+        "productGroupId": GROUP,
+        "uomId": UOM,
+        "orgId": ORG,
+        "periodStart": "2026-01-01",
+        "periodEnd": "2026-12-31",
+    }
+    values.update(overrides)
+    return values
+
+
+async def create(client: AsyncClient, **overrides: object) -> dict[str, object]:
+    response = await client.post(
+        "/api/mappings/rows",
+        headers=ADMIN_HEADERS,
+        params={"session_id": SESSION},
+        json=payload(**overrides),
+    )
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+async def test_dictionaries_are_admin_only_and_external(client: AsyncClient) -> None:
+    for path in ("product-groups", "uom", "orgs"):
+        forbidden = await client.get(f"/api/mappings/dictionaries/{path}", headers=VIEWER_HEADERS)
+        assert forbidden.status_code == 403
+        response = await client.get(f"/api/mappings/dictionaries/{path}", headers=ADMIN_HEADERS)
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert body["source"] == "external"
+        assert body["rows"], path
+    groups = await client.get("/api/mappings/dictionaries/product-groups", headers=ADMIN_HEADERS)
+    assert [row["name"] for row in groups.json()["rows"]] == [
+        "Аммиак",
+        "Карбамид",
+        "Сода кальцинированная",
+    ]
+    uom = await client.get("/api/mappings/dictionaries/uom", headers=ADMIN_HEADERS)
+    assert [row["shortname"] for row in uom.json()["rows"]] == ["м³", "т", "шт"]
+
+
+async def test_create_reads_dictionary_labels(client: AsyncClient) -> None:
+    row = await create(client)
+    assert row["userValue"] == "Аммиак / БСК"
+    assert row["productGroupName"] == "Аммиак"
+    assert row["uomShortname"] == "т"
+    assert row["orgShortname"] == "БСК"
+    assert row["periodStart"] == "2026-01-01"
+    assert row["updatedBy"] == "Admin User"
+
+    view = await client.get("/api/mappings/rows", headers=ADMIN_HEADERS)
+    assert view.status_code == 200
+    assert [item["id"] for item in view.json()["rows"]] == [row["id"]]
+
+
+async def test_period_and_reference_validation(client: AsyncClient) -> None:
+    invalid_period = await client.post(
+        "/api/mappings/rows",
+        headers=ADMIN_HEADERS,
+        json=payload(periodEnd="2025-12-31"),
+    )
+    assert invalid_period.status_code == 400
+    assert "периода" in invalid_period.json()["detail"]
+
+    deleted_group = await client.post(
+        "/api/mappings/rows",
+        headers=ADMIN_HEADERS,
+        json=payload(productGroupId=GROUP_ARCHIVED),
+    )
+    assert deleted_group.status_code == 400
+
+    deleted_uom = await client.post(
+        "/api/mappings/rows",
+        headers=ADMIN_HEADERS,
+        json=payload(uomId=UOM_ARCHIVED),
+    )
+    assert deleted_uom.status_code == 400
+
+    empty_value = await client.post("/api/mappings/rows", headers=ADMIN_HEADERS, json=payload(userValue="  "))
+    assert empty_value.status_code == 400
+
+
+async def test_cell_edit_validates_the_period_and_is_undoable(client: AsyncClient) -> None:
+    row = await create(client)
+    invalid = await client.patch(
+        f"/api/mappings/rows/{row['id']}",
+        headers=ADMIN_HEADERS,
+        params={"session_id": SESSION},
+        json={"field": "periodStart", "value": "2027-01-01"},
+    )
+    assert invalid.status_code == 400
+
+    patched = await client.patch(
+        f"/api/mappings/rows/{row['id']}",
+        headers=ADMIN_HEADERS,
+        params={"session_id": SESSION},
+        json={"field": "productGroupId", "value": GROUP_2},
+    )
+    assert patched.status_code == 200, patched.text
+    assert patched.json()["productGroupName"] == "Карбамид"
+
+    state = await client.get("/api/mappings/rows/undo-state", headers=ADMIN_HEADERS, params={"session_id": SESSION})
+    assert state.json()["canUndo"] is True
+    undone = await client.post(
+        "/api/mappings/rows/undo",
+        headers=ADMIN_HEADERS,
+        params={"session_id": SESSION},
+        json={"section": "mappingsRows"},
+    )
+    assert undone.json()["applied"] is True
+    view = await client.get("/api/mappings/rows", headers=ADMIN_HEADERS)
+    assert view.json()["rows"][0]["productGroupId"] == GROUP
+
+    redone = await client.post(
+        "/api/mappings/rows/redo",
+        headers=ADMIN_HEADERS,
+        params={"session_id": SESSION},
+        json={"section": "mappingsRows"},
+    )
+    assert redone.json()["applied"] is True
+    view = await client.get("/api/mappings/rows", headers=ADMIN_HEADERS)
+    assert view.json()["rows"][0]["productGroupId"] == GROUP_2
+
+
+async def test_delete_removes_the_row(client: AsyncClient) -> None:
+    row = await create(client)
+    response = await client.delete(
+        f"/api/mappings/rows/{row['id']}",
+        headers=ADMIN_HEADERS,
+        params={"session_id": SESSION},
+    )
+    assert response.status_code == 204
+    again = await client.delete(
+        f"/api/mappings/rows/{row['id']}",
+        headers=ADMIN_HEADERS,
+        params={"session_id": SESSION},
+    )
+    assert again.status_code == 404
+    view = await client.get("/api/mappings/rows", headers=ADMIN_HEADERS)
+    assert view.json()["rows"] == []
+
+
+async def test_export_accepts_only_the_section_columns(client: AsyncClient) -> None:
+    row = await create(client)
+    request = {
+        "section": "mappingsRows",
+        "headerPinned": True,
+        "columns": [
+            {"key": "userValue", "headerPath": ["Пользовательское значение"], "width": 30},
+            {"key": "periodStart", "headerPath": ["Начало периода"], "width": 14},
+        ],
+        "rowIds": [row["id"]],
+        "fileName": "mappings.xlsx",
+    }
+    response = await client.post("/api/mappings/export", headers=ADMIN_HEADERS, json=request)
+    assert response.status_code == 200, response.text
+    assert response.content[:2] == b"PK"
+    unknown = await client.post(
+        "/api/mappings/export",
+        headers=ADMIN_HEADERS,
+        json={**request, "columns": [{"key": "secret", "headerPath": ["x"], "width": 10}]},
+    )
+    assert unknown.status_code == 400

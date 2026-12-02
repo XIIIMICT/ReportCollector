@@ -39,6 +39,23 @@ contracts. Keep one home per fact.
 - Migrations `0032`–`0035` create the logistics project, price-kind enum,
   hazard classes (`l_hazard_classes`, 1..9) and `l_rates`; app-owned tables use
   the `l_` prefix. Details — `docs/DOMAINS.md`.
+- **Мэппинги** (`/mappings`, `m_` prefix) is administrator-only: `resolve_mappings_access`
+  requires an active `admin` link (`blocked`/no link refused), and the server
+  enforces it on every endpoint — the UI placeholder is not a gate. Migration
+  `0046_mappings_product_group_mappings` (head) inserts the project row and
+  creates `m_product_group_mappings`: `user_value` (NOT NULL text), three
+  external UUID references (`product_group_id` → `dict.product_groups`,
+  `uom_id` → `dict.uom`, `org_id` → `dict.orgs`, `ON DELETE RESTRICT`),
+  `period_start`/`period_end` with `period_end > period_start`, and the audit
+  trio. No uniqueness/overlap constraint yet (owner decision). The migration
+  FAILS if those `dict` tables are missing (`MAPPINGS_DICT_SCHEMA`, default
+  `dict`); the app never creates or writes them — `dict` dictionaries are
+  read-only, a missing table gives `source="fallback"` demo rows, an existing
+  empty table stays empty. Main-table collab: room `rm:mappings:mappingsRows:`
+  (the generic key omits an empty scope), `WS /api/ws/mappings`, undo scope
+  `mappingsRows/`; the three dictionary sections are `READ_ONLY`
+  (no room/journal/edits) but exportable. Excel export
+  only, no import. Details — `docs/DOMAINS.md`, `docs/COLLAB.md`, `docs/GRID.md`.
 
 ## Backend landmines
 
@@ -126,8 +143,9 @@ contracts. Keep one home per fact.
 ## Seeds and migrations (owner decisions)
 
 - `just seed` recreates the whole schema — ask before running.
-- `just seed-kppk` / `just seed-logistics` are scoped as described above;
-  `just seed-dev-dict` is **local or isolated CI DB only**, never prod.
+- `just seed-kppk` / `just seed-logistics` / `just seed-mappings` are scoped as
+  described above; `just seed-dev-dict` (now also creating `product_groups`/
+  `uom`) is **local or isolated CI DB only**, never prod.
 - Migration connection has `lock_timeout=30s`. Never edit an applied migration.
 - Prod path: `just migrate-docker` / `just migrate-docker-current` use the same
   freshly rebuilt `prod` image (carrying `migrations/` + `alembic.ini`) via
@@ -136,7 +154,7 @@ contracts. Keep one home per fact.
   container preflight prints host/port/schema and refuses the local compose DB
   without `ALLOW_LOCAL_DB=1`. Runbook — `docs/RUNBOOKS.md`.
 - Docker seeds mirror that contract: `just seed-docker`, `...-data`,
-  `...-dev-dict`, `...-logistics`, `...-current` are safe/idempotent;
+  `...-dev-dict`, `...-logistics`, `...-mappings`, `...-current` are safe/idempotent;
   `...-renovation` (TRUNCATE 3 renovation tables), `...-kppk` (TRUNCATE/rebuild
   KPPK-owned tables) and `...-reset` (`DROP SCHEMA ... CASCADE`) are DESTRUCTIVE
   and get separate recipes. `ALLOW_SEED=1` gates EVERY seed;

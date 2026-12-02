@@ -1,0 +1,144 @@
+"""
+Read-only access to the corporate dictionaries of «Мэппинги».
+
+The tables live in the external ``dict`` schema (``product_groups``, ``uom`` and
+``orgs``). This module issues SELECTs only: no migration and no seeder creates
+or writes them in production, and the API exposes no mutations for them.
+
+A missing table is not an error for the dictionary grid: it returns a short
+built-in list and marks the payload ``source="fallback"`` so the UI can warn
+that the values are demo data. An existing but EMPTY table is a real empty
+dictionary and returns no rows.
+"""
+
+import re
+from typing import Literal
+
+from sqlalchemy import text
+from sqlmodel.ext.asyncio.session import AsyncSession
+
+from .constants import (
+    FALLBACK_ORGS,
+    FALLBACK_PRODUCT_GROUPS,
+    FALLBACK_UOM,
+    MAPPINGS_SOURCE_SCHEMA,
+)
+from .schemas import (
+    MappingsDictionaryRead,
+    MappingsOrgRowRead,
+    MappingsProductGroupRowRead,
+    MappingsUomRowRead,
+)
+
+_IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+
+
+def _qualified(schema: str, table: str) -> str:
+    """Quote a schema-qualified table name (the schema is a trusted constant)."""
+    if _IDENTIFIER.fullmatch(schema) is None or _IDENTIFIER.fullmatch(table) is None:
+        message = f"Недопустимое имя таблицы: {schema}.{table}"
+        raise ValueError(message)
+    return f'"{schema}"."{table}"'
+
+
+qualified_table = _qualified
+
+
+async def relation_exists(session: AsyncSession, table: str) -> bool:
+    """Whether ``dict.<table>`` exists; safe when the schema itself is absent."""
+    name = f"{MAPPINGS_SOURCE_SCHEMA}.{table}"
+    return bool(await session.scalar(text("SELECT to_regclass(:name) IS NOT NULL").bindparams(name=name)))
+
+
+def _payload[T](rows: list[T], *, external: bool) -> MappingsDictionaryRead[T]:
+    source: Literal["external", "fallback"] = "external" if external else "fallback"
+    return MappingsDictionaryRead[T](source=source, rows=rows)
+
+
+def deleted_label(name: str, deleted: bool) -> str:
+    """Keep a soft-deleted reference visible but unmistakably marked."""
+    return f"УДАЛЕНО: {name}" if deleted else name
+
+
+# ─── Groups, units and organizations ─────────────────────────────────────────
+
+
+async def read_product_groups(session: AsyncSession) -> MappingsDictionaryRead[MappingsProductGroupRowRead]:
+    """Read the immutable product-group dictionary (demo rows when absent)."""
+    if not await relation_exists(session, "product_groups"):
+        return _payload(
+            [
+                MappingsProductGroupRowRead(id=f"fallback-product-group:{index}", name=name)
+                for index, name in enumerate(FALLBACK_PRODUCT_GROUPS, start=1)
+            ],
+            external=False,
+        )
+    rows = (
+        await session.exec(  # ty: ignore[no-matching-overload]
+            text(
+                f"SELECT id, name FROM {_qualified(MAPPINGS_SOURCE_SCHEMA, 'product_groups')} "  # noqa: S608 — whitelisted identifier
+                "WHERE deleted_at IS NULL ORDER BY name"
+            )
+        )
+    ).all()
+    return _payload([MappingsProductGroupRowRead(id=str(row.id), name=row.name) for row in rows], external=True)
+
+
+async def read_uom(session: AsyncSession) -> MappingsDictionaryRead[MappingsUomRowRead]:
+    """Read the immutable unit-of-measure dictionary (demo rows when absent)."""
+    if not await relation_exists(session, "uom"):
+        return _payload(
+            [
+                MappingsUomRowRead(id=f"fallback-uom:{index}", shortname=name)
+                for index, name in enumerate(FALLBACK_UOM, start=1)
+            ],
+            external=False,
+        )
+    rows = (
+        await session.exec(  # ty: ignore[no-matching-overload]
+            text(
+                f"SELECT id, shortname FROM {_qualified(MAPPINGS_SOURCE_SCHEMA, 'uom')} "  # noqa: S608 — whitelisted identifier
+                "WHERE deleted_at IS NULL ORDER BY shortname"
+            )
+        )
+    ).all()
+    return _payload([MappingsUomRowRead(id=str(row.id), shortname=row.shortname) for row in rows], external=True)
+
+
+async def read_orgs(session: AsyncSession) -> MappingsDictionaryRead[MappingsOrgRowRead]:
+    """Read the immutable organization dictionary (demo rows when absent)."""
+    if not await relation_exists(session, "orgs"):
+        return _payload(
+            [
+                MappingsOrgRowRead(id=f"fallback-org:{index}", shortname=short, fullname=full)
+                for index, (short, full) in enumerate(FALLBACK_ORGS, start=1)
+            ],
+            external=False,
+        )
+    rows = (
+        await session.exec(  # ty: ignore[no-matching-overload]
+            text(
+                f"SELECT id, shortname, fullname FROM {_qualified(MAPPINGS_SOURCE_SCHEMA, 'orgs')} "  # noqa: S608 — whitelisted identifier
+                "WHERE deleted_at IS NULL ORDER BY shortname"
+            )
+        )
+    ).all()
+    return _payload(
+        [MappingsOrgRowRead(id=str(row.id), shortname=row.shortname, fullname=row.fullname) for row in rows],
+        external=True,
+    )
+
+
+async def active_ids(session: AsyncSession, table: str) -> set[str]:
+    """Ids selectable in the grid: existing, not soft-deleted."""
+    if not await relation_exists(session, table):
+        return set()
+    rows = (
+        await session.exec(  # ty: ignore[no-matching-overload]
+            text(
+                f"SELECT id FROM {_qualified(MAPPINGS_SOURCE_SCHEMA, table)} "  # noqa: S608 — whitelisted identifier
+                "WHERE deleted_at IS NULL"
+            )
+        )
+    ).all()
+    return {str(row.id) for row in rows}

@@ -120,6 +120,7 @@ const COLLAB_WS_PATHS: Record<string, string> = {
     renovation: "/api/ws/renovation",
     kppk: "/api/ws/kppk",
     logistics: "/api/ws/logistics",
+    mappings: "/api/ws/mappings",
 };
 const DEFAULT_COLLAB_WS_PATH = "/api/ws/raw-materials";
 

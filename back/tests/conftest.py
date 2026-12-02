@@ -45,6 +45,7 @@ os.environ.setdefault("TEST_SCHEMA", "rc_test")
 # their OWN schema for them (created by `_ensure_test_dict`), never the real
 # `dict` of the developer's database.
 os.environ.setdefault("LOGISTICS_DICT_SCHEMA", os.environ["TEST_SCHEMA"])
+os.environ.setdefault("MAPPINGS_DICT_SCHEMA", os.environ["TEST_SCHEMA"])
 COLLAB_BACKEND = os.environ.get("TEST_COLLAB_BACKEND", "memory")
 if COLLAB_BACKEND not in {"memory", "valkey"}:
     message = "TEST_COLLAB_BACKEND must be memory or valkey"
@@ -230,6 +231,7 @@ async def _seed_session(session: AsyncSession) -> None:
     await _seed_renovation(session, now=now, admin=admin)
     await _seed_kppk(session, now=now, admin=admin)
     await _seed_logistics(session, now=now, admin=admin)
+    await _seed_mappings(session, now=now, admin=admin)
     await session.commit()
 
 
@@ -368,6 +370,8 @@ _TEST_DICT_TABLES = (
     "transport_types",
     "vehicle_types",
     "transport_types_vehicle_types",
+    "product_groups",
+    "uom",
 )
 
 
@@ -381,7 +385,11 @@ async def _ensure_test_dict(conn) -> None:
     test schema; the fixed UUIDs let the tests reference their rows.
     """
     statements = (
-        ("CREATE TABLE IF NOT EXISTS orgs (id uuid PRIMARY KEY, prefix_ru text NOT NULL, deleted_at timestamptz NULL)"),
+        (
+            "CREATE TABLE IF NOT EXISTS orgs "
+            "(id uuid PRIMARY KEY, prefix_ru text NOT NULL, shortname text NULL, "
+            "fullname text NULL, deleted_at timestamptz NULL)"
+        ),
         (
             "CREATE TABLE IF NOT EXISTS countries "
             "(id uuid PRIMARY KEY, shortname text NOT NULL, alpha2 text NULL, "
@@ -401,10 +409,10 @@ async def _ensure_test_dict(conn) -> None:
             "deleted_at timestamptz NULL, PRIMARY KEY (transport_type_id, vehicle_type_id))"
         ),
         (
-            "INSERT INTO orgs (id, prefix_ru) VALUES "
-            "('00000000-0000-0000-0000-000000000101', 'БСК'), "
-            "('00000000-0000-0000-0000-000000000102', 'Сода'), "
-            "('00000000-0000-0000-0000-000000000103', 'Архивный актив') "
+            "INSERT INTO orgs (id, prefix_ru, shortname, fullname) VALUES "
+            "('00000000-0000-0000-0000-000000000101', 'БСК', 'БСК', 'АО «Башкирская содовая компания»'), "
+            "('00000000-0000-0000-0000-000000000102', 'Сода', 'Сода', 'АО «Сода»'), "
+            "('00000000-0000-0000-0000-000000000103', 'Архив', 'Архивный актив', 'АО «Архив»') "
             "ON CONFLICT (id) DO NOTHING"
         ),
         ("UPDATE orgs SET deleted_at = now() WHERE id = '00000000-0000-0000-0000-000000000103'"),
@@ -441,6 +449,31 @@ async def _ensure_test_dict(conn) -> None:
             "('00000000-0000-0000-0000-000000000302', '00000000-0000-0000-0000-000000000403') "
             "ON CONFLICT DO NOTHING"
         ),
+        # «Мэппинги» reads product groups, units and organizations from the same
+        # external schema; the org rows above already serve as «Актив».
+        (
+            "CREATE TABLE IF NOT EXISTS product_groups "
+            "(id uuid PRIMARY KEY, name text NOT NULL, deleted_at timestamptz NULL)"
+        ),
+        ("CREATE TABLE IF NOT EXISTS uom (id uuid PRIMARY KEY, shortname text NOT NULL, deleted_at timestamptz NULL)"),
+        (
+            "INSERT INTO product_groups (id, name) VALUES "
+            "('00000000-0000-0000-0000-000000000501', 'Аммиак'), "
+            "('00000000-0000-0000-0000-000000000502', 'Карбамид'), "
+            "('00000000-0000-0000-0000-000000000503', 'Сода кальцинированная'), "
+            "('00000000-0000-0000-0000-000000000504', 'Архивная группа') "
+            "ON CONFLICT (id) DO NOTHING"
+        ),
+        ("UPDATE product_groups SET deleted_at = now() WHERE id = '00000000-0000-0000-0000-000000000504'"),
+        (
+            "INSERT INTO uom (id, shortname) VALUES "
+            "('00000000-0000-0000-0000-000000000601', 'т'), "
+            "('00000000-0000-0000-0000-000000000602', 'шт'), "
+            "('00000000-0000-0000-0000-000000000603', 'м³'), "
+            "('00000000-0000-0000-0000-000000000604', 'архивная') "
+            "ON CONFLICT (id) DO NOTHING"
+        ),
+        ("UPDATE uom SET deleted_at = now() WHERE id = '00000000-0000-0000-0000-000000000604'"),
     )
     for statement in statements:
         await conn.execute(text(statement))
@@ -729,6 +762,30 @@ async def _seed_logistics(session: AsyncSession, *, now: datetime, admin: User) 
     for value in range(1, 10):
         if value not in existing:
             session.add(LogisticsHazardClass(value=value, name=f"{value} класс"))
+
+
+async def _seed_mappings(session: AsyncSession, *, now: datetime, admin: User) -> None:
+    """«Мэппинги» seed: the project row and the admin role (no authored rows)."""
+    from sqlmodel import col, select
+
+    from src.auth.models import Project, ProjectRole, UserRole
+    from src.mappings.constants import MAPPINGS_PROJECT_KEY, MAPPINGS_PROJECT_NAME
+
+    project = (await session.exec(select(Project).where(col(Project.key) == MAPPINGS_PROJECT_KEY))).one_or_none()
+    if project is None:
+        project = Project(key=MAPPINGS_PROJECT_KEY, name=MAPPINGS_PROJECT_NAME, created_at=now)
+        session.add(project)
+        await session.flush()
+    session.add(
+        UserRole(
+            user_id=admin.id,
+            project_id=project.id,
+            role=ProjectRole.ADMIN,
+            is_active=True,
+            created_at=now,
+            updated_at=now,
+        )
+    )
 
 
 async def _seed_kppk(session: AsyncSession, *, now: datetime, admin: User) -> None:

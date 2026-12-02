@@ -3,6 +3,7 @@ import type { ColumnGrouping, ColumnRegular, HyperFunc, VNode } from "@revolist/
 import {
     booleanCellTemplate,
     cellProperties,
+    dateCellTemplate,
     dateTimeCellTemplate,
     fixedDecimalsCellTemplate,
     isCellReadOnly,
@@ -68,6 +69,7 @@ export {
 export {
     booleanCellTemplate,
     cellProperties,
+    dateCellTemplate,
     dateTimeCellTemplate,
     fixedDecimalsCellTemplate,
     isCellReadOnly,
@@ -233,6 +235,12 @@ function buildLeaf(
             };
         }) as NonNullable<ColumnRegular["cellProperties"]>;
         column.cellProperties = numberCellProperties;
+    }
+    if (descriptor.kind === "date") {
+        // A date cell carries an ISO `YYYY-MM-DD` string and uses the shared
+        // DateEditor; the plan's own grid registers that editor separately.
+        column.editor = "date";
+        column.cellTemplate = dateCellTemplate;
     }
     if (descriptor.kind === "datetime") {
         column.cellTemplate = dateTimeCellTemplate;

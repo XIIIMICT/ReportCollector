@@ -17,7 +17,7 @@ BUILD := "docker compose -f compose.yaml -f infra/compose.migrate.yaml --profile
 # Pass the resolved target/gates from the recipe environment (root .env or
 # explicit shell overrides) into the container preflight. Values never appear
 # on the command line; recipes below are @-prefixed so just echoes nothing.
-TARGET_ENV := "-e POSTGRES_SCHEMA -e LOGISTICS_DICT_SCHEMA -e POSTGRES_PORT -e POSTGRES_DB -e POSTGRES_USER -e POSTGRES_PASSWORD -e ALLOW_LOCAL_DB"
+TARGET_ENV := "-e POSTGRES_SCHEMA -e LOGISTICS_DICT_SCHEMA -e MAPPINGS_DICT_SCHEMA -e POSTGRES_PORT -e POSTGRES_DB -e POSTGRES_USER -e POSTGRES_PASSWORD -e ALLOW_LOCAL_DB"
 SEED_E2E_ENV := "-e RC_SEED_E2E_FIXTURES -e E2E_TEST_PASSWORD -e KEYCLOAK_ENABLED"
 
 # Запуск бэкенда и фронтенда в prod-режиме (только сервисы приложения)
@@ -134,11 +134,17 @@ seed-kppk:
 seed-logistics:
     uv run --directory back -m src.scripts.seed_logistics
 
+# Мэппинги: только данные, которые ведутся на нашей стороне — проект и
+# администратор. Внешняя схема dict не читается и не изменяется.
+seed-mappings:
+    uv run --directory back -m src.scripts.seed_mappings
+
 # Логистика, ТОЛЬКО ДЛЯ ЛОКАЛЬНОЙ РАЗРАБОТКИ: создаёт недостающие таблицы
 # внешней схемы dict (countries, orgs, transport_types, vehicle_types,
-# transport_types_vehicle_types) и наполняет их демонстрационными строками.
-# Без них «Ставки» не работают: миграция 0035 и каждый запрос ставок читают
-# эту схему. Ничего не удаляет и не изменяет; перед загрузкой настоящих дампов
+# transport_types_vehicle_types, product_groups, uom) и наполняет их
+# демонстрационными строками. Без них «Ставки» и «Мэппинги» не работают:
+# миграции 0035/0046 и каждый запрос читают эту схему. Ничего не удаляет и не
+# изменяет; перед загрузкой настоящих дампов
 # созданные таблицы нужно удалить вручную.
 seed-dev-dict:
     uv run --directory back -m src.scripts.seed_dev_dict --yes
@@ -175,7 +181,7 @@ migrate-docker-current:
 # SAFE / IDEMPOTENT. ALLOW_SEED=1 is required for EVERY recipe here. Local or
 # host-published targets also need ALLOW_LOCAL_DB=1. The destructive variants
 # (--reset, --renovation, seed_kppk) are SEPARATE recipes requiring
-# ALLOW_DESTRUCTIVE_SEED=1 as well; they are never reachable from these five.
+# ALLOW_DESTRUCTIVE_SEED=1 as well; they are never reachable from these safe ones.
 @seed-docker:
     {{GATE}} seed
     {{BUILD}}
@@ -199,6 +205,12 @@ migrate-docker-current:
     {{BUILD}}
     {{DOCKER_ONE_OFF}} run --rm --no-deps {{TARGET_ENV}} back python -m src.scripts.migration_preflight
     {{DOCKER_ONE_OFF}} run --rm --no-deps {{TARGET_ENV}} back python -m src.scripts.seed_logistics
+
+@seed-docker-mappings:
+    {{GATE}} seed
+    {{BUILD}}
+    {{DOCKER_ONE_OFF}} run --rm --no-deps {{TARGET_ENV}} back python -m src.scripts.migration_preflight
+    {{DOCKER_ONE_OFF}} run --rm --no-deps {{TARGET_ENV}} back python -m src.scripts.seed_mappings
 
 # Read-only: alembic current + a presence count of the seeded marker tables.
 @seed-docker-current:

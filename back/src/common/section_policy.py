@@ -71,6 +71,13 @@ SECTION_POLICIES: dict[str, SectionPolicy] = {
     "logisticsUsers": SectionPolicy(collab="admin", undo="admin", export="member", row_ops="dialog"),
     # The main form: collaborative members, undo/redo, export scoped by role.
     "logisticsRates": SectionPolicy(collab="full", undo="member", export="member", row_ops="none"),
+    # «Мэппинги»: the dictionaries belong to the corporate `dict` schema and are
+    # read-only (no room, no journal); the main table is a normal collaborative
+    # form with a trailing draft row.
+    "mappingsProductGroups": _READ_ONLY,
+    "mappingsUom": _READ_ONLY,
+    "mappingsOrgs": _READ_ONLY,
+    "mappingsRows": SectionPolicy(collab="full", undo="member", export="member", row_ops="none"),
 }
 
 #: The renovation catalogs are dynamic ids (`renovationCatalog:<catalog>`).

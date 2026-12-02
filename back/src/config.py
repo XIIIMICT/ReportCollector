@@ -27,6 +27,9 @@ class Settings(BaseSettings):
     # real `dict` schema; the tests point at their own schema so they never
     # create or modify the external tables.
     logistics_dict_schema: str = Field(default="dict", validation_alias="LOGISTICS_DICT_SCHEMA")
+    # The external corporate dictionaries of «Мэппинги». Defaults to the same
+    # `dict` schema; tests point at their own schema so they never modify it.
+    mappings_dict_schema: str = Field(default="dict", validation_alias="MAPPINGS_DICT_SCHEMA")
     database_pool_size: int = Field(default=10, validation_alias="DATABASE_POOL_SIZE", ge=1)
     database_max_overflow: int = Field(default=10, validation_alias="DATABASE_MAX_OVERFLOW", ge=0)
     database_pool_timeout_seconds: float = Field(default=10.0, validation_alias="DATABASE_POOL_TIMEOUT_SECONDS", gt=0)

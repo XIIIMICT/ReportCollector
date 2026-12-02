@@ -22,7 +22,12 @@ export type SectionId =
     | "logisticsTransportTypes"
     | "logisticsOrgs"
     | "logisticsUsers"
-    | "logisticsRates";
+    | "logisticsRates"
+    // «Мэппинги»: three read-only `dict` dictionaries and the main mapping form.
+    | "mappingsProductGroups"
+    | "mappingsUom"
+    | "mappingsOrgs"
+    | "mappingsRows";
 
 export type GridRow = Record<string, unknown> & {
     id: string;

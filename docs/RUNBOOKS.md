@@ -236,7 +236,7 @@ decisions, not part of this runbook's automatic behavior.
 it builds the `prod` image, creates two throwaway schemas in the disposable CI
 Postgres, seeds the dict fixture into the throwaway dict schema, runs the same
 preflight + `python -m migrations.upgrade` to `head`, asserts
-`alembic current` is `0045_l_rates_period_org_index` (verified `alembic heads`), and drops both schemas in
+`alembic current` is `0046_mappings_product_group_mappings` (verified `alembic heads`), and drops both schemas in
 a `finally`/`trap`. The local target is explicitly confirmed with
 `ALLOW_LOCAL_DB=1` **because it is the disposable CI compose postgres**. It
 never touches the shared `rc` schema, any persistent database or a
@@ -278,26 +278,32 @@ published on the Docker host (the override supplies `host-gateway`).
 
 ```sh
 just seed-docker-current      # READ-ONLY: migration_preflight + alembic current + seed_presence counts
-just seed-docker-dev-dict     # local/CI fixture: 5 `dict` tables IF NOT EXISTS + fixed-UUID demo rows
-just migrate-docker           # schema must exist before a data-only seed (0035 needs `dict`)
+just seed-docker-dev-dict     # local/CI fixture: 7 `dict` tables IF NOT EXISTS + fixed-UUID demo rows
+just migrate-docker           # schema must exist before a data-only seed (0035/0046 need `dict`)
 just seed-docker-data         # seed_database --data-only: natural-key matched rows, no DDL
 just seed-docker              # seed_database (no flags): create_all + enum, idempotent, no DROP/TRUNCATE
 just seed-docker-logistics    # idempotent: logistics project, hazard classes 1..9, admin link
+just seed-docker-mappings     # idempotent: mappings project + admin link (no `dict` writes)
 just seed-docker-current      # verify revision and row counts again
 ```
 
-`seed-docker-dev-dict` creates only the five read-only `dict` tables and demo
-rows with `ON CONFLICT DO NOTHING`; it never drops or alters anything, but its
-tables must be dropped before real corporate dumps are loaded. It is **local /
-disposable CI only, never prod** — migration `0035_logistics_rates` and every
-rates read need those tables. Run it **before** `migrate-docker` on a fresh
-stand. `seed-docker-data` creates the four projects, assets/raw-material links,
+`seed-docker-dev-dict` creates only the seven read-only `dict` tables (the five
+logistics ones plus `product_groups`/`uom`) and demo rows with
+`ON CONFLICT DO NOTHING`; it never drops or alters anything, but its tables must
+be dropped before real corporate dumps are loaded. It is **local / disposable
+CI only, never prod** — migrations `0035_logistics_rates` and
+`0046_mappings_product_group_mappings` (plus every rates/mappings read) need
+those tables. Run it **before** `migrate-docker` on a fresh stand.
+`seed-docker-data` creates the five projects, assets/raw-material links,
 two movement periods, price rows, users and the small renovation plan; re-runs
 reuse rows by natural key. `seed-docker` adds `CREATE TABLE IF NOT EXISTS` +
 the price-kind enum and is safe to repeat; it deliberately **never** reaches
-`DROP SCHEMA` or `TRUNCATE`. `seed-docker-logistics` creates only our own-side
-rows (it never reads or writes the external `dict` schema). A second run of any
-of these must leave the presence counts unchanged — that is the idempotency
+`DROP SCHEMA` or `TRUNCATE`. `seed-docker-logistics` and `seed-docker-mappings`
+create only our own-side rows (they never read or write the external `dict`
+schema); `seed-docker-data`
+already calls `seed_mappings()` too, so the standalone mappings recipe is only
+needed for a targeted setup. A second run of any of these must leave the
+presence counts unchanged — that is the idempotency
 check documented in `docs/TODO.md`.
 
 ### Destructive recipes — separate and hard-gated
