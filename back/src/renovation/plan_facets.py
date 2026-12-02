@@ -1,5 +1,5 @@
 """
-Renovation plan facet values, presets and search.
+Renovation plan facet values and search.
 
 The facet read and its SQL helpers extracted from ``plan_reads``; all query
 filtering primitives live in ``plan_query_filters``. ``plan_reads`` re-exports
@@ -12,11 +12,10 @@ from uuid import UUID
 
 from sqlalchemy import BigInteger, Numeric, Text, and_, case, func
 from sqlalchemy import cast as sa_cast
-from sqlalchemy import false as sa_false
 from sqlalchemy import inspect as sa_inspect
 from sqlalchemy import select as sa_select
 from sqlalchemy.sql.elements import ColumnElement
-from sqlmodel import col, select
+from sqlmodel import col
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from src.raw_materials.service import CellValidationError
@@ -35,7 +34,6 @@ from src.renovation.plan_query_filters import (
     _check_facet_search,
     _facet_field_kind,
     _plan_row_condition,
-    _renovation_id_is_correct_condition,
 )
 from src.renovation.schemas import (
     RenovationColumnFilter,
@@ -45,12 +43,7 @@ from src.renovation.schemas import (
 from src.renovation.service_common import (
     _ASSET_COLUMN_PROP,
     _ERR_PLAN_NOT_FOUND,
-    _ID_FOLD_LOWER,
-    _ID_FOLD_UPPER,
     _PLAN_AUDIT_COLUMNS,
-    _RENOVATION_ID_BAD_LABEL,
-    _RENOVATION_ID_COLUMN,
-    _RENOVATION_ID_OK_LABEL,
     _VIRTUAL_FIELDS,
     _plan_audit_attr,
     _reference_labels,
@@ -142,69 +135,10 @@ async def read_plan_facets(
 
     # Group in SQL by the raw column; references/asset need the joined tables or
     # the label map. Booleans and numbers are stringified in Python afterwards.
-    if column == _RENOVATION_ID_COLUMN:
-        # Keep high-cardinality code grouping/search/paging inside PostgreSQL.
-        # Presets are independent of the page and search; their rows overlap
-        # code values, so they must not inflate the distinct/row counts.
-        raw_code = col(RenovationPlanRow.work_or_repair_code)
-        non_empty = raw_code.is_not(None) & (raw_code != "")
-        correct = _renovation_id_is_correct_condition(plan.id)
-        ok_count, bad_count, distinct_count, null_count = (
-            await session.exec(  # ty: ignore[no-matching-overload]
-                sa_select(
-                    func.count().filter(correct),
-                    func.count().filter(~correct),
-                    func.count(raw_code.distinct()).filter(non_empty),
-                    func.count().filter(~non_empty),
-                )
-                .select_from(RenovationPlanRow)
-                .where(row_condition)
-            )
-        ).one()
-        presets = [
-            RenovationFacetValueRead(value=label, count=int(count))
-            for label, count in (
-                (_RENOVATION_ID_OK_LABEL, ok_count),
-                (_RENOVATION_ID_BAD_LABEL, bad_count),
-            )
-        ]
-        # PostgreSQL 14 has neither `casefold()` nor the `pg_unicode_fast`
-        # collation, so the fold is a portable, locale-independent expression;
-        # C ordering is deterministic across pages. Escape LIKE metacharacters
-        # in typed codes.
-        folded = func.translate(raw_code, _ID_FOLD_UPPER, _ID_FOLD_LOWER)
-        folded = func.replace(func.replace(folded, "ẞ", "ss"), "ß", "ss")
-        matches = row_condition & non_empty
-        if search_kind == "text":
-            matches &= folded.contains((search_query or "").casefold(), autoescape=True)
-        elif search_kind is not None:
-            matches &= sa_false()
-        grouped = select(raw_code.label("code"), func.count().label("rows")).where(matches).group_by(raw_code)
-        if search_kind is None:
-            total, matching_rows = int(distinct_count), int(ok_count) + int(bad_count)
-        else:
-            counts = grouped.subquery()
-            total, matching_rows = (
-                await session.exec(select(func.count(), func.coalesce(func.sum(counts.c.rows), 0)))
-            ).one()
-            matching_rows = int(matching_rows) + int(null_count)
-        entries = (
-            await session.exec(grouped.order_by(folded.collate("C"), raw_code.collate("C")).offset(offset).limit(limit))
-        ).all()
-        return RenovationFacetsRead(
-            column=column,
-            values=[RenovationFacetValueRead(value=code, count=int(count)) for code, count in entries],
-            presets=presets,
-            total=int(total),
-            totalWithoutSearch=int(distinct_count),
-            rowCount=int(matching_rows),
-            hasNulls=bool(null_count),
-            nullCount=int(null_count),
-        )
-    # Phase 6.1: every generic facet is grouped, searched, sorted, counted and
-    # paginated in PostgreSQL. The display bucket is computed once as a SQL
-    # expression, so a high-cardinality column never materializes its distinct
-    # values in Python. The code column above keeps its specialized path.
+    # Every facet — including the unique work-code column — is grouped, searched,
+    # sorted, counted and paginated in PostgreSQL. The display bucket is computed
+    # once as a SQL expression, so a high-cardinality column never materializes
+    # its distinct values in Python.
     display_expr, needs_reference_join = _facet_display_sql(column, meta, is_asset_column)
     base = sa_select(display_expr.label("display"), func.count().label("rows")).select_from(RenovationPlanRow)
     if is_asset_column:

@@ -27,15 +27,13 @@ import { ColumnFilterPopover } from "@/shared/ui/column-filter-popover";
  *    narrowed by the open version and the «Предприятие» filter. The values
  *    arrive ALREADY in the shape the popover expects — that is why the server
  *    contract was mirrored in `column-filter-facets.ts` in the first place.
- * 2. **«Идентификационный код» (`work_or_repair_code`).** The backend keeps the two
- *    validation buckets first, then serves every concrete code alphabetically.
- *    The shared text search narrows this list like any other text column.
+ * 2. **«Идентификационный код» (`work_or_repair_code`).** Work codes are unique
+ *    inside a plan version now, so the column is just a searchable text facet:
+ *    no validation buckets, no per-code counts, no special wire mode.
  *
  * Both are additive: the selection mechanics, the master toggle, the «Пустые»
  * bucket, the paging and the commit footer all stay in the shared component.
  */
-export const RENOVATION_ID_COLUMN = "work_or_repair_code";
-
 export function RenovationColumnFilterPopover({
     column,
     columnLabel,
@@ -131,7 +129,6 @@ export function RenovationColumnFilterPopover({
             facets={facets}
             order={order}
             dateOnly={dateOnly}
-            forceSearchable={column === RENOVATION_ID_COLUMN}
             initial={initial}
             defaultFilter={defaultFilter ?? null}
             storageScope={storageScope}

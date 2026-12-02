@@ -39,36 +39,10 @@ from src.renovation.schemas import (
 from src.renovation.service_common import (
     _ASSET_COLUMN_PROP,
     _PLAN_AUDIT_COLUMNS,
-    _RENOVATION_ID_BAD_LABEL,
-    _RENOVATION_ID_COLUMN,
-    _RENOVATION_ID_OK_LABEL,
     _VIRTUAL_FIELDS,
     RenovationPlanStateError,
     _plan_audit_attr,
 )
-
-
-def _renovation_id_is_correct_condition(plan_id: UUID) -> ColumnElement[bool]:
-    """
-    Rows of a plan whose renovation ID (`work_or_repair_code`) is correct.
-
-    With the generator off (`RENOVATION_ID_FORMULA_ENABLED`), a code is judged
-    by uniqueness alone: a correct code is non-empty and appears exactly once in
-    the plan. «Некорректные» therefore means an empty code or a duplicate — the
-    two things that still block submit. The «Идентификационный код» header
-    filter offers these two groups above the searchable concrete code list.
-    """
-    raw = col(RenovationPlanRow.work_or_repair_code)
-    non_empty = raw.is_not(None) & (raw != "")
-    duplicates = (
-        select(raw)
-        .where(col(RenovationPlanRow.plan_id) == plan_id, non_empty)
-        .group_by(raw)
-        .having(func.count() > 1)
-        .subquery()
-    )
-    return non_empty & raw.not_in(sa_select(duplicates))
-
 
 SUBMIT_ID_ISSUE_ROW_LIMIT = 10
 
@@ -149,7 +123,6 @@ async def _plan_id_issues(
 def _column_filter_condition(
     column_filter: RenovationColumnFilter,
     label_map: dict[UUID, str],
-    plan_id: UUID | None = None,
     *,
     time_zone: str | None = None,
 ) -> ColumnElement[bool]:
@@ -161,11 +134,9 @@ def _column_filter_condition(
     booleans → Да/Нет; numbers → Decimals. `includeNulls` adds the empty bucket
     (NULL or empty string). An empty condition already covers "all kept" — the
     client omits a filter whose every value is kept.
-
-    `plan_id` scopes the «Некорректные» bucket: a code is incorrect when it
-    repeats INSIDE the plan, so the duplicate lookup must not see other plans.
     """
     column = column_filter.column
+    value_conditions: list[ColumnElement[bool]] = []
     if (column_filter.from_ is not None or column_filter.to is not None) and _plan_audit_attr(column) is None:
         # A MIN–MAX window is the shape of an INSTANT column only; the audit
         # columns are routed to their own branch below. Any other column is
@@ -173,28 +144,6 @@ def _column_filter_condition(
         # instead of returning an empty match nobody can explain.
         message = f"Столбец «{column}» фильтруется по значениям, а не по диапазону."
         raise CellValidationError(message)
-    if column == _RENOVATION_ID_COLUMN and column_filter.valueMode != "exact":
-        # Preserve saved group filters; new concrete selections use exact mode.
-        if plan_id is None:
-            message = "Фильтр идентификационных кодов требует план."
-            raise ValueError(message)
-        correct = _renovation_id_is_correct_condition(plan_id)
-        conditions: list[ColumnElement[bool]] = []
-        codes: list[str] = []
-        for value in column_filter.values:
-            if value == _RENOVATION_ID_OK_LABEL:
-                conditions.append(correct)
-            elif value == _RENOVATION_ID_BAD_LABEL:
-                conditions.append(~correct)
-            else:
-                codes.append(value)
-        if codes:
-            conditions.append(col(RenovationPlanRow.work_or_repair_code).in_(codes))
-        if column_filter.includeNulls:
-            raw = col(RenovationPlanRow.work_or_repair_code)
-            conditions.append(raw.is_(None) | (raw == ""))
-        return or_(*conditions) if conditions else sa_false()
-    value_conditions: list[ColumnElement[bool]] = []
     if column == _ASSET_COLUMN_PROP:
         if column_filter.values:
             value_conditions.append(
@@ -477,7 +426,7 @@ def _plan_row_condition(
             | (col(RenovationPlanRow.asset_id).is_(None) & literal(bool(asset_ids)))
         )
     for column_filter in filters or []:
-        condition = condition & _column_filter_condition(column_filter, label_map, plan.id, time_zone=time_zone)
+        condition = condition & _column_filter_condition(column_filter, label_map, time_zone=time_zone)
     if position_from is not None:
         condition = condition & (col(RenovationPlanRow.position) >= position_from)
     if position_to is not None:

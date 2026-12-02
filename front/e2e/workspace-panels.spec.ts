@@ -91,9 +91,7 @@ async function viewAction(page: Page, name: string) {
     await page.mouse.move(800, 900);
 }
 
-test("plan code filter lists groups first, searches all code pages and restores exact selection", async ({
-    page,
-}) => {
+test("plan code filter is a plain text facet with no validation buckets", async ({ page }) => {
     test.setTimeout(120000);
     await openTable(page, "/renovation");
     const origin = new URL(page.url()).origin;
@@ -111,63 +109,61 @@ test("plan code filter lists groups first, searches all code pages and restores 
         assetFilter,
     );
     await page.reload();
-    const firstPage = await page.request.post(
-        "/api/renovation/plan/facets/query?column=work_or_repair_code&limit=1",
-        {
-            headers,
-            data: { filters: [assetFilter] },
-        },
+    const facetsResponse = await page.request.post(
+        "/api/renovation/plan/facets/query?column=work_or_repair_code&limit=100",
+        { headers, data: { filters: [assetFilter] } },
     );
-    expect(firstPage.ok()).toBe(true);
-    const facets = await firstPage.json();
-    // The isolated seed gives the demo plan deterministic unique work codes,
-    // so the facet always has at least one page to walk through here.
+    expect(facetsResponse.ok()).toBe(true);
+    const facets = await facetsResponse.json();
+    // Work codes are unique per plan version: no buckets, no duplicate counts.
+    expect(facets.presets).toEqual([]);
+    expect(facets.totalWithoutSearch).toBeNull();
     expect(facets.total).toBeGreaterThan(0);
-    const lastPage = await page.request.post(
-        `/api/renovation/plan/facets/query?column=work_or_repair_code&limit=1&offset=${facets.total - 1}`,
+    expect(facets.values.every((entry: { count: number }) => entry.count === 1)).toBe(true);
+    // Text search is the ordinary facet search: the API narrows the code list
+    // by substring; the popover offers it only once the list is long enough.
+    const code = facets.values[0].value as string;
+    const searched = await page.request.post(
+        "/api/renovation/plan/facets/query?column=work_or_repair_code&limit=100",
         {
             headers,
-            data: { filters: [assetFilter] },
+            data: {
+                filters: [assetFilter],
+                search_kind: "text",
+                search_query: code,
+            },
         },
     );
-    expect(lastPage.ok()).toBe(true);
-    const last = (await lastPage.json()).values[0];
-    const code = last.value as string;
+    expect(searched.ok()).toBe(true);
+    const searchedBody = await searched.json();
+    expect(searchedBody.values.map((entry: { value: string }) => entry.value)).toEqual([code]);
+
     const funnel = page.getByRole("button", {
         name: "Фильтр: Идентификационный код работы/ремонта",
         exact: true,
     });
     await funnel.evaluate((element) => (element as HTMLButtonElement).click());
     const popover = page.locator(".column-filter__popover");
-    await expect(popover.getByRole("option", { name: /^Корректные/ })).toBeVisible();
-    const labels = await popover
-        .getByRole("option")
-        .evaluateAll((options) =>
-            options.slice(1, 3).map((option) => option.querySelector("span")?.textContent),
-        );
-    expect(labels).toEqual(["Корректные", "Некорректные"]);
-    await popover.getByRole("searchbox").fill(code);
+    await expect(popover.getByRole("option", { name: /^Корректные/ })).toHaveCount(0);
+    await expect(popover.getByRole("option", { name: /^Некорректные/ })).toHaveCount(0);
     const codeOption = popover.getByRole("option").filter({
         has: page.locator("span", {
             hasText: new RegExp(`^${code.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`),
         }),
     });
     await expect(codeOption).toBeVisible();
-    await expect(popover.getByRole("option", { name: /^Некорректные/ })).toBeVisible();
     await popover.getByRole("option", { name: /^Снять выбор/ }).click();
     await codeOption.click();
     const applied = page.waitForResponse(
-        (response) =>
-            response.url().includes("/plan/rows/query") &&
-            response.status() === 200 &&
-            response.request().postData()?.includes('"valueMode":"exact"') === true,
+        (response) => response.url().includes("/plan/rows/query") && response.status() === 200,
     );
     await popover.getByRole("button", { name: "Применить", exact: true }).click();
     const rows = await (await applied).json();
-    expect(rows.total).toBe(last.count);
+    expect(rows.total).toBe(1);
     expect(rows.rows.every((row: { renovationId: string }) => row.renovationId === code)).toBe(
         true,
     );
+
     await page.reload();
     const restoredFilters = await page.evaluate(() => {
         const raw = localStorage.getItem("rc:filters:renovation:plan");
@@ -181,7 +177,7 @@ test("plan code filter lists groups first, searches all code pages and restores 
             });
             return request.ok() ? (await request.json()).total : -1;
         })
-        .toBe(last.count);
+        .toBe(1);
     const restoredFunnel = page.getByRole("button", {
         name: "Фильтр: Идентификационный код работы/ремонта",
         exact: true,
@@ -193,15 +189,7 @@ test("plan code filter lists groups first, searches all code pages and restores 
             name: new RegExp(`^${code.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`),
         }),
     ).toHaveAttribute("aria-selected", "true");
-    await restoredPopover.getByRole("option", { name: /^Некорректные/ }).click();
-    const grouped = page.waitForResponse(
-        (response) =>
-            response.url().includes("/plan/rows/query") &&
-            response.status() === 200 &&
-            response.request().postData()?.includes("Некорректные") === true,
-    );
-    await restoredPopover.getByRole("button", { name: "Применить", exact: true }).click();
-    expect((await (await grouped).json()).total).toBe(facets.presets[1].count);
+    await page.keyboard.press("Escape");
     await viewAction(page, "Сбросить все фильтры и сортировки");
 });
 

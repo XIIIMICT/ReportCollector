@@ -654,21 +654,31 @@ export function KppkRealizationSection({
     ]);
 
     // The template folds each product's region rows into one merged cell: one
-    // rowSpan range per run of rows sharing the product. The merge covers the
-    // leading `product` leaf (index 0 — the «№» column is gone) plus the
-    // trailing excise column, whose figure belongs to the product, not to the
-    // market.
+    // rowSpan range per run of rows sharing the product. The product sits in the
+    // PINNED dimension; the trailing excise column sits in `rgCol`, whose index
+    // skips the pinned leaves.
     const cellMerge = useMemo<MergeData[]>(() => {
         if (isCost) return [];
         const rows = view?.rows ?? [];
         const sweeps: MergeData[] = [];
-        // The single Level/leaf array the merged columns sit in.
-        const mergedColumns = [0];
-        if (showExcise) mergedColumns.push(KPPK_REALIZATION_DESCRIPTORS[slice].length);
+        const descriptors = KPPK_REALIZATION_DESCRIPTORS[slice];
+        // Merge coordinates are per DIMENSION, not per descriptor array. The
+        // product column is pinned into `colPinStart`; column 0 of the default
+        // `rgCol` dimension is the first buyout number. Without the dimension
+        // the plugin merged the wrong (empty) cell and left the product intact.
+        const productPinned = descriptors[0]?.pinned === true;
+        const productMerge: MergeData = productPinned
+            ? { row: 0, column: 0, colType: "colPinStart" }
+            : { row: 0, column: 0 };
+        // The excise descriptor is appended after the base ones; its index in
+        // `rgCol` excludes the pinned leading columns.
+        const pinnedCount = descriptors.filter((descriptor) => descriptor.pinned).length;
+        const exciseColumn = descriptors.length - pinnedCount;
         const push = (from: number, to: number) => {
             if (from < 0 || to - from < 2) return;
-            for (const column of mergedColumns) {
-                sweeps.push({ row: from, column, rowSpan: to - from });
+            sweeps.push({ ...productMerge, row: from, rowSpan: to - from });
+            if (showExcise) {
+                sweeps.push({ row: from, column: exciseColumn, rowSpan: to - from });
             }
         };
         let start = -1;
