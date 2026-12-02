@@ -257,7 +257,8 @@ export const DESCRIPTORS: Partial<Record<SectionId, ColumnDescriptor[]>> = {
                 { value: "blocked", label: "Заблокирован", danger: true },
             ],
         },
-        { ...fixed("isActive", "Активен", 120), kind: "boolean" },
+        // `is_active` is derived from the role server-side; «Заблокирован» IS
+        // the inactive state, so there is no separate «Активен» column.
     ],
     // «Реализация» has no static descriptors: the layout follows the template    // (Продукция | Рынок сбыта | Выкуп{Объем, Цена FCA} | Реализация{Объем,
     // Цена FCA}), and the editable columns come from the active slice pasted

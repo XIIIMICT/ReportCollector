@@ -1472,8 +1472,6 @@ export interface MappingsUserRowRead {
      * @format uuid
      */
     id: string;
-    /** Isactive */
-    isActive: boolean;
     /** Fixed set of project roles. Hardcoded; the DB stores an enum. */
     role: ProjectRole;
     /**

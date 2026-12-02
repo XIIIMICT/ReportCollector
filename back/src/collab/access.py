@@ -23,6 +23,8 @@ from src.logistics.constants import LOGISTICS_PROJECT_KEY
 from src.logistics.models import LogisticsRate
 from src.logistics.rates import RATE_EDITABLE_FIELDS
 from src.logistics.service import NoLogisticsAccessError
+from src.mappings.constants import MAPPINGS_PROJECT_KEY, MAPPINGS_ROW_FIELDS
+from src.mappings.models import ProductGroupMapping
 from src.raw_materials.models import (
     AssetRawMaterial,
     DeliveryBasis,
@@ -90,6 +92,12 @@ LOGISTICS_SECTIONS = {
     "logisticsUsers": (User, frozenset({"fullname", "role", "assetNames"})),
     "logisticsRates": (LogisticsRate, frozenset(RATE_EDITABLE_FIELDS)),
 }
+# The «Мэппинги» rooms: the main table journals its six editable fields; the
+# users dictionary journals only the name and the role (is_active is derived).
+MAPPINGS_SECTIONS = {
+    "mappingsRows": (ProductGroupMapping, frozenset(MAPPINGS_ROW_FIELDS)),
+    "mappingsUsers": (User, frozenset({"fullname", "role"})),
+}
 
 
 def _sections_for_project(project: str) -> dict[str, Any]:
@@ -98,6 +106,8 @@ def _sections_for_project(project: str) -> dict[str, Any]:
         return KPPK_SECTIONS
     if project == LOGISTICS_PROJECT_KEY:
         return LOGISTICS_SECTIONS
+    if project == MAPPINGS_PROJECT_KEY:
+        return MAPPINGS_SECTIONS
     return RAW_SECTIONS if project == "raw_materials" else RENOVATION_SECTIONS
 
 

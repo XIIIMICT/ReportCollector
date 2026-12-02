@@ -51,6 +51,7 @@ from src.kppk.service import NoKppkAccessError, resolve_kppk_access
 from src.logistics.constants import LOGISTICS_PROJECT_KEY
 from src.logistics.service import NoLogisticsAccessError, resolve_logistics_access
 from src.mappings.constants import MAPPINGS_PROJECT_KEY
+from src.mappings.errors import NoMappingsAccessError
 from src.mappings.service import resolve_mappings_access
 from src.metrics import (
     WS_ACCESS_CHECK_DURATION,
@@ -559,6 +560,7 @@ async def _serve_room(
         NoRenovationAccessError,
         NoKppkAccessError,
         NoLogisticsAccessError,
+        NoMappingsAccessError,
     ):
         log_warning(
             logger,

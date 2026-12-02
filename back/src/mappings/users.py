@@ -37,7 +37,6 @@ def _row_read(person: User, link: UserRole) -> MappingsUserRowRead:
         email=str(person.email or ""),
         fullname=person.name or "",
         role=link.role,
-        isActive=link.is_active,
         createdAt=link.created_at,
         updatedAt=link.updated_at,
         updatedBy=str(link.updated_by or ""),
@@ -49,7 +48,6 @@ def _snapshot(read: MappingsUserRowRead) -> dict[str, object]:
         "email": read.email,
         "fullname": read.fullname,
         "role": read.role.value,
-        "isActive": read.isActive,
     }
 
 
@@ -224,7 +222,7 @@ async def apply_mapping_user_value(
             user_id=user_id,
             project_id=project_id,
             role=role,
-            is_active=bool(value.get("isActive", role != ProjectRole.BLOCKED)),
+            is_active=role != ProjectRole.BLOCKED,
             updater_user_id=editor.id,
         )
         session.add(link)
