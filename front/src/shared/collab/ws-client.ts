@@ -124,6 +124,39 @@ const COLLAB_WS_PATHS: Record<string, string> = {
 };
 const DEFAULT_COLLAB_WS_PATH = "/api/ws/raw-materials";
 
+const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
+
+/**
+ * Where the browser should open the collaboration socket.
+ *
+ * An empty `COLLAB_WS_PUBLIC_URL` means "same origin", with nginx terminating
+ * TLS and proxying `/api/ws/` to the backend. A configured loopback address is
+ * only valid when the PAGE itself is loopback: a stale dev value copied into a
+ * production `.env` would otherwise send every remote user to their own
+ * localhost:8000, where nothing listens — collaboration then dies on every
+ * project while REST keeps working, which is exceptionally hard to diagnose.
+ */
+export function resolveCollabWsUrl(
+    configured: string | undefined,
+    path: string,
+    pageHost: string,
+    pageProtocol: string,
+): string {
+    const protocol = pageProtocol === "https:" ? "wss:" : "ws:";
+    const sameOrigin = `${protocol}//${pageHost}${path}`;
+    const raw = configured?.trim();
+    if (!raw) return sameOrigin;
+    try {
+        const url = new URL(raw);
+        const configuredLoopback = LOOPBACK_HOSTS.has(url.hostname);
+        const pageLoopback = LOOPBACK_HOSTS.has(pageHost.split(":")[0] ?? "");
+        if (configuredLoopback && !pageLoopback) return sameOrigin;
+        return raw;
+    } catch {
+        return sameOrigin;
+    }
+}
+
 /** Return the WS endpoint path for the given project key. */
 export function collabWsPath(projectKey: string): string {
     return COLLAB_WS_PATHS[projectKey] ?? DEFAULT_COLLAB_WS_PATH;
@@ -205,7 +238,6 @@ export class CollabWsClient {
             }
             const payload = (await response.json()) as { ticket: string; wsUrl?: string };
             if (this.closed) return;
-            const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
             const query = new URLSearchParams({
                 project: this.room.projectKey,
                 section: this.room.section,
@@ -216,9 +248,12 @@ export class CollabWsClient {
                 ticket: payload.ticket,
             });
             const wsPath = COLLAB_WS_PATHS[this.room.projectKey] ?? DEFAULT_COLLAB_WS_PATH;
-            const baseUrl = payload.wsUrl?.trim()
-                ? payload.wsUrl
-                : `${protocol}//${window.location.host}${wsPath}`;
+            const baseUrl = resolveCollabWsUrl(
+                payload.wsUrl,
+                wsPath,
+                window.location.host,
+                window.location.protocol,
+            );
             const socket = new WebSocket(`${baseUrl}?${query}`);
             this.socket = socket;
             socket.onopen = () => {

@@ -76,6 +76,18 @@ AUTH_KEYCLOAK_INTERNAL_ISSUER=http://127.0.0.1:8080/realms/reportcollector
 AUTH_KEYCLOAK_DOCKER_INTERNAL_ISSUER=http://keycloak:8080/realms/reportcollector
 ```
 
+**Landmine: start the stand from THIS repository root.** All compose projects
+here are named `reportcollector`; running `just auth-stand` (or any compose
+command) from another checkout with the same project name RECREATES containers
+under the same names with that checkout's bind mounts. In particular the realm
+import is mounted from `<working_dir>/infra/keycloak/import`; when that folder
+was empty, Keycloak started with only `master`, and the browser was redirected
+to `/realms/reportcollector/...` → **404 «We are sorry…»** instead of a login
+form, with `KEYCLOAK_ENABLED=true` looking otherwise healthy. Diagnose with
+`docker inspect rc-keycloak --format '{{json .Mounts}}'` (source path) and
+`kcadm.sh get realms -r master`; fix with `docker compose up -d --force-recreate
+keycloak` from `D:\Work\ReportCollector`. Do not edit the applied realm asset.
+
 **Test application account (fixed, never guess or probe credentials):** login
 `evtushenko`, password `evtushenko`. This is the seeded administrator with
 access to EVERY project (Сырьё, Ремонт, КППК, Логистика); use it for browser /

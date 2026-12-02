@@ -55,10 +55,14 @@ services:
       # POSTGRES_HOST_DOCKER явно. Как и VALKEY_URL, значение только для
       # контейнера — .env остаётся пригодным для just back/just front/seed.
       POSTGRES_HOST: ${POSTGRES_HOST_DOCKER:-postgres}
-      # Valkey has no host publication either: reach the compose service by
-      # name. VALKEY_URL_DOCKER is the explicit escape hatch for an external
-      # server; the .env value stays for host-side runs.
-      VALKEY_URL: ${VALKEY_URL_DOCKER:-redis://valkey:6379/0}
+      # The .env value is for host-side runs. In the container, an EXTERNAL
+      # Valkey must be named explicitly via VALKEY_URL_DOCKER; otherwise fall
+      # back to the compose service. Never silently replace a configured
+      # `.env` URL with the service name: on a stand that uses an external
+      # Valkey (host.docker.internal) that made every collaboration room —
+      # leases, presence and pub/sub — unavailable on ALL projects, while
+      # REST and the site itself kept working.
+      VALKEY_URL: ${VALKEY_URL_DOCKER:-${VALKEY_URL:-redis://valkey:6379/0}}
       AUTH_KEYCLOAK_INTERNAL_ISSUER: ${AUTH_KEYCLOAK_DOCKER_INTERNAL_ISSUER:-${AUTH_KEYCLOAK_PUBLIC_ISSUER}}
       # Ориджины CORS/WS: локальные + хост приложения из AUTH_APP_ORIGIN
       # (единый источник хоста в .env). Переопределить можно явным значением.
