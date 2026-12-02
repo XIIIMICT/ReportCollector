@@ -1652,7 +1652,11 @@ function DataGridInner(
         // short of the table's right edge and the last column can never be
         // scrolled fully into view (live DOM: header 3770, row header 52).
         const header = grid.querySelector(".rgCol revogr-header") as HTMLElement | null;
-        const dataWidth = header && header.offsetWidth > 0 ? header.offsetWidth : size.x;
+        // In a VIRTUALIZED grid the rendered header can be only as wide as the
+        // visible viewport even when many more columns exist (e.g. «Мэппинги»:
+        // header 990 px, content 2010 px). Taking `max` keeps the external
+        // scrollbar from disappearing exactly when the table needs it most.
+        const dataWidth = Math.max(header?.offsetWidth ?? 0, size.x);
         // The grid keeps a small right gutter inside the shell so the service
         // reveal button (centred on the table's right boundary) never reaches
         // the shell edge / vertical scrollbar. The viewport is that much

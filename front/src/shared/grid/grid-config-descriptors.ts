@@ -240,11 +240,25 @@ export const DESCRIPTORS: Partial<Record<SectionId, ColumnDescriptor[]>> = {
     // and supplied by its section component.
     mappingsProductGroups: [fixed("name", "Наименование группы продукции", 420)],
     mappingsUom: [fixed("shortname", "Сокращённое наименование", 260)],
-    mappingsOrgs: [
-        fixed("shortname", "Краткое наименование", 220),
-        fixed("fullname", "Полное наименование", 420),
-    ],
+    // Like «Логистика»: the ONLY organization column is `prefix_ru`, labelled
+    // «Активы» — no short/full names here.
+    mappingsOrgs: [fixed("prefixRu", "Активы", 420)],
     mappingsRows: [],
+    mappingsUsers: [
+        { ...text("email", "Email", 260), readOnly: true },
+        text("fullname", "ФИО", 260),
+        {
+            key: "role",
+            label: "Роль",
+            width: 190,
+            kind: "select",
+            options: [
+                { value: "admin", label: "Администратор" },
+                { value: "blocked", label: "Заблокирован", danger: true },
+            ],
+        },
+        { ...fixed("isActive", "Активен", 120), kind: "boolean" },
+    ],
     // «Реализация» has no static descriptors: the layout follows the template    // (Продукция | Рынок сбыта | Выкуп{Объем, Цена FCA} | Реализация{Объем,
     // Цена FCA}), and the editable columns come from the active slice pasted
     // as `columnDescriptors` by the section component.

@@ -43,6 +43,7 @@ def test_every_project_section_declares_a_policy() -> None:
         "mappingsUom",
         "mappingsOrgs",
         "mappingsRows",
+        "mappingsUsers",
     }
     assert set(SECTION_POLICIES) == expected
 

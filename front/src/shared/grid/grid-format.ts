@@ -32,6 +32,7 @@ export const SECTION_LABELS: Record<StaticSectionId, string> & Partial<Record<Se
         mappingsUom: "Единицы измерения",
         mappingsOrgs: "Организации",
         mappingsRows: "Мэппинги групп продукции",
+        mappingsUsers: "Пользователи",
     };
 
 export function pixelsToExcelWidth(pixels: number): number {

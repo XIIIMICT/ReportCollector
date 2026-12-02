@@ -81,7 +81,7 @@ async def _external_maps(session: AsyncSession) -> tuple[LabelMap, LabelMap, Lab
     return (
         await _label_map(session, "product_groups", "name"),
         await _label_map(session, "uom", "shortname"),
-        await _label_map(session, "orgs", "shortname"),
+        await _label_map(session, "orgs", "prefix_ru"),
     )
 
 
@@ -102,7 +102,7 @@ def _mapping_row_read(
         uomId=row.uom_id,
         uomShortname=deleted_label(*uom) if uom is not None else "",
         orgId=row.org_id,
-        orgShortname=deleted_label(*org) if org is not None else "",
+        orgPrefixRu=deleted_label(*org) if org is not None else "",
         periodStart=row.period_start,
         periodEnd=row.period_end,
         createdAt=row.created_at,

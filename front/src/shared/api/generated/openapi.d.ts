@@ -1384,7 +1384,12 @@ export interface MappingsExportViewRequest {
     /** Rowids */
     rowIds?: string[] | null;
     /** Section */
-    section: "mappingsRows" | "mappingsProductGroups" | "mappingsUom" | "mappingsOrgs";
+    section:
+        | "mappingsRows"
+        | "mappingsProductGroups"
+        | "mappingsUom"
+        | "mappingsOrgs"
+        | "mappingsUsers";
     /**
      * Valuesonly
      * @default true
@@ -1394,15 +1399,13 @@ export interface MappingsExportViewRequest {
 
 /**
  * MappingsOrgRowRead
- * One immutable `dict.orgs` option (the same source as «Логистика»).
+ * One immutable `dict.orgs` option — the «Актив» is its `prefix_ru`.
  */
 export interface MappingsOrgRowRead {
-    /** Fullname */
-    fullname: string;
     /** Id */
     id: string;
-    /** Shortname */
-    shortname: string;
+    /** Prefixru */
+    prefixRu: string;
 }
 
 /**
@@ -1425,6 +1428,72 @@ export interface MappingsUomRowRead {
     id: string;
     /** Shortname */
     shortname: string;
+}
+
+/**
+ * MappingsUserCreateRequest
+ * Add an existing app user (or provision a new one) to the project.
+ */
+export interface MappingsUserCreateRequest {
+    /**
+     * Email
+     * @format email
+     */
+    email: string;
+    /**
+     * Fullname
+     * @minLength 1
+     * @maxLength 255
+     */
+    fullname: string;
+    /**
+     * Role
+     * @default "admin"
+     */
+    role?: "admin" | "blocked";
+}
+
+/**
+ * MappingsUserRowRead
+ * A project member. The project has only `admin` and `blocked` roles.
+ */
+export interface MappingsUserRowRead {
+    /**
+     * Createdat
+     * @format date-time
+     */
+    createdAt: string;
+    /** Email */
+    email: string;
+    /** Fullname */
+    fullname: string;
+    /**
+     * Id
+     * @format uuid
+     */
+    id: string;
+    /** Isactive */
+    isActive: boolean;
+    /** Fixed set of project roles. Hardcoded; the DB stores an enum. */
+    role: ProjectRole;
+    /**
+     * Updatedat
+     * @format date-time
+     */
+    updatedAt: string;
+    /** Updatedby */
+    updatedBy: string;
+}
+
+/**
+ * MappingsUserUpdateRequest
+ * Change a member's display name and/or role.
+ */
+export interface MappingsUserUpdateRequest {
+    /** Fullname */
+    fullname?: string | null;
+    /** Role */
+    role?: "admin" | "blocked" | null;
 }
 
 /**
@@ -1702,8 +1771,8 @@ export interface ProductGroupMappingRowRead {
      * @format uuid
      */
     orgId: string;
-    /** Orgshortname */
-    orgShortname: string;
+    /** Orgprefixru */
+    orgPrefixRu: string;
     /**
      * Periodend
      * @format date

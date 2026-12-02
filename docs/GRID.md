@@ -615,28 +615,40 @@ The workspace opens on the main «Ставки» table and continues with three 
 
 ## Мэппинги (`front/src/features/mappings/`)
 
-The workspace opens on the collaborative main table «Мэппинги групп продукции»
-and continues with three READ-ONLY projections of the corporate `dict` schema —
-«Группы продукции», «Единицы измерения», «Организации». The project has only
+The workspace opens on the collaborative main table «Мэппинги групп продукции»,
+then a separator, three READ-ONLY projections of the corporate `dict` schema —
+«Группы продукции», «Единицы измерения», «Организации» — then another separator
+and «Пользователи», the admin-edited project dictionary. The project has only
 the administrator role in this phase: the server refuses everybody else, and
-the UI renders a placeholder instead of tabs; there is no users tab. The main
-table has full collaboration (room `rm:mappings:mappingsRows:`, WS
-`/api/ws/mappings`, undo scope `mappingsRows/`, canonical keys
-`m_product_group_mappings/<rowId>/<field>`); the dictionary sections are
-`READ_ONLY` in both section policies — no room, no journal, no edits. Details —
-`docs/COLLAB.md`, `docs/DOMAINS.md`.
+the UI renders a placeholder instead of tabs. The main table has full
+collaboration (room `rm:mappings:mappingsRows:`, WS `/api/ws/mappings`, undo
+scope `mappingsRows/`, canonical keys
+`m_product_group_mappings/<rowId>/<field>`); the dictionaries are `READ_ONLY`
+(no room/journal/edits), while «Пользователи» is an admin room with a dialog
+create action and its own undo scope `mappingsUsers/`. Details — `docs/COLLAB.md`,
+`docs/DOMAINS.md`.
 
 - **Main-table descriptors** (`mappings-descriptors.ts`): the pinned
   «Пользовательское значение» is plain text; the three reference cells are
   `select` editors whose stored value is the UUID while the label comes from
-  the row via `displayKey` (`productGroupName`, `uomShortname`, `orgShortname`)
-  — the server resolves it, so a soft-deleted reference keeps its label.
+  the row via `displayKey` (`productGroupName`, `uomShortname`, `orgPrefixRu`)
+  — the server resolves it, so a soft-deleted reference keeps its label. The
+  trailing draft mirrors the picked label into its own display field, otherwise
+  the chosen option stayed invisible until the row was re-read.
   «Начало периода»/«Конец периода» use the generic `date` column kind (the
-  shared `DateEditor` + `dateCellTemplate`); the audit trio is fixed.
+  shared `DateEditor` + `dateCellTemplate`). `createdAt`/`updatedAt`/`updatedBy`
+  are NOT declared here — they are the shared SERVICE columns, appended once
+  only when «Показать служебные столбцы» is on.
 - **Dictionaries** are `readOnly` grids with header filters, sorting, copy and
-  a remembered scroll position. `source="fallback"` shows the same
-  `.grid-source-warning` banner as «Логистика»; an existing empty table shows
-  an empty grid and no warning.
+  a remembered scroll position. Like «Логистика», the organization tab has ONE
+  column — `prefix_ru`, labelled «Активы»; short/full names are not read at all.
+  `source="fallback"` shows the same `.grid-source-warning` banner as
+  «Логистика»; an existing empty table shows an empty grid and no warning.
+- **Toolbar contract:** `table-toolbar--stacked`, so the tabs row spans the
+  whole card, the tabs grow into the free middle and «Вид таблицы» stays flush
+  at the RIGHT edge. RevoGrid's native horizontal bar is hidden; the shared
+  `DataGrid` shows its external strip whenever `max(rendered header, content
+  size) + row header` exceeds the shell — a virtualized header alone hid it.
 - **Excel:** export only — every tab posts through `exportMappingsTable`
   (`front/src/shared/api/mappings.ts`) to `/api/mappings/export`; there is no
   import.

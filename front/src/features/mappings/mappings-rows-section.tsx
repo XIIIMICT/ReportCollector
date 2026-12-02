@@ -70,7 +70,7 @@ type MappingDraft = {
     uomId: string;
     uomShortname: string;
     orgId: string;
-    orgShortname: string;
+    orgPrefixRu: string;
     periodStart: string;
     periodEnd: string;
 };
@@ -83,7 +83,7 @@ function emptyDraft(): MappingDraft {
         uomId: "",
         uomShortname: "",
         orgId: "",
-        orgShortname: "",
+        orgPrefixRu: "",
         periodStart: "",
         periodEnd: "",
     };
@@ -186,7 +186,7 @@ export function MappingsRowsSection({
         [uom],
     );
     const orgOptions = useMemo<SelectOption[]>(
-        () => (orgs?.rows ?? []).map((row) => ({ value: row.id, label: row.shortname })),
+        () => (orgs?.rows ?? []).map((row) => ({ value: row.id, label: row.prefixRu })),
         [orgs],
     );
     const options = useMemo(
@@ -297,8 +297,21 @@ export function MappingsRowsSection({
 
     const handlePlaceholderCommit = useCallback(
         async (patch: Record<string, unknown>): Promise<boolean> => {
-            setDraft((current) => ({ ...current, ...patch }) as MappingDraft);
-            const next = { ...draft, ...patch } as MappingDraft;
+            // The editor writes the UUID; the cell renders `displayKey`. Mirror
+            // that into the draft too, otherwise a picked option stays invisible
+            // in the trailing row until the whole row is re-read from the server.
+            const merged = { ...draft, ...patch } as MappingDraft;
+            const withLabels: Record<string, unknown> = { ...patch };
+            for (const field of ["productGroupId", "uomId", "orgId"] as const) {
+                if (field in patch) {
+                    Object.assign(
+                        withLabels,
+                        mappingDisplayPatch(merged, field, String(patch[field]), options),
+                    );
+                }
+            }
+            setDraft((current) => ({ ...current, ...withLabels }) as MappingDraft);
+            const next = { ...merged, ...withLabels } as MappingDraft;
             if (
                 !next.userValue.trim() ||
                 !next.productGroupId ||
@@ -333,7 +346,7 @@ export function MappingsRowsSection({
             }
             return true;
         },
-        [draft, refresh, refreshUndoState],
+        [draft, options, refresh, refreshUndoState],
     );
 
     const commit = useCallback(

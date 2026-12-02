@@ -27,7 +27,8 @@ export type SectionId =
     | "mappingsProductGroups"
     | "mappingsUom"
     | "mappingsOrgs"
-    | "mappingsRows";
+    | "mappingsRows"
+    | "mappingsUsers";
 
 export type GridRow = Record<string, unknown> & {
     id: string;

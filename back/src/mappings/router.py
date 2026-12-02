@@ -26,6 +26,7 @@ from .constants import (
     MAPPINGS_SECTION_PRODUCT_GROUPS,
     MAPPINGS_SECTION_ROWS,
     MAPPINGS_SECTION_UOM,
+    MAPPINGS_SECTION_USERS,
 )
 from .dictionaries import read_orgs, read_product_groups, read_uom
 from .errors import (
@@ -50,12 +51,16 @@ from .schemas import (
     MappingsOrgRowRead,
     MappingsProductGroupRowRead,
     MappingsUomRowRead,
+    MappingsUserCreateRequest,
+    MappingsUserRowRead,
+    MappingsUserUpdateRequest,
     ProductGroupMappingCellUpdate,
     ProductGroupMappingCreateRequest,
     ProductGroupMappingRowRead,
     ProductGroupMappingViewRead,
 )
 from .service import MappingsMembership, resolve_mappings_access
+from .users import create_mapping_user, delete_mapping_user, read_mapping_users, update_mapping_user
 
 router = APIRouter(prefix="/mappings", tags=["mappings"])
 
@@ -127,6 +132,11 @@ async def _export_rows(session: AsyncSession, request: MappingsExportViewRequest
     """Load the rows of the exported section (visible rows are filtered by id)."""
     if request.section == MAPPINGS_SECTION_ROWS:
         rows: Sequence[BaseModel] = await read_mapping_rows(session)
+    elif request.section == MAPPINGS_SECTION_USERS:
+        if request.rowIds is None:
+            rows = await read_mapping_users(session)
+        else:
+            rows = await read_mapping_users(session, row_ids=[UUID(value) for value in request.rowIds])
     else:
         payload = {
             MAPPINGS_SECTION_PRODUCT_GROUPS: read_product_groups,
@@ -435,3 +445,211 @@ async def _undo_response(
         value=cells[0].new_value,
         revision=cells[0].revision,
     )
+
+
+# ─── «Пользователи» (the admin-only project dictionary) ────────────────────
+
+
+async def _record_user_updates(
+    session: AsyncSession,
+    *,
+    access: MappingsAccess,
+    applied: list[AppliedCell],
+    session_id: str,
+) -> None:
+    """Journal and fan out one member edit (the users room is admin-only)."""
+    if not applied:
+        return
+    if session_id:
+        await record_cell_updates(
+            JournalStore(session),
+            user_id=access.user.id,
+            user_name=access.user.name or "",
+            project_key=MAPPINGS_PROJECT_KEY,
+            section=MAPPINGS_SECTION_USERS,
+            report_month=None,
+            session_id=session_id,
+            applied=applied,
+        )
+    await publish_cell_changed(
+        JournalStore(session),
+        project_key=MAPPINGS_PROJECT_KEY,
+        section=MAPPINGS_SECTION_USERS,
+        report_month=None,
+        user_id=access.user.id,
+        user_name=access.user.name or "",
+        user_email=access.user.email or "",
+        cells=applied,
+    )
+
+
+@router.get("/users", response_model=list[MappingsUserRowRead])
+async def get_users(
+    session: SessionDependency,
+    _access: AdminDependency,
+) -> list[MappingsUserRowRead]:
+    """Return the project members (administrators only)."""
+    return await read_mapping_users(session)
+
+
+@router.post("/users", response_model=MappingsUserRowRead, status_code=status.HTTP_201_CREATED)
+async def post_user(
+    request: MappingsUserCreateRequest,
+    session: SessionDependency,
+    access: AdminDependency,
+    session_id: str = "",
+) -> MappingsUserRowRead:
+    """Add a member to the project."""
+    try:
+        row, applied = await create_mapping_user(session, request=request, editor=access.user)
+    except MappingsValidationError as error:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(error)) from error
+    await _record_user_updates(session, access=access, applied=applied, session_id=session_id)
+    await publish_rows_changed(
+        JournalStore(session),
+        project_key=MAPPINGS_PROJECT_KEY,
+        section=MAPPINGS_SECTION_USERS,
+        report_month=None,
+        user_id=access.user.id,
+        user_name=access.user.name or "",
+        user_email=access.user.email or "",
+    )
+    return row
+
+
+@router.patch("/users/{user_id}", response_model=MappingsUserRowRead)
+async def patch_user(
+    user_id: UUID,
+    request: MappingsUserUpdateRequest,
+    session: SessionDependency,
+    access: AdminDependency,
+    session_id: str = "",
+) -> MappingsUserRowRead:
+    """Change a member's name or role (never your own role)."""
+    try:
+        row, applied = await update_mapping_user(session, user_id=user_id, request=request, editor=access.user)
+    except MappingsValidationError as error:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(error)) from error
+    except MappingsNotFoundError as error:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(error)) from error
+    await _record_user_updates(session, access=access, applied=applied, session_id=session_id)
+    return row
+
+
+@router.delete("/users/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_user_endpoint(
+    user_id: UUID,
+    session: SessionDependency,
+    access: AdminDependency,
+    session_id: str = "",
+) -> None:
+    """Remove a member (undo restores the same role and activity)."""
+    try:
+        applied = await delete_mapping_user(session, user_id=user_id, editor=access.user)
+    except MappingsValidationError as error:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(error)) from error
+    except MappingsNotFoundError as error:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(error)) from error
+    await _record_user_updates(session, access=access, applied=applied, session_id=session_id)
+    await publish_rows_changed(
+        JournalStore(session),
+        project_key=MAPPINGS_PROJECT_KEY,
+        section=MAPPINGS_SECTION_USERS,
+        report_month=None,
+        user_id=access.user.id,
+        user_name=access.user.name or "",
+        user_email=access.user.email or "",
+    )
+
+
+@router.get("/users/undo-state", response_model=UndoStateRead)
+async def users_undo_state(
+    session: SessionDependency,
+    access: AdminDependency,
+    session_id: str = "",
+) -> UndoStateRead:
+    """Undo/redo availability of the members dictionary."""
+    can_undo, can_redo = await JournalStore(session).undo_state(
+        str(access.user.id), session_id, f"{MAPPINGS_SECTION_USERS}/"
+    )
+    return UndoStateRead(canUndo=can_undo > 0, canRedo=can_redo > 0)
+
+
+@router.post("/users/undo", response_model=UndoResponse)
+async def users_undo(
+    session: SessionDependency,
+    access: AdminDependency,
+    session_id: str,
+    request: UndoRequest | None = None,
+) -> UndoResponse:
+    """Undo the last member edit."""
+    outcome = await undo_last_edit(
+        session,
+        user=access.user,
+        store=JournalStore(session),
+        scope=f"{MAPPINGS_SECTION_USERS}/",
+        session_id=session_id,
+        skip_action_id=request.skipActionId if request is not None else None,
+        project_key=MAPPINGS_PROJECT_KEY,
+    )
+    return await _user_undo_response(session, outcome, access=access)
+
+
+@router.post("/users/redo", response_model=UndoResponse)
+async def users_redo(
+    session: SessionDependency,
+    access: AdminDependency,
+    session_id: str,
+    request: UndoRequest | None = None,
+) -> UndoResponse:
+    """Redo the oldest undone member edit."""
+    outcome = await redo_last_undo(
+        session,
+        user=access.user,
+        store=JournalStore(session),
+        scope=f"{MAPPINGS_SECTION_USERS}/",
+        session_id=session_id,
+        skip_action_id=request.skipActionId if request is not None else None,
+        project_key=MAPPINGS_PROJECT_KEY,
+    )
+    return await _user_undo_response(session, outcome, access=access)
+
+
+async def _user_undo_response(
+    session: AsyncSession,
+    outcome: UndoOutcome,
+    *,
+    access: MappingsAccess,
+) -> UndoResponse:
+    """Publish a replayed member edit to the admin-only users room."""
+    if outcome.applied and outcome.applied_cells:
+        await publish_cell_changed(
+            JournalStore(session),
+            project_key=MAPPINGS_PROJECT_KEY,
+            section=MAPPINGS_SECTION_USERS,
+            report_month=None,
+            user_id=access.user.id,
+            user_name=access.user.name or "",
+            user_email=access.user.email or "",
+            cells=outcome.applied_cells,
+        )
+    if not outcome.applied:
+        conflict = outcome.conflict
+        return UndoResponse(
+            applied=False,
+            reason=outcome.reason,
+            conflicts=(
+                [
+                    UndoConflictRead(
+                        rowId=conflict.row_id,
+                        field=conflict.field,
+                        user=conflict.user_name,
+                        actionId=conflict.action_id,
+                        reason=conflict.reason,
+                    )
+                ]
+                if conflict is not None
+                else []
+            ),
+        )
+    return UndoResponse(applied=True, reason="applied", section=outcome.section)

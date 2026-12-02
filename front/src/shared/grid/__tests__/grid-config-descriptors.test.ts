@@ -38,6 +38,7 @@ const STATIC_SECTIONS = [
     "mappingsProductGroups",
     "mappingsUom",
     "mappingsOrgs",
+    "mappingsUsers",
 ] as const satisfies readonly SectionId[];
 
 // These forms intentionally have no static table: their columns are pasted in

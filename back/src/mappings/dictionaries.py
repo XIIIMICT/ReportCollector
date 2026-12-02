@@ -110,21 +110,21 @@ async def read_orgs(session: AsyncSession) -> MappingsDictionaryRead[MappingsOrg
     if not await relation_exists(session, "orgs"):
         return _payload(
             [
-                MappingsOrgRowRead(id=f"fallback-org:{index}", shortname=short, fullname=full)
-                for index, (short, full) in enumerate(FALLBACK_ORGS, start=1)
+                MappingsOrgRowRead(id=f"fallback-org:{index}", prefixRu=prefix)
+                for index, prefix in enumerate(FALLBACK_ORGS, start=1)
             ],
             external=False,
         )
     rows = (
         await session.exec(  # ty: ignore[no-matching-overload]
             text(
-                f"SELECT id, shortname, fullname FROM {_qualified(MAPPINGS_SOURCE_SCHEMA, 'orgs')} "  # noqa: S608 — whitelisted identifier
-                "WHERE deleted_at IS NULL ORDER BY shortname"
+                f"SELECT id, prefix_ru FROM {_qualified(MAPPINGS_SOURCE_SCHEMA, 'orgs')} "  # noqa: S608 — whitelisted identifier
+                "WHERE deleted_at IS NULL ORDER BY prefix_ru"
             )
         )
     ).all()
     return _payload(
-        [MappingsOrgRowRead(id=str(row.id), shortname=row.shortname, fullname=row.fullname) for row in rows],
+        [MappingsOrgRowRead(id=str(row.id), prefixRu=row.prefix_ru) for row in rows],
         external=True,
     )
 

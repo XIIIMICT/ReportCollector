@@ -34,6 +34,7 @@ import { useScopedAsyncData } from "@/shared/hooks/use-scoped-async-data";
 import { ActionBar, type ActionItem } from "@/shared/ui/action-bar";
 import {
     NO_ROW_SELECTED_REASON,
+    buildAddRowAction,
     buildClipboardActions,
     buildDeleteAction,
     buildExportAction,
@@ -55,6 +56,7 @@ import { WorkspaceContent, WorkspaceFullscreenPanels } from "@/shared/ui/workspa
 import { useDeleteShortcut } from "@/shared/ui/workspace-shortcuts";
 
 import { MappingsRowsSection } from "./mappings-rows-section";
+import { MappingsUsersSection } from "./mappings-users-section";
 
 const PROJECT_KEY = "mappings";
 const NO_REFERENCES: ReferenceOption[] = [];
@@ -62,7 +64,7 @@ const NO_REFERENCES: ReferenceOption[] = [];
 type DictionaryRow = { id: string; [key: string]: unknown };
 type DictionarySection = "mappingsProductGroups" | "mappingsUom" | "mappingsOrgs";
 type Tab = WorkspaceTab & {
-    section: DictionarySection | "mappingsRows";
+    section: DictionarySection | "mappingsRows" | "mappingsUsers";
     load?: (() => Promise<MappingsDictionary<DictionaryRow>>) | undefined;
 };
 
@@ -95,6 +97,14 @@ const TABS: readonly Tab[] = [
         label: "Организации",
         reportMonth: null,
         load: () => loadDictionary(getMappingsOrgs),
+    },
+    {
+        id: "mappingsUsers",
+        section: "mappingsUsers",
+        label: "Пользователи",
+        reportMonth: null,
+        separatorBefore: true,
+        load: undefined,
     },
 ];
 
@@ -166,6 +176,10 @@ export function MappingsWorkspace({
         blockedReason: string | null;
         onDelete: () => void;
     }>({ canDelete: false, blockedReason: null, onDelete: () => {} });
+    const [userCreateState, setUserCreateState] = useState<{
+        canCreate: boolean;
+        onCreate: () => void;
+    }>({ canCreate: false, onCreate: () => {} });
     const {
         headerPinned,
         rowHeight,
@@ -205,6 +219,7 @@ export function MappingsWorkspace({
 
     const selectedTab = visibleTabs.find((t) => t.id === selectedTabId) ?? visibleTabs[0] ?? null;
     const isRowsTab = selectedTab?.section === "mappingsRows";
+    const isUsersTab = selectedTab?.section === "mappingsUsers";
     useDeleteShortcut(isRowsTab && deleteState.canDelete, deleteState.onDelete);
 
     const handleGridStats = useCallback((stats: GridViewStats) => {
@@ -242,16 +257,22 @@ export function MappingsWorkspace({
             onPaste: clipboardState.onPaste,
         }),
         ...buildHistoryActions({
-            show: isRowsTab,
+            show: isRowsTab || isUsersTab,
             offline: false,
             canUndo: undoActions.canUndo,
             canRedo: undoActions.canRedo,
             onUndo: undoActions.onUndo,
             onRedo: undoActions.onRedo,
         }),
+        ...buildAddRowAction({
+            show: isUsersTab,
+            label: "Добавить пользователя",
+            disabled: isFullscreenPending || !userCreateState.canCreate,
+            onAdd: userCreateState.onCreate,
+        }),
         ...buildDeleteAction({
-            show: isRowsTab,
-            label: "Удалить мэппинг",
+            show: isRowsTab || isUsersTab,
+            label: isRowsTab ? "Удалить мэппинг" : "Удалить пользователя",
             disabled: !deleteState.canDelete || isFullscreenPending,
             blockedReason: deleteState.canDelete
                 ? null
@@ -270,7 +291,10 @@ export function MappingsWorkspace({
 
     const [exportDialogOpen, setExportDialogOpen] = useState(false);
     const toolbar = (
-        <div className="table-toolbar">
+        // Stacked, like every other workspace: the row must span the full card
+        // width so the tabs grow into the free space and «Вид таблицы» stays at
+        // the RIGHT edge. A plain `.table-toolbar` sizes its row to content.
+        <div className="table-toolbar table-toolbar--stacked">
             <div className="table-toolbar__row">
                 <div className="table-toolbar__controls">
                     <SectionTabs
@@ -354,7 +378,24 @@ export function MappingsWorkspace({
             {header}
             <WorkspaceContent toolbar={toolbar} footer={footer}>
                 {selectedTab ? (
-                    isRowsTab ? (
+                    isUsersTab ? (
+                        <MappingsUsersSection
+                            headerPinned={headerPinned}
+                            rowHeight={rowHeight}
+                            showServiceColumns={showServiceColumns}
+                            onServiceColumnsChange={setShowServiceColumns}
+                            onGridStatsChange={handleGridStats}
+                            onSelectionLabelChange={setSelectionLabel}
+                            onSelectionDetailChange={setSelectionDetail}
+                            onClipboardStateChange={handleClipboardState}
+                            onResetState={setGridResetState}
+                            onUndoStateChange={setUndoActions}
+                            onDeleteState={setDeleteState}
+                            onUserCreateState={setUserCreateState}
+                            onExportState={setExportState}
+                            onRoomChange={setSectionRoom}
+                        />
+                    ) : isRowsTab ? (
                         <MappingsRowsSection
                             headerPinned={headerPinned}
                             rowHeight={rowHeight}
