@@ -101,6 +101,24 @@ export function placeholderLastCellCompare(
     return GRID_COLLATOR.compare(sortableText(firstValue), sortableText(secondValue));
 }
 
+/**
+ * Sort a reference column by what the user SEES, not by its stored UUID.
+ *
+ * `displayKey` columns keep a UUID in `key` and a label in a sibling field;
+ * sorting the UUID produced an order the user could not reconcile with the
+ * names on screen (the «Справочное значение» column in «Мэппинги»).
+ */
+export function displayAwareCellCompare(
+    displayKeys: ReadonlyMap<string, string>,
+): typeof placeholderLastCellCompare {
+    return function (prop, first, second) {
+        const key = displayKeys.get(String(prop)) ?? String(prop);
+        const shared = placeholderLastCellCompare.call(this, key, first, second);
+        if (shared !== 0) return shared;
+        return placeholderLastCellCompare.call(this, prop, first, second);
+    };
+}
+
 export function sortableText(value: unknown): string {
     if (Array.isArray(value)) return value.join(", ");
     return value === null || value === undefined ? "" : String(value);

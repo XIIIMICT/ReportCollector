@@ -1,13 +1,14 @@
 "use client";
 
+import { TreeDataPlugin, type TreeConfig } from "@revolist/rv-pro-trial";
 import { useTheme } from "next-themes";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { ProfileModal } from "@/features/raw-materials/profile-modal";
 import {
     exportMappingsTable,
+    getMappingsNomenclature,
     getMappingsOrgs,
-    getMappingsProductGroups,
     getMappingsUom,
     type MappingsDictionary,
 } from "@/shared/api/mappings";
@@ -61,6 +62,18 @@ import { MappingsUsersSection } from "./mappings-users-section";
 const PROJECT_KEY = "mappings";
 const NO_REFERENCES: ReferenceOption[] = [];
 
+// The «Номенклатура» tab is one flat list whose parent links build the tree.
+// Groups keep `parentId` from dict.product_groups; products point at their
+// product_group_id. Everything starts expanded (maintainer decision).
+const NOMENCLATURE_TREE_CONFIG: TreeConfig = {
+    idField: "id",
+    parentIdField: "parentId",
+    rootParentId: null,
+    expandAll: true,
+};
+// Stable identity: RevoGrid re-registers plugins when this array changes.
+const NOMENCLATURE_PLUGINS = [TreeDataPlugin];
+
 type DictionaryRow = { id: string; [key: string]: unknown };
 type DictionarySection = "mappingsProductGroups" | "mappingsUom" | "mappingsOrgs";
 type Tab = WorkspaceTab & {
@@ -79,10 +92,10 @@ const TABS: readonly Tab[] = [
     {
         id: "mappingsProductGroups",
         section: "mappingsProductGroups",
-        label: "Номенклатурные группы",
+        label: "Номенклатура",
         reportMonth: null,
         separatorBefore: true,
-        load: () => loadDictionary(getMappingsProductGroups),
+        load: () => loadDictionary(getMappingsNomenclature),
     },
     {
         id: "mappingsUom",
@@ -501,7 +514,13 @@ function MappingsDictionarySection({
     });
 
     const rows = useMemo(() => data?.rows ?? [], [data]);
-    const gridRows = useMemo(() => rows.map((row) => toGridRow(row)), [rows]);
+    // The tree plugin trims collapsed descendants; RevoGrid would then renumber
+    // the visible rows. Keep the original source number on each row so the
+    // «№» column still identifies the same record after a collapse.
+    const gridRows = useMemo(
+        () => rows.map((row, index) => ({ ...toGridRow(row), __sourceRowNumber: index + 1 })),
+        [rows],
+    );
     const source = data?.source ?? "external";
     const scopeStale = loading || loadedScope !== section;
     void sorted; // the dictionaries have no merges; sorting still changes the view
@@ -544,6 +563,14 @@ function MappingsDictionarySection({
                         scrollPosition={{ form: `${PROJECT_KEY}:${section}` }}
                         assets={NO_REFERENCES}
                         deliveryBases={NO_REFERENCES}
+                        plugins={
+                            section === "mappingsProductGroups" ? NOMENCLATURE_PLUGINS : undefined
+                        }
+                        treeConfig={
+                            section === "mappingsProductGroups"
+                                ? NOMENCLATURE_TREE_CONFIG
+                                : undefined
+                        }
                         onCommit={async () => false}
                         onPlaceholderCommit={async () => false}
                         onSelectedRowsChange={() => {}}

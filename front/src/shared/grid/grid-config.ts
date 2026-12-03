@@ -34,6 +34,7 @@ export type {
     SelectOption,
 } from "./grid-config-types";
 export {
+    displayAwareCellCompare,
     exportFileName,
     facetOrderOf,
     facetTextOf,
@@ -284,6 +285,11 @@ function buildLeaf(
         // because the Pro dropdown editor widens `ColumnRegular.source` to
         // `DropdownColumnSourceEntry[]` (no null) via module augmentation.
         column.source = options ?? [];
+    }
+    if (descriptor.tree) {
+        // The plugin looks for the `tree` flag on a leaf to render indentation
+        // and the expand/collapse control.
+        (column as ColumnRegular & { tree?: boolean }).tree = true;
     }
     if (descriptor.kind === "boolean") {
         column.cellTemplate = (h, props) =>

@@ -28,7 +28,13 @@ from .constants import (
     MAPPINGS_SECTION_UOM,
     MAPPINGS_SECTION_USERS,
 )
-from .dictionaries import read_orgs, read_product_groups, read_products, read_uom
+from .dictionaries import (
+    read_nomenclature,
+    read_orgs,
+    read_product_groups,
+    read_products,
+    read_uom,
+)
 from .errors import (
     MappingsNotFoundError,
     MappingsSourceUnavailableError,
@@ -48,6 +54,7 @@ from .rows import (
 from .schemas import (
     MappingsDictionaryRead,
     MappingsExportViewRequest,
+    MappingsNomenclatureRowRead,
     MappingsOrgRowRead,
     MappingsProductGroupRowRead,
     MappingsProductRowRead,
@@ -108,6 +115,15 @@ async def get_product_groups(
     return await read_product_groups(session)
 
 
+@router.get("/dictionaries/nomenclature", response_model=MappingsDictionaryRead[MappingsNomenclatureRowRead])
+async def get_nomenclature(
+    session: SessionDependency,
+    _access: AdminDependency,
+) -> MappingsDictionaryRead[MappingsNomenclatureRowRead]:
+    """Return the «Номенклатура» tree: product groups and their products."""
+    return await read_nomenclature(session)
+
+
 @router.get("/dictionaries/uom", response_model=MappingsDictionaryRead[MappingsUomRowRead])
 async def get_uom(
     session: SessionDependency,
@@ -149,7 +165,7 @@ async def _export_rows(session: AsyncSession, request: MappingsExportViewRequest
             rows = await read_mapping_users(session, row_ids=[UUID(value) for value in request.rowIds])
     else:
         payload = {
-            MAPPINGS_SECTION_PRODUCT_GROUPS: read_product_groups,
+            MAPPINGS_SECTION_PRODUCT_GROUPS: read_nomenclature,
             MAPPINGS_SECTION_UOM: read_uom,
             MAPPINGS_SECTION_ORGS: read_orgs,
         }[request.section]

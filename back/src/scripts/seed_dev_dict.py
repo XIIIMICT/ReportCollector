@@ -77,6 +77,8 @@ _UOM_IDS = {
     "piece": "00000000-0000-0000-0000-000000000602",
     "cubic": "00000000-0000-0000-0000-000000000603",
 }
+_GROUP_NAMES = {"ammonia": "Аммиак", "urea": "Карбамид", "soda": "Сода кальцинированная"}
+_UOM_NAMES = {"ton": "т", "piece": "шт", "cubic": "м³"}
 _IDENTIFIER = re.compile(r"^[a-z_][a-z0-9_]*$")
 
 _COUNTRIES_DDL = """
@@ -144,6 +146,7 @@ _PRODUCT_GROUPS_DDL = """
         id uuid PRIMARY KEY,
         code text NOT NULL UNIQUE,
         name text NOT NULL UNIQUE,
+        parent_id uuid NULL REFERENCES "{schema}".product_groups (id),
         created_at timestamptz NOT NULL DEFAULT now(),
         updated_at timestamptz NULL,
         deleted_at timestamptz NULL
@@ -164,6 +167,8 @@ _PRODUCTS_DDL = """
     CREATE TABLE IF NOT EXISTS "{schema}".products (
         product_group_id uuid NOT NULL REFERENCES "{schema}".product_groups (id),
         uom_id uuid NOT NULL REFERENCES "{schema}".uom (id),
+        code text NOT NULL,
+        fullname text NOT NULL,
         created_at timestamptz NOT NULL DEFAULT now(),
         updated_at timestamptz NULL,
         deleted_at timestamptz NULL,
@@ -291,15 +296,26 @@ def _demo_rows(schema: str) -> tuple[tuple[str, dict[str, object]], ...]:
             )
         )
     group_sql = f"""
-        INSERT INTO "{schema}".product_groups (id, code, name) VALUES (:id, :code, :name)
+        INSERT INTO "{schema}".product_groups (id, code, name, parent_id)
+        VALUES (:id, :code, :name, :parent_id)
         ON CONFLICT (id) DO NOTHING
     """
-    for key, code, name in (
-        ("ammonia", "001", "Аммиак"),
-        ("urea", "002", "Карбамид"),
-        ("soda", "003", "Сода кальцинированная"),
+    for key, code, name, parent in (
+        ("ammonia", "001", "Аммиак", None),
+        ("urea", "002", "Карбамид", "ammonia"),
+        ("soda", "003", "Сода кальцинированная", None),
     ):
-        statements.append((group_sql, {"id": _PRODUCT_GROUP_IDS[key], "code": code, "name": name}))
+        statements.append(
+            (
+                group_sql,
+                {
+                    "id": _PRODUCT_GROUP_IDS[key],
+                    "code": code,
+                    "name": name,
+                    "parent_id": _PRODUCT_GROUP_IDS[parent] if parent else None,
+                },
+            )
+        )
     uom_sql = f"""
         INSERT INTO "{schema}".uom (id, shortname) VALUES (:id, :shortname)
         ON CONFLICT (id) DO NOTHING
@@ -307,21 +323,27 @@ def _demo_rows(schema: str) -> tuple[tuple[str, dict[str, object]], ...]:
     for key, shortname in (("ton", "т"), ("piece", "шт"), ("cubic", "м³")):
         statements.append((uom_sql, {"id": _UOM_IDS[key], "shortname": shortname}))
     product_sql = f"""
-        INSERT INTO "{schema}".products (product_group_id, uom_id)
-        VALUES (:product_group_id, :uom_id)
+        INSERT INTO "{schema}".products (product_group_id, uom_id, code, fullname)
+        VALUES (:product_group_id, :uom_id, :code, :fullname)
         ON CONFLICT (product_group_id, uom_id) DO NOTHING
     """
     product_pairs = (
-        ("ammonia", "ton"),
-        ("ammonia", "piece"),
-        ("urea", "ton"),
-        ("soda", "ton"),
+        ("ammonia", "ton", "001-001"),
+        ("ammonia", "piece", "001-002"),
+        ("urea", "ton", "002-001"),
+        ("soda", "ton", "003-001"),
     )
-    for group, uom in product_pairs:
+    for group, uom, code in product_pairs:
+        fullname = f"{_GROUP_NAMES[group]}, {_UOM_NAMES[uom]}"
         statements.append(
             (
                 product_sql,
-                {"product_group_id": _PRODUCT_GROUP_IDS[group], "uom_id": _UOM_IDS[uom]},
+                {
+                    "product_group_id": _PRODUCT_GROUP_IDS[group],
+                    "uom_id": _UOM_IDS[uom],
+                    "code": code,
+                    "fullname": fullname,
+                },
             )
         )
     return tuple(statements)
@@ -341,10 +363,23 @@ async def run(schema: str) -> dict[str, int]:
         # add it in place (dev/CI only) so the app's reader works after an
         # upgrade without dropping the operator's demo rows.
         await conn.execute(text(f'ALTER TABLE "{schema}".product_groups ADD COLUMN IF NOT EXISTS code text'))
+        await conn.execute(text(f'ALTER TABLE "{schema}".product_groups ADD COLUMN IF NOT EXISTS parent_id uuid'))
+        # Same upgrade path for the products catalog: older fixtures only had
+        # the (group, unit) pair, so add the display columns and backfill them.
+        await conn.execute(text(f'ALTER TABLE "{schema}".products ADD COLUMN IF NOT EXISTS code text'))
+        await conn.execute(text(f'ALTER TABLE "{schema}".products ADD COLUMN IF NOT EXISTS fullname text'))
         for code, key in (("001", "ammonia"), ("002", "urea"), ("003", "soda")):
             await conn.execute(
                 text(f'UPDATE "{schema}".product_groups SET code = :code WHERE id = :id AND code IS NULL'),
                 {"code": code, "id": _PRODUCT_GROUP_IDS[key]},
+            )
+        for code, key in (("001", "ammonia"), ("002", "urea"), ("003", "soda")):
+            await conn.execute(
+                text(
+                    f'UPDATE "{schema}".products SET code = :code, fullname = :fullname '
+                    "WHERE product_group_id = :id AND code IS NULL"
+                ),
+                {"code": code, "fullname": f"{_GROUP_NAMES[key]}, т", "id": _PRODUCT_GROUP_IDS[key]},
             )
         for statement, params in _demo_rows(schema):
             result = await conn.execute(text(statement), params)

@@ -454,15 +454,16 @@ async def _ensure_test_dict(conn) -> None:
         # external schema; the org rows above already serve as «Актив».
         (
             "CREATE TABLE IF NOT EXISTS product_groups "
-            "(id uuid PRIMARY KEY, code text NOT NULL, name text NOT NULL, deleted_at timestamptz NULL)"
+            "(id uuid PRIMARY KEY, code text NOT NULL, name text NOT NULL, "
+            "parent_id uuid NULL, deleted_at timestamptz NULL)"
         ),
         ("CREATE TABLE IF NOT EXISTS uom (id uuid PRIMARY KEY, shortname text NOT NULL, deleted_at timestamptz NULL)"),
         (
-            "INSERT INTO product_groups (id, code, name) VALUES "
-            "('00000000-0000-0000-0000-000000000501', '001', 'Аммиак'), "
-            "('00000000-0000-0000-0000-000000000502', '002', 'Карбамид'), "
-            "('00000000-0000-0000-0000-000000000503', '003', 'Сода кальцинированная'), "
-            "('00000000-0000-0000-0000-000000000504', '004', 'Архивная группа') "
+            "INSERT INTO product_groups (id, code, name, parent_id) VALUES "
+            "('00000000-0000-0000-0000-000000000501', '001', 'Аммиак', NULL), "
+            "('00000000-0000-0000-0000-000000000502', '002', 'Карбамид', '00000000-0000-0000-0000-000000000501'), "
+            "('00000000-0000-0000-0000-000000000503', '003', 'Сода кальцинированная', NULL), "
+            "('00000000-0000-0000-0000-000000000504', '004', 'Архивная группа', NULL) "
             "ON CONFLICT (id) DO NOTHING"
         ),
         ("UPDATE product_groups SET deleted_at = now() WHERE id = '00000000-0000-0000-0000-000000000504'"),
@@ -477,15 +478,17 @@ async def _ensure_test_dict(conn) -> None:
         ("UPDATE uom SET deleted_at = now() WHERE id = '00000000-0000-0000-0000-000000000604'"),
         (
             "CREATE TABLE IF NOT EXISTS products "
-            "(product_group_id uuid NOT NULL, uom_id uuid NOT NULL, deleted_at timestamptz NULL, "
+            "(product_group_id uuid NOT NULL, uom_id uuid NOT NULL, "
+            "code text NOT NULL, fullname text NOT NULL, "
+            "deleted_at timestamptz NULL, "
             "PRIMARY KEY (product_group_id, uom_id))"
         ),
         (
-            "INSERT INTO products (product_group_id, uom_id) VALUES "
-            "('00000000-0000-0000-0000-000000000501', '00000000-0000-0000-0000-000000000601'), "
-            "('00000000-0000-0000-0000-000000000501', '00000000-0000-0000-0000-000000000602'), "
-            "('00000000-0000-0000-0000-000000000502', '00000000-0000-0000-0000-000000000601'), "
-            "('00000000-0000-0000-0000-000000000503', '00000000-0000-0000-0000-000000000601') "
+            "INSERT INTO products (product_group_id, uom_id, code, fullname) VALUES "
+            "('00000000-0000-0000-0000-000000000501', '00000000-0000-0000-0000-000000000601', '001-001', 'Аммиак, т'), "
+            "('00000000-0000-0000-0000-000000000501', '00000000-0000-0000-0000-000000000602', '001-002', 'Аммиак, шт'), "
+            "('00000000-0000-0000-0000-000000000502', '00000000-0000-0000-0000-000000000601', '002-001', 'Карбамид, т'), "
+            "('00000000-0000-0000-0000-000000000503', '00000000-0000-0000-0000-000000000601', '003-001', 'Сода кальцинированная, т') "
             "ON CONFLICT (product_group_id, uom_id) DO NOTHING"
         ),
     )
