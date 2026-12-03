@@ -217,9 +217,9 @@ value to a product group, unit of measure and organization over a date period.
 
 - **Main table** `m_product_group_mappings` (created by
   `0046_mappings_product_group_mappings`; head is now
-  `0048_mapping_scope_by_org`): `user_value` (text,
+  `0049_mapping_uom_optional`): `user_value` (text,
   NOT NULL), `product_group_id` → `dict.product_groups(id, name)`, `uom_id` →
-  `dict.uom(id, shortname)`, `org_id` → `dict.orgs(id, prefix_ru)` — like
+  `dict.uom(id, shortname)` (NULLABLE — a group may have no units), `org_id` → `dict.orgs(id, prefix_ru)` — like
   «Логистика», the only organization field used here is `prefix_ru`, both in
   the select and in the «Актив» cell (UUIDs with external FKs `ON DELETE
   RESTRICT`), `period_start`/`period_end`
@@ -250,7 +250,11 @@ value to a product group, unit of measure and organization over a date period.
   `(product_group_id, uom_id)` pair matrix. The unit picker offers ONLY units
   listed for the selected group (the `dict.products` fallback list is used when
   the table is absent), and the server rejects a pair that is not listed — the
-  same dependency shape as logistics' transport → vehicle types.
+  same dependency shape as logistics' transport → vehicle types. Pair ids are
+  compared as STRINGS, not parsed as UUIDs: corporate dict ids need not be
+  UUIDs, and a bad pair is a clear 400 rather than a 500. If the chosen group
+  has no units, the unit cell is cleared and locked with a tooltip until a group
+  with units is selected.
 - **Access and collaboration:** `resolve_mappings_access` requires an active
   project `admin` link (blocked and missing links are refused); the UI shows a
   placeholder to non-admins. «Пользователи» (`mappingsUsers`, admin room,

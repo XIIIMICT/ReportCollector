@@ -649,6 +649,8 @@ create action and its own undo scope `mappingsUsers/`. Details — `docs/COLLAB.
   The
   trailing draft mirrors the picked label into its own display field, otherwise
   the chosen option stayed invisible until the row was re-read.
+  The unit is optional: without a chosen group the cell is locked and shows a
+  tooltip, and selecting a group with no units clears it.
   «Начало периода»/«Конец периода» use the generic `date` column kind (the
   shared `DateEditor` + `dateCellTemplate`). `createdAt`/`updatedAt`/`updatedBy`
   are NOT declared here — they are the shared SERVICE columns, appended once

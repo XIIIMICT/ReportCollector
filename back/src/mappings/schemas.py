@@ -59,7 +59,7 @@ class ProductGroupMappingRowRead(BaseModel):
     userValue: str
     productGroupId: UUID
     productGroupName: str
-    uomId: UUID
+    uomId: UUID | None
     uomShortname: str
     orgId: UUID
     orgPrefixRu: str
@@ -75,7 +75,7 @@ class ProductGroupMappingCreateRequest(BaseModel):
 
     userValue: str = Field(min_length=1, max_length=512)
     productGroupId: UUID
-    uomId: UUID
+    uomId: UUID | None = None
     orgId: UUID
     periodStart: date
     periodEnd: date

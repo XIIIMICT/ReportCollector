@@ -92,7 +92,7 @@ def _mapping_row_read(
     orgs: LabelMap,
 ) -> ProductGroupMappingRowRead:
     group = groups.get(row.product_group_id)
-    uom = uoms.get(row.uom_id)
+    uom = uoms.get(row.uom_id) if row.uom_id is not None else None
     org = orgs.get(row.org_id)
     return ProductGroupMappingRowRead(
         id=row.id,
@@ -117,7 +117,7 @@ def mapping_snapshot(row: ProductGroupMapping) -> dict[str, Any]:
         "id": str(row.id),
         "userValue": row.user_value,
         "productGroupId": str(row.product_group_id),
-        "uomId": str(row.uom_id),
+        "uomId": str(row.uom_id) if row.uom_id is not None else None,
         "orgId": str(row.org_id),
         "periodStart": row.period_start.isoformat(),
         "periodEnd": row.period_end.isoformat(),
@@ -202,19 +202,32 @@ async def _check_no_overlap(
         _invalid("Период пересекается или касается другого периода для этого значения и группы продукции.")
 
 
-async def _check_product_pair(session: AsyncSession, group_id: UUID, uom_id: UUID) -> None:
-    """
-    Only units listed for this group in `dict.products` are selectable.
+def _same_id(left: object, right: object) -> bool:
+    """Compare reference ids as strings: corporate dict ids need not be UUIDs."""
+    return str(left).strip().lower() == str(right).strip().lower()
 
-    When the table is absent the reader returns DEMO pairs with synthetic ids
-    (`fallback-product-group:*`), not UUIDs. There is no real matrix to enforce
-    then, so the check is skipped instead of crashing on `UUID(...)` — the same
-    stand can still create rows by pasting into the draft.
+
+async def _allowed_uom_ids(session: AsyncSession, group_id: UUID) -> set[str] | None:
+    """
+    Return unit ids selectable for a group; `None` means "no matrix to enforce".
+
+    A stand without `dict.products` gets demo pairs with synthetic ids
+    (`fallback-product-group:*`), so there is nothing real to validate against.
     """
     payload = await read_products(session)
     if payload.source == "fallback":
+        return None
+    return {pair.uomId for pair in payload.rows if _same_id(pair.productGroupId, group_id)}
+
+
+async def _check_product_pair(session: AsyncSession, group_id: UUID, uom_id: UUID | None) -> None:
+    """Only units listed for this group in `dict.products` are selectable."""
+    if uom_id is None:
         return
-    if not any(UUID(pair.productGroupId) == group_id and UUID(pair.uomId) == uom_id for pair in payload.rows):
+    allowed = await _allowed_uom_ids(session, group_id)
+    if allowed is None:
+        return
+    if not any(_same_id(item, uom_id) for item in allowed):
         _invalid("Для выбранной группы продукции недоступна эта единица измерения.")
 
 
@@ -232,7 +245,7 @@ async def create_mapping(
     if not user_value:
         _invalid("Заполните пользовательское значение.")
     group_id = await _reference_id(request.productGroupId, groups, "Группа продукции")
-    uom_id = await _reference_id(request.uomId, uoms, "Единица измерения")
+    uom_id = await _reference_id(request.uomId, uoms, "Единица измерения") if request.uomId is not None else None
     await _check_product_pair(session, group_id, uom_id)
     org_id = await _reference_id(request.orgId, orgs, "Актив")
     await _check_no_overlap(
@@ -289,6 +302,13 @@ async def _apply_value(
             _invalid("Заполните пользовательское значение.")
         parsed: object = value.strip()
         old: object = row.user_value
+    elif field == "uomId":
+        # The unit is optional; an empty pick clears it.
+        if value is None or (isinstance(value, str) and not value.strip()):
+            parsed = None
+        else:
+            parsed = await _reference_id(value, uoms, "Единица измерения")
+        old = str(row.uom_id) if row.uom_id is not None else ""
     elif field in _REFERENCE_FIELDS:
         target_attr, _, label = _REFERENCE_FIELDS[field]
         parsed = await _reference_id(value, {"productGroupId": groups, "uomId": uoms, "orgId": orgs}[field], label)
@@ -303,11 +323,17 @@ async def _apply_value(
     candidate_value = parsed if field == "userValue" else row.user_value
     candidate_group = parsed if field == "productGroupId" else row.product_group_id
     candidate_org = parsed if field == "orgId" else row.org_id
-    if field in {"productGroupId", "uomId"}:
+    if field == "productGroupId":
+        # A group with no units (or one incompatible with the current unit)
+        # clears the unit instead of blocking the edit.
+        allowed = await _allowed_uom_ids(session, candidate_group)  # ty: ignore[invalid-argument-type]
+        if allowed is not None and (row.uom_id is None or not any(_same_id(item, row.uom_id) for item in allowed)):
+            row.uom_id = None
+    elif field == "uomId":
         await _check_product_pair(
             session,
             candidate_group,  # ty: ignore[invalid-argument-type]
-            parsed if field == "uomId" else row.uom_id,  # ty: ignore[invalid-argument-type]
+            parsed,  # ty: ignore[invalid-argument-type]
         )
     await _check_no_overlap(
         session,
@@ -323,7 +349,7 @@ async def _apply_value(
     row.updated_at = datetime.now(UTC)
     session.add(row)
     await session.flush()
-    new = parsed.isoformat() if isinstance(parsed, date) else str(parsed)
+    new = "" if parsed is None else (parsed.isoformat() if isinstance(parsed, date) else str(parsed))
     return old, new
 
 
@@ -366,7 +392,7 @@ async def apply_mapping_value(
                 id=row_id,
                 user_value=str(value["userValue"]),
                 product_group_id=UUID(str(value["productGroupId"])),
-                uom_id=UUID(str(value["uomId"])),
+                uom_id=(UUID(str(value["uomId"])) if value.get("uomId") else None),
                 org_id=UUID(str(value["orgId"])),
                 period_start=date.fromisoformat(str(value["periodStart"])),
                 period_end=date.fromisoformat(str(value["periodEnd"])),

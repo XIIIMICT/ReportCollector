@@ -210,6 +210,36 @@ async def test_unit_must_belong_to_the_selected_group(client: AsyncClient) -> No
     assert (GROUP, UOM) in {(row["productGroupId"], row["uomId"]) for row in products.json()["rows"]}
 
 
+async def test_unit_is_optional_and_non_uuid_pair_ids_do_not_crash(client: AsyncClient, monkeypatch) -> None:
+    created = await create(client, uomId=None)
+    assert created["uomId"] is None
+    assert created["uomShortname"] == ""
+
+    # Corporate dict ids need not be UUIDs; a bad pair is a 400, never a 500.
+    from src.mappings import rows as mapping_rows
+    from src.mappings.dictionaries import MappingsDictionaryRead, MappingsProductRowRead
+
+    async def external(*_args: object, **_kwargs: object) -> MappingsDictionaryRead:
+        return MappingsDictionaryRead(
+            source="external",
+            rows=[MappingsProductRowRead(productGroupId="GRP-1", uomId="UOM-1")],
+        )
+
+    monkeypatch.setattr(mapping_rows, "read_products", external)
+    rejected = await client.post(
+        "/api/mappings/rows",
+        headers=ADMIN_HEADERS,
+        json=payload(uomId=None, periodStart="2027-01-01", periodEnd="2027-12-31"),
+    )
+    assert rejected.status_code == 201  # no unit → nothing to validate
+    invalid = await client.post(
+        "/api/mappings/rows",
+        headers=ADMIN_HEADERS,
+        json=payload(periodStart="2028-01-01", periodEnd="2028-12-31"),
+    )
+    assert invalid.status_code == 400
+
+
 async def test_missing_products_matrix_does_not_break_creation(client: AsyncClient, monkeypatch) -> None:
     """
     A stand without `dict.products` gets demo pairs with synthetic ids.
