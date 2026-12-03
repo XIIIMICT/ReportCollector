@@ -1331,6 +1331,14 @@ export interface LogisticsUserUpdateRequest {
     role?: ProjectRole | null;
 }
 
+/** MappingsDictionaryRead[MappingsNomenclatureRowRead] */
+export interface MappingsDictionaryReadMappingsNomenclatureRowRead {
+    /** Rows */
+    rows: MappingsNomenclatureRowRead[];
+    /** Source */
+    source: "external" | "fallback";
+}
+
 /** MappingsDictionaryRead[MappingsOrgRowRead] */
 export interface MappingsDictionaryReadMappingsOrgRowRead {
     /** Rows */
@@ -1402,6 +1410,30 @@ export interface MappingsExportViewRequest {
 }
 
 /**
+ * MappingsNomenclatureRowRead
+ * One row of the «Номенклатура» tree: a group or a product.
+ *
+ * Both entity types are projected into the same fields so the grid can sort
+ * «Наименование» by one column: `name` holds a group's `name` and a product's
+ * `fullname`. `parentId` is a group id for both types (a product hangs off
+ * its `product_group_id`); roots carry `null`.
+ */
+export interface MappingsNomenclatureRowRead {
+    /** Code */
+    code: string;
+    /** Id */
+    id: string;
+    /** Itemtype */
+    itemType: "group" | "product";
+    /** Name */
+    name: string;
+    /** Parentid */
+    parentId?: string | null;
+    /** Uom */
+    uom?: string | null;
+}
+
+/**
  * MappingsOrgRowRead
  * One immutable `dict.orgs` option — the «Актив» is its `prefix_ru`.
  */
@@ -1423,6 +1455,8 @@ export interface MappingsProductGroupRowRead {
     id: string;
     /** Name */
     name: string;
+    /** Parentid */
+    parentId?: string | null;
 }
 
 /**

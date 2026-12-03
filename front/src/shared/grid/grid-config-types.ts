@@ -50,6 +50,12 @@ export type GridRow = Record<string, unknown> & {
     __pinSourceId?: string;
     /** The row's number in the main table, shown on the pinned copy. */
     __pinNumber?: number | null;
+    /**
+     * Stable 1-based source number used by the row header of a tree grid.
+     * RevoGrid numbers VISIBLE rows, so a collapsed branch would otherwise
+     * renumber every row below it.
+     */
+    __sourceRowNumber?: number;
     /** View-only row (for example, the signed-in user's administration row). */
     readOnlyRow?: boolean;
     /**
@@ -143,6 +149,8 @@ export type ColumnDescriptor = {
      * multi-select that writes them back).
      */
     displayKey?: string;
+    /** Enables RevoGrid's TreeDataPlugin template on this leaf. */
+    tree?: boolean;
     horizontalAlignment?: "left" | "center" | "right";
     verticalAlignment?: "top" | "center" | "bottom";
 };

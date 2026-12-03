@@ -40,7 +40,7 @@ async def create(client: AsyncClient, **overrides: object) -> dict[str, object]:
 
 
 async def test_dictionaries_are_admin_only_and_external(client: AsyncClient) -> None:
-    for path in ("product-groups", "uom", "orgs"):
+    for path in ("product-groups", "nomenclature", "uom", "orgs"):
         forbidden = await client.get(f"/api/mappings/dictionaries/{path}", headers=VIEWER_HEADERS)
         assert forbidden.status_code == 403
         response = await client.get(f"/api/mappings/dictionaries/{path}", headers=ADMIN_HEADERS)
@@ -54,8 +54,36 @@ async def test_dictionaries_are_admin_only_and_external(client: AsyncClient) -> 
         "Карбамид",
         "Сода кальцинированная",
     ]
+    rows_by_name = {row["name"]: row for row in groups.json()["rows"]}
+    assert rows_by_name["Аммиак"]["parentId"] is None
+    assert rows_by_name["Карбамид"]["parentId"] == GROUP
     uom = await client.get("/api/mappings/dictionaries/uom", headers=ADMIN_HEADERS)
     assert [row["shortname"] for row in uom.json()["rows"]] == ["м³", "т", "шт"]
+
+
+async def test_nomenclature_mixes_groups_and_products_in_tree_order(client: AsyncClient) -> None:
+    response = await client.get("/api/mappings/dictionaries/nomenclature", headers=ADMIN_HEADERS)
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["source"] == "external"
+    rows = body["rows"]
+    # «Сначала продукты, потом группы» applies at every level: the products of
+    # Аммиак precede its nested group Карбамид.
+    assert [(row["itemType"], row["name"]) for row in rows] == [
+        ("group", "Аммиак"),
+        ("product", "Аммиак, т"),
+        ("product", "Аммиак, шт"),
+        ("group", "Карбамид"),
+        ("product", "Карбамид, т"),
+        ("group", "Сода кальцинированная"),
+        ("product", "Сода кальцинированная, т"),
+    ]
+    by_name = {row["name"]: row for row in rows}
+    assert by_name["Карбамид"]["parentId"] == GROUP
+    assert by_name["Аммиак, шт"]["parentId"] == GROUP
+    assert by_name["Аммиак, шт"]["uom"] == "шт"
+    assert by_name["Сода кальцинированная"]["parentId"] is None
+    assert by_name["Сода кальцинированная"]["uom"] is None
 
 
 async def test_create_reads_dictionary_labels(client: AsyncClient) -> None:

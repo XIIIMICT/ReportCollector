@@ -244,8 +244,23 @@ export const DESCRIPTORS: Partial<Record<SectionId, ColumnDescriptor[]>> = {
     // «Мэппинги»: the three dictionaries are read-only projections of the
     // corporate `dict` schema; the main table's reference options are dynamic
     // and supplied by its section component.
-    // Localization only: the DB column is still `name`; users see «Наименование».
-    mappingsProductGroups: [fixed("code", "Код", 120), fixed("name", "Наименование", 420)],
+    // «Номенклатура» mixes groups and products in one TreeDataGrid tree. Both
+    // expose `name` (group.name / product.fullname) so one column sorts them.
+    mappingsProductGroups: [
+        // The expand/collapse control appears in all three leading columns.
+        {
+            ...fixed("itemType", "Тип", 110),
+            kind: "select",
+            tree: true,
+            options: [
+                { value: "group", label: "Группа" },
+                { value: "product", label: "Продукт" },
+            ],
+        },
+        { ...fixed("code", "Код", 110), tree: true },
+        { ...fixed("name", "Наименование", 420), tree: true },
+        fixed("uom", "Единица измерения", 180),
+    ],
     mappingsUom: [fixed("shortname", "Сокращённое наименование", 260)],
     // Like «Логистика»: the ONLY organization column is `prefix_ru`; the tab is
     // «Активы» and the column shows its abbreviation.

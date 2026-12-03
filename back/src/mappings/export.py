@@ -27,7 +27,7 @@ if TYPE_CHECKING:
 
 SECTION_SHEET_NAMES: dict[str, str] = {
     MAPPINGS_SECTION_ROWS: "Мэппинги групп продукции",
-    MAPPINGS_SECTION_PRODUCT_GROUPS: "Группы продукции",
+    MAPPINGS_SECTION_PRODUCT_GROUPS: "Номенклатура",
     MAPPINGS_SECTION_UOM: "Единицы измерения",
     MAPPINGS_SECTION_ORGS: "Организации",
 }
@@ -46,7 +46,7 @@ ALLOWED_KEYS: dict[str, frozenset[str]] = {
             "updatedBy",
         }
     ),
-    MAPPINGS_SECTION_PRODUCT_GROUPS: frozenset({"name"}),
+    MAPPINGS_SECTION_PRODUCT_GROUPS: frozenset({"itemType", "code", "name", "uom"}),
     MAPPINGS_SECTION_UOM: frozenset({"shortname"}),
     MAPPINGS_SECTION_ORGS: frozenset({"prefixRu"}),
     "mappingsUsers": frozenset({"email", "fullname", "role"}),

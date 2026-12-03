@@ -19,6 +19,7 @@ from sqlalchemy import text
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from .constants import (
+    FALLBACK_NOMENCLATURE_PRODUCTS,
     FALLBACK_ORGS,
     FALLBACK_PRODUCT_GROUPS,
     FALLBACK_PRODUCTS,
@@ -27,6 +28,7 @@ from .constants import (
 )
 from .schemas import (
     MappingsDictionaryRead,
+    MappingsNomenclatureRowRead,
     MappingsOrgRowRead,
     MappingsProductGroupRowRead,
     MappingsProductRowRead,
@@ -71,7 +73,7 @@ async def read_product_groups(session: AsyncSession) -> MappingsDictionaryRead[M
     if not await relation_exists(session, "product_groups"):
         return _payload(
             [
-                MappingsProductGroupRowRead(id=f"fallback-product-group:{index}", code=code, name=name)
+                MappingsProductGroupRowRead(id=f"fallback-product-group:{index}", code=code, name=name, parentId=None)
                 for index, (code, name) in enumerate(FALLBACK_PRODUCT_GROUPS, start=1)
             ],
             external=False,
@@ -79,15 +81,147 @@ async def read_product_groups(session: AsyncSession) -> MappingsDictionaryRead[M
     rows = (
         await session.exec(  # ty: ignore[no-matching-overload]
             text(
-                f"SELECT id, code, name FROM {_qualified(MAPPINGS_SOURCE_SCHEMA, 'product_groups')} "  # noqa: S608 — whitelisted identifier
+                f"SELECT id, code, name, parent_id FROM {_qualified(MAPPINGS_SOURCE_SCHEMA, 'product_groups')} "  # noqa: S608 — whitelisted identifier
                 "WHERE deleted_at IS NULL ORDER BY name"
             )
         )
     ).all()
     return _payload(
-        [MappingsProductGroupRowRead(id=str(row.id), code=row.code, name=row.name) for row in rows],
+        [
+            MappingsProductGroupRowRead(
+                id=str(row.id),
+                code=row.code,
+                name=row.name,
+                parentId=str(row.parent_id) if row.parent_id is not None else None,
+            )
+            for row in rows
+        ],
         external=True,
     )
+
+
+def _order_nomenclature(
+    groups: list[MappingsNomenclatureRowRead],
+    products: list[MappingsNomenclatureRowRead],
+) -> list[MappingsNomenclatureRowRead]:
+    """
+    Flatten the parent→children tree in an order the tree plugin can reuse.
+
+    RevoGrid trims hidden descendants but keeps the source order of siblings, so
+    «сначала продукты, потом группы» is achieved by emitting products first at
+    every level. Rows whose parent is missing are promoted to roots instead of
+    being silently dropped.
+    """
+    group_ids = {group.id for group in groups}
+    children: dict[str | None, list[tuple[int, MappingsNomenclatureRowRead]]] = {}
+    for product in products:
+        parent = product.parentId if product.parentId in group_ids else None
+        children.setdefault(parent, []).append((0, product))
+    for group in groups:
+        parent = group.parentId if group.parentId in group_ids else None
+        children.setdefault(parent, []).append((1, group))
+
+    ordered: list[MappingsNomenclatureRowRead] = []
+    visited: set[str] = set()
+
+    def walk(parent: str | None) -> None:
+        for _, row in sorted(children.get(parent, []), key=lambda entry: entry[0]):
+            if row.id in visited:
+                continue
+            visited.add(row.id)
+            ordered.append(row)
+            if row.itemType == "group":
+                walk(row.id)
+
+    walk(None)
+    return ordered
+
+
+def _fallback_nomenclature() -> list[MappingsNomenclatureRowRead]:
+    """Demo tree shown when neither external table exists."""
+    groups = [
+        MappingsNomenclatureRowRead(
+            id=f"fallback-product-group:{index}",
+            itemType="group",
+            code=code,
+            name=name,
+        )
+        for index, (code, name) in enumerate(FALLBACK_PRODUCT_GROUPS, start=1)
+    ]
+    # One nested group so the tree is visible in the demo data too.
+    groups[1].parentId = groups[0].id
+    products = [
+        MappingsNomenclatureRowRead(
+            id=f"fallback-product:{group_index}:{uom_index}",
+            itemType="product",
+            code=code,
+            name=fullname,
+            parentId=f"fallback-product-group:{group_index}",
+            uom=FALLBACK_UOM[uom_index - 1],
+        )
+        for group_index, code, fullname, uom_index in FALLBACK_NOMENCLATURE_PRODUCTS
+    ]
+    return _order_nomenclature(groups, products)
+
+
+async def read_nomenclature(session: AsyncSession) -> MappingsDictionaryRead[MappingsNomenclatureRowRead]:
+    """Read groups and products into one tree (`parentId` = the owning group)."""
+    groups_exist = await relation_exists(session, "product_groups")
+    products_exist = await relation_exists(session, "products")
+    if not groups_exist and not products_exist:
+        return _payload(_fallback_nomenclature(), external=False)
+
+    groups: list[MappingsNomenclatureRowRead] = []
+    if groups_exist:
+        rows = (
+            await session.exec(  # ty: ignore[no-matching-overload]
+                text(
+                    f"SELECT id, code, name, parent_id FROM {_qualified(MAPPINGS_SOURCE_SCHEMA, 'product_groups')} "  # noqa: S608 — whitelisted identifier
+                    "WHERE deleted_at IS NULL ORDER BY name"
+                )
+            )
+        ).all()
+        groups = [
+            MappingsNomenclatureRowRead(
+                id=str(row.id),
+                itemType="group",
+                code=row.code,
+                name=row.name,
+                parentId=str(row.parent_id) if row.parent_id is not None else None,
+            )
+            for row in rows
+        ]
+
+    products: list[MappingsNomenclatureRowRead] = []
+    if products_exist:
+        uom_join = ""
+        if await relation_exists(session, "uom"):
+            uom_join = (
+                f" LEFT JOIN {_qualified(MAPPINGS_SOURCE_SCHEMA, 'uom')} u ON u.id = p.uom_id AND u.deleted_at IS NULL"
+            )
+        query = (
+            "SELECT p.code, p.fullname, p.product_group_id, p.uom_id, u.shortname "  # noqa: S608 — whitelisted identifiers
+            f"FROM {_qualified(MAPPINGS_SOURCE_SCHEMA, 'products')} p{uom_join} "
+            "WHERE p.deleted_at IS NULL ORDER BY p.fullname"
+        )
+        rows = (
+            await session.exec(  # ty: ignore[no-matching-overload]
+                text(query)
+            )
+        ).all()
+        products = [
+            MappingsNomenclatureRowRead(
+                id=f"product:{row.product_group_id}:{row.uom_id}",
+                itemType="product",
+                code=row.code,
+                name=row.fullname,
+                parentId=str(row.product_group_id),
+                uom=row.shortname if row.shortname is not None else None,
+            )
+            for row in rows
+        ]
+
+    return _payload(_order_nomenclature(groups, products), external=True)
 
 
 async def product_group_labels(session: AsyncSession) -> dict[UUID, tuple[str, bool]]:

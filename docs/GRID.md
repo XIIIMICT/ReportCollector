@@ -627,7 +627,7 @@ The workspace opens on the main «Ставки» table and continues with three 
 
 The workspace opens on the collaborative main table «Мэппинги номенклатурных групп»,
 then a separator, three READ-ONLY projections of the corporate `dict` schema —
-«Номенклатурные группы» (columns «Код»/«Наименование»), «Единицы измерения»,
+«Номенклатура» (columns «Тип»/«Код»/«Наименование»/«Единица измерения»), «Единицы измерения»,
 «Активы» (one «Аббревиатура» column) — then another separator
 and «Пользователи», the admin-edited project dictionary. The project has only
 the administrator role in this phase: the server refuses everybody else, and
@@ -655,6 +655,25 @@ create action and its own undo scope `mappingsUsers/`. Details — `docs/COLLAB.
   shared `DateEditor` + `dateCellTemplate`). `createdAt`/`updatedAt`/`updatedBy`
   are NOT declared here — they are the shared SERVICE columns, appended once
   only when «Показать служебные столбцы» is on.
+- **Reference sorting** uses `displayAwareCellCompare` (`grid-format.ts`): a
+  `displayKey` column is compared by its SIBLING display field, never by the
+  UUID stored in the cell. Without it, clicking «Справочное значение» ordered
+  the main table by `productGroupId`, which bore no relation to the labels on
+  screen. The shared `DataGrid` builds the comparator once from the visible
+  descriptors and passes it to `useGridSorting` — restored sorts, user clicks
+  and the imperative plugin push all use the same function.
+- **«Номенклатура» tree** (`mappingsProductGroups`): the read-only dictionary
+  grid registers `TreeDataPlugin` through the shared `plugins` prop exactly like
+  `CellMergePlugin`/`InfinityScrollPlugin`, and passes `treeConfig`
+  (`idField: "id"`, `parentIdField: "parentId"`, `rootParentId: null`,
+  `expandAll: true`) to the grid element. The reader flattens groups and
+  products in product-first-then-group order per parent (see `docs/DOMAINS.md`);
+  only the leaf descriptors «Тип», «Код» and «Наименование» carry `tree: true`,
+  so the expand control appears in all three. The plugin always renders `›`, so
+  CSS rotates it 90° for `[aria-expanded="true"]` — down while open, right while
+  closed. Because the plugin TRIMS collapsed descendants, RevoGrid would
+  renumber the rows below them; the workspace puts `__sourceRowNumber` on every
+  row and the row-header template renders it, so a collapsed row leaves a gap.
 - **Dictionaries** are `readOnly` grids with header filters, sorting, copy and
   a remembered scroll position. Like «Логистика», the organization tab has ONE
   column — `prefix_ru`, labelled «Активы»; short/full names are not read at all.

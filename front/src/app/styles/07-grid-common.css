@@ -651,6 +651,12 @@
     color: var(--muted);
 }
 
+/* TreeDataPlugin always renders the same › glyph. Rotate it for an expanded
+   branch so the arrow points down while open and right while collapsed. */
+.data-grid .tree-toggle[aria-expanded="true"] {
+    transform: rotate(90deg);
+}
+
 /* Невидимая точка привязки плавающего Tooltip над занятой ячейкой. */
 .remote-cell-tooltip-trigger {
     position: fixed;

@@ -241,13 +241,14 @@ value to a product group, unit of measure and organization over a date period.
   `source="external" | "fallback"`: a missing table yields a built-in demo list
   plus a warning banner, while an existing EMPTY table stays empty
   (`external`, no rows). `back/dicts.sql` documents the expected shape;
-  `just seed-dev-dict` creates `product_groups`/`uom` alongside the logistics
+  `just seed-dev-dict` creates `product_groups`/`products`/`uom` alongside the logistics
   tables in dev/CI only. `dict.product_groups` also carries a `code`; the UI
-  calls the tab «Номенклатурные группы», shows columns «Код»/«Наименование», and
+  calls the tab «Номенклатура», shows columns «Тип»/«Код»/«Наименование»/«Единица измерения», and
   labels a group as «Наименование (код)» in the mapping grid and its picker. The
   organizations tab is «Активы» with a single «Аббревиатура» (`prefix_ru`) column.
   `dict.products` is the third «Мэппинги» table: a
-  `(product_group_id, uom_id)` pair matrix. The unit picker offers ONLY units
+  `(product_group_id, uom_id)` matrix that also carries `code` and `fullname` in
+   the corporate DB (the dev fixture was extended to match). The unit picker offers ONLY units
   listed for the selected group (the `dict.products` fallback list is used when
   the table is absent), and the server rejects a pair that is not listed — the
   same dependency shape as logistics' transport → vehicle types. Pair ids are
@@ -255,6 +256,21 @@ value to a product group, unit of measure and organization over a date period.
   UUIDs, and a bad pair is a clear 400 rather than a 500. If the chosen group
   has no units, the unit cell is cleared and locked with a tooltip until a group
   with units is selected.
+- **«Номенклатура» tab** (`mappingsProductGroups` — the section id is kept for
+  saved views and export): `GET /api/mappings/dictionaries/nomenclature` merges
+  `dict.product_groups` with `dict.products` into one flat read-only tree built
+  by `TreeDataPlugin` (registered like `CellMergePlugin`/`InfinityScrollPlugin`).
+  Every row projects `id`/`itemType`/`code`/`name`/`parentId`/`uom`: `name` is a
+  group's `name` or a product's `fullname` (one sort column), `parentId` is the
+  owning group for both (a product hangs off `product_group_id`), and a group's
+  `uom` is empty. At every level products come before groups; rows with a
+  missing parent become roots. Columns: «Тип» («Группа»/«Продукт»), «Код»,
+  «Наименование», «Единица измерения». The expand/collapse control appears in
+  the first three columns; the tree starts fully expanded (owner decision) and
+  the arrow points down while open, right while closed. Row numbers stay bound
+  to the source row, so a collapse leaves a gap instead of renumbering the rows
+  below. The group-only `product-groups` endpoint remains the main form's
+  dropdown source.
 - **Access and collaboration:** `resolve_mappings_access` requires an active
   project `admin` link (blocked and missing links are refused); the UI shows a
   placeholder to non-admins. «Пользователи» (`mappingsUsers`, admin room,

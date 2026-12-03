@@ -28,6 +28,8 @@ export type GridSortingInput = {
     section: SectionId;
     sortingVersion: number;
     onSortingChange?: ((active: boolean) => void) | undefined;
+    /** Comparator for reference columns whose visible label lives elsewhere. */
+    sortCellCompare?: typeof placeholderLastCellCompare | undefined;
 };
 
 export function useGridSorting({
@@ -36,20 +38,24 @@ export function useGridSorting({
     section,
     sortingVersion,
     onSortingChange,
+    sortCellCompare = placeholderLastCellCompare,
 }: GridSortingInput) {
-    const pushSortingToPlugin = useCallback((columns: GridSortingConfig["columns"] | undefined) => {
-        const grid = gridRef.current;
-        if (!grid) return;
-        // The column list IS the priority: the plugin derives its
-        // `sortingOrder` from it, and that order decides which column wins.
-        grid.sorting = {
-            columns: (columns ?? []).map((column) => ({
-                prop: column.prop,
-                order: column.order,
-                cellCompare: placeholderLastCellCompare,
-            })),
-        };
-    }, []);
+    const pushSortingToPlugin = useCallback(
+        (columns: GridSortingConfig["columns"] | undefined) => {
+            const grid = gridRef.current;
+            if (!grid) return;
+            // The column list IS the priority: the plugin derives its
+            // `sortingOrder` from it, and that order decides which column wins.
+            grid.sorting = {
+                columns: (columns ?? []).map((column) => ({
+                    prop: column.prop,
+                    order: column.order,
+                    cellCompare: sortCellCompare,
+                })),
+            };
+        },
+        [sortCellCompare],
+    );
 
     // A remembered sorting exists before the grid mounts, so nothing would ever
     // hand it over: pushed once, right after mount, in the stored order.

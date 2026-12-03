@@ -11,7 +11,7 @@ import {
     type VNode,
 } from "@revolist/react-datagrid";
 import type { GridPlugin } from "@revolist/revogrid";
-import type { MergeData } from "@revolist/rv-pro-trial";
+import type { MergeData, TreeConfig } from "@revolist/rv-pro-trial";
 import {
     useCallback,
     useEffect,
@@ -69,6 +69,8 @@ import { RowGoToFilter } from "@/shared/ui/row-go-to-filter";
 
 import {
     buildGridColumns,
+    DESCRIPTORS,
+    displayAwareCellCompare,
     exportColumnsFromGrid,
     facetOrderOf,
     facetTextOf,
@@ -194,6 +196,11 @@ type Props = {
      * CellMergePlugin for its merged product cells.
      */
     plugins?: GridPlugin[] | undefined;
+    /**
+     * TreeDataPlugin config (id/parent fields, expandAll). Set only on the
+     * dictionary tab that renders a parent→children hierarchy.
+     */
+    treeConfig?: TreeConfig | undefined;
     /**
      * Merged-cell ranges (rowSpan) of the visible data — the «Реализация»
      * product column folds each product's region rows into one cell. Always
@@ -334,6 +341,7 @@ function DataGridInner(
         sortable = true,
         namespace,
         plugins,
+        treeConfig,
         cellMerge,
         onCommit,
         onPlaceholderCommit,
@@ -495,6 +503,22 @@ function DataGridInner(
         };
     }, []);
 
+    // Reference columns sort by the label the user sees (e.g. «Аммиак (001)»),
+    // not by the UUID stored in the cell.
+    const sortCellCompare = useMemo(
+        () =>
+            displayAwareCellCompare(
+                new Map(
+                    (columnDescriptors ?? DESCRIPTORS[section] ?? []).flatMap((descriptor) =>
+                        descriptor.displayKey
+                            ? [[descriptor.key, descriptor.displayKey] as const]
+                            : [],
+                    ),
+                ),
+            ),
+        [columnDescriptors, section],
+    );
+
     // A remembered sorting is rebuilt into a full config (with the comparator the
     // grid needs) once per section. Storage keeps only `prop` + `order`, so a
     // column that no longer exists simply drops out.
@@ -516,19 +540,11 @@ function DataGridInner(
                 columns: stored.map((entry) => ({
                     prop: entry.prop,
                     order: entry.order,
-                    cellCompare: placeholderLastCellCompare,
+                    cellCompare: sortCellCompare,
                 })),
             });
         }
     }
-
-    const { pushSortingToPlugin, sortingActive } = useGridSorting({
-        gridRef,
-        sortingBySectionRef,
-        section,
-        sortingVersion,
-        onSortingChange,
-    });
 
     // Always OUR sorting — the user's clicks, a restored one, or nothing. It is
     // pushed to the plugin IMPERATIVELY (see `pushSortingToPlugin`), not through a
@@ -553,6 +569,14 @@ function DataGridInner(
         () => new Map(descriptors.map((descriptor) => [descriptor.key, descriptor])),
         [descriptors],
     );
+    const { pushSortingToPlugin, sortingActive } = useGridSorting({
+        gridRef,
+        sortingBySectionRef,
+        section,
+        sortingVersion,
+        onSortingChange,
+        sortCellCompare,
+    });
 
     // ── Hidden data columns ────────────────────────────────────────────────
     // Persisted per table (project scope + section) exactly like the filters
@@ -1426,7 +1450,12 @@ function DataGridInner(
                 // copy is not part of the main source and must not move it.
                 if (!row.isPlaceholder && !isCopy) visibleRowCountRef.current = rowIndex + 1;
                 const selected = !isCopy && selectedRowIds.includes(row.id);
-                const number = isCopy ? (row.__pinNumber ?? rowIndex + 1) : rowIndex + 1;
+                // A tree grid trims collapsed descendants out of the visible
+                // source. Numbers there belong to the ORIGINAL row, so the row
+                // below a collapsed branch keeps its number instead of shifting.
+                const number = isCopy
+                    ? (row.__pinNumber ?? rowIndex + 1)
+                    : (row.__sourceRowNumber ?? rowIndex + 1);
                 // The trailing «добавить запись» row shows «+» instead of a
                 // number — same as the renovation plan grid.
                 return h(
@@ -2841,6 +2870,7 @@ function DataGridInner(
                     source={visibleRows}
                     pinnedTopSource={gridPinnedTopSource}
                     plugins={plugins ?? EMPTY_PLUGIN_LIST}
+                    {...(treeConfig ? { tree: treeConfig } : {})}
                     theme="compact"
                     range
                     useClipboard={false}
@@ -2932,7 +2962,7 @@ function DataGridInner(
                                 {
                                     prop: String(prop),
                                     order: next,
-                                    cellCompare: placeholderLastCellCompare,
+                                    cellCompare: sortCellCompare,
                                 },
                             ];
                             sortingBySectionRef.current.set(section, { columns: applied });

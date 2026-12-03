@@ -59,4 +59,15 @@ FALLBACK_PRODUCTS: tuple[tuple[str, str], ...] = (
     ("fallback-product-group:5", "fallback-uom:1"),  # Сода → т
 )
 
+# Demo products of the «Номенклатура» tree, used ONLY when the external tables
+# are absent. Each entry is (group index, code, fullname, unit index) and reuses
+# the fixed ids of the fallback groups/units above.
+FALLBACK_NOMENCLATURE_PRODUCTS: tuple[tuple[int, str, str, int], ...] = (
+    (1, "001-001", "Аммиак, т", 1),
+    (1, "001-002", "Аммиак, шт", 2),
+    (2, "002-001", "Аммиачная селитра, т", 1),
+    (3, "003-001", "Карбамид, т", 1),
+    (5, "005-001", "Сода кальцинированная, т", 1),
+)
+
 FALLBACK_ORGS: tuple[str, ...] = ("БСК", "МИНУДОБР", "ВОЗР")

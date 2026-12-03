@@ -16,6 +16,26 @@ class MappingsProductGroupRowRead(BaseModel):
     id: str
     code: str
     name: str
+    # Parent group id from `dict.product_groups.parent_id`; null = root.
+    parentId: str | None = None
+
+
+class MappingsNomenclatureRowRead(BaseModel):
+    """
+    One row of the «Номенклатура» tree: a group or a product.
+
+    Both entity types are projected into the same fields so the grid can sort
+    «Наименование» by one column: `name` holds a group's `name` and a product's
+    `fullname`. `parentId` is a group id for both types (a product hangs off
+    its `product_group_id`); roots carry `null`.
+    """
+
+    id: str
+    itemType: Literal["group", "product"]
+    code: str
+    name: str
+    parentId: str | None = None
+    uom: str | None = None
 
 
 class MappingsProductRowRead(BaseModel):

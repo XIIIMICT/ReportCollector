@@ -4,6 +4,7 @@ import * as gridConfig from "../grid-config";
 import type { ColumnDescriptor } from "../grid-config-types";
 import * as gridFormat from "../grid-format";
 import {
+    displayAwareCellCompare,
     exportFileName,
     facetOrderOf,
     facetTextOf,
@@ -148,6 +149,20 @@ describe("placeholderLastCellCompare", () => {
         expect(asc(row(5), row("5"))).toBe(0);
     });
 
+    test("display-aware compare sorts a reference by its visible label, not its UUID", () => {
+        // «Справочное значение» keeps a UUID in `productGroupId` and the label
+        // in `productGroupName`; sorting the UUID produced an order unrelated
+        // to what the user sees.
+        const compare = displayAwareCellCompare(new Map([["productGroupId", "productGroupName"]]));
+        const ammonia = { productGroupId: "zzzz", productGroupName: "Аммиак (001)" };
+        const urea = { productGroupId: "aaaa", productGroupName: "Карбамид (002)" };
+        type CompareRow = Parameters<typeof placeholderLastCellCompare>[1];
+        const left = ammonia as unknown as CompareRow;
+        const right = urea as unknown as CompareRow;
+        expect(compare.call({ order: "asc" }, "productGroupId", left, right)).toBeLessThan(0);
+        expect(compare.call({ order: "asc" }, "productGroupId", right, left)).toBeGreaterThan(0);
+    });
+
     test("sortableText normalizes arrays, null and undefined", () => {
         expect(sortableText(["a", "b"])).toBe("a, b");
         expect(sortableText(null)).toBe("");
@@ -191,6 +206,7 @@ test("grid-config still re-exports the whole moved boundary", () => {
     const config = gridConfig as unknown as Record<string, unknown>;
     const format = gridFormat as unknown as Record<string, unknown>;
     const names = [
+        "displayAwareCellCompare",
         "exportFileName",
         "facetOrderOf",
         "facetTextOf",

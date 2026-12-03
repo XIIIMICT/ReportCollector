@@ -1,5 +1,6 @@
 import { requestJson, requestWrite } from "@/shared/api/api-error";
 import type {
+    MappingsDictionaryReadMappingsNomenclatureRowRead,
     MappingsDictionaryReadMappingsOrgRowRead,
     MappingsDictionaryReadMappingsProductGroupRowRead,
     MappingsDictionaryReadMappingsProductRowRead,
@@ -34,6 +35,8 @@ export type MappingsDictionary<T> = { source: "external" | "fallback"; rows: T[]
 
 export type MappingsProductGroupRow =
     MappingsDictionaryReadMappingsProductGroupRowRead["rows"][number];
+export type MappingsNomenclatureRow =
+    MappingsDictionaryReadMappingsNomenclatureRowRead["rows"][number];
 export type MappingsUomRow = MappingsDictionaryReadMappingsUomRowRead["rows"][number];
 export type MappingsOrgRow = MappingsDictionaryReadMappingsOrgRowRead["rows"][number];
 export type MappingsProductRow = MappingsDictionaryReadMappingsProductRowRead["rows"][number];
@@ -56,6 +59,12 @@ export async function getMappingsProductGroups(): Promise<
     MappingsDictionary<MappingsProductGroupRow>
 > {
     return requestJson("/api/mappings/dictionaries/product-groups");
+}
+
+export async function getMappingsNomenclature(): Promise<
+    MappingsDictionary<MappingsNomenclatureRow>
+> {
+    return requestJson("/api/mappings/dictionaries/nomenclature");
 }
 
 export async function getMappingsUom(): Promise<MappingsDictionary<MappingsUomRow>> {
