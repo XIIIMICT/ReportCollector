@@ -17,7 +17,10 @@ export function mappingsRowDescriptors(
     uomOptionsForRow: (row: Record<string, unknown>) => SelectOption[],
 ): ColumnDescriptor[] {
     return [
-        { ...text("userValue", "Пользовательское значение", 320), pinned: true },
+        // Never pin this column: a selection started in `colPinStart` cannot
+        // extend into the scrolling viewport in RevoGrid, so the whole row
+        // could not be selected from the first cell.
+        text("userValue", "Пользовательское значение", 320),
         {
             key: "productGroupId",
             label: "Справочное значение",

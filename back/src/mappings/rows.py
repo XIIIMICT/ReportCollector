@@ -203,9 +203,18 @@ async def _check_no_overlap(
 
 
 async def _check_product_pair(session: AsyncSession, group_id: UUID, uom_id: UUID) -> None:
-    """Only units listed for this group in `dict.products` are selectable."""
-    pairs = (await read_products(session)).rows
-    if not any(UUID(pair.productGroupId) == group_id and UUID(pair.uomId) == uom_id for pair in pairs):
+    """
+    Only units listed for this group in `dict.products` are selectable.
+
+    When the table is absent the reader returns DEMO pairs with synthetic ids
+    (`fallback-product-group:*`), not UUIDs. There is no real matrix to enforce
+    then, so the check is skipped instead of crashing on `UUID(...)` — the same
+    stand can still create rows by pasting into the draft.
+    """
+    payload = await read_products(session)
+    if payload.source == "fallback":
+        return
+    if not any(UUID(pair.productGroupId) == group_id and UUID(pair.uomId) == uom_id for pair in payload.rows):
         _invalid("Для выбранной группы продукции недоступна эта единица измерения.")
 
 
