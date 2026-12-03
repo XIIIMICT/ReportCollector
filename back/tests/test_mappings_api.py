@@ -210,6 +210,26 @@ async def test_unit_must_belong_to_the_selected_group(client: AsyncClient) -> No
     assert (GROUP, UOM) in {(row["productGroupId"], row["uomId"]) for row in products.json()["rows"]}
 
 
+async def test_missing_products_matrix_does_not_break_creation(client: AsyncClient, monkeypatch) -> None:
+    """
+    A stand without `dict.products` gets demo pairs with synthetic ids.
+
+    The server must not try to parse them as UUIDs when a draft row is committed.
+    """
+    from src.mappings import rows as mapping_rows
+    from src.mappings.dictionaries import MappingsDictionaryRead, MappingsProductRowRead
+
+    async def fallback(*_args: object, **_kwargs: object) -> MappingsDictionaryRead:
+        return MappingsDictionaryRead(
+            source="fallback",
+            rows=[MappingsProductRowRead(productGroupId="fallback-group:1", uomId="fallback-uom:1")],
+        )
+
+    monkeypatch.setattr(mapping_rows, "read_products", fallback)
+    created = await create(client)
+    assert created["productGroupId"] == GROUP
+
+
 async def test_users_are_admin_only_and_support_role_changes(client: AsyncClient) -> None:
     forbidden = await client.get("/api/mappings/users", headers=VIEWER_HEADERS)
     assert forbidden.status_code == 403
