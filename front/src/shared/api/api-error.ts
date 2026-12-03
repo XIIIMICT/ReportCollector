@@ -179,8 +179,8 @@ async function fetchJson(path: string, init: RequestInit): Promise<Response> {
     }
 }
 
-export async function requestJson<T>(path: string): Promise<T> {
-    const response = await fetchJson(path, { cache: "no-store" });
+export async function requestJson<T>(path: string, init: RequestInit = {}): Promise<T> {
+    const response = await fetchJson(path, { ...init, cache: "no-store" });
     if (!response.ok) {
         throw await apiErrorFromResponse(response, `Запрос завершился ошибкой ${response.status}.`);
     }

@@ -55,7 +55,10 @@ async def read_user_rows(
         select(User, UserRole)
         .join(UserRole, col(UserRole.user_id) == col(User.id))
         .where(col(UserRole.project_id) == project_id, col(User.is_deleted).is_(False))
-        .order_by(col(UserRole.is_active).desc(), func.coalesce(User.name, ""))
+        .order_by(
+            col(UserRole.is_active).desc(),
+            func.lower(func.coalesce(func.nullif(User.name, ""), User.email)),
+        )
     )
     if user_id is not None:
         query = query.where(col(User.id) == user_id)
@@ -242,7 +245,7 @@ async def create_project_user(
     *,
     project_id: UUID,
     email: str,
-    fullname: str,
+    fullname: str | None,
     is_admin: bool,
     asset_names: list[str],
     role: ProjectRole | None = None,
@@ -279,7 +282,7 @@ async def create_project_user(
         now = datetime.now(UTC)
         user = User(
             email=email,
-            name=fullname.strip(),
+            name=(fullname or "").strip() or None,
             is_deleted=False,
             created_at=now,
             updated_at=now,

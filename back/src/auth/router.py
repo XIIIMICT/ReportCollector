@@ -1,10 +1,12 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, HTTPException, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
+from sqlalchemy import func, or_
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from src.auth.models import ProjectRole
+from src.auth.models import Project, ProjectRole, User, UserRole
 from src.database import get_session
 
 from . import constants as auth_constants
@@ -15,6 +17,7 @@ from .schemas import (
     ProjectAccessCheckRead,
     ResetPasswordRequest,
     UpdateProfileRequest,
+    UserSuggestionRead,
 )
 from .service import (
     IDENTITY_HEADER_NAMES,
@@ -27,6 +30,7 @@ from .service import (
     request_project_access,
     reset_user_password,
     update_profile,
+    upsert_current_user,
     verify_signed_identity,
 )
 
@@ -147,6 +151,69 @@ async def read_current_user(
         return await get_current_user(session, identity, create=False)
     except BlockedUserError as error:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(error)) from error
+
+
+@router.get("/users/suggest", response_model=list[UserSuggestionRead])
+async def suggest_users(
+    session: SessionDependency,
+    identity: Annotated[CurrentUserIdentity, Depends(read_signed_identity)],
+    project: Annotated[str, Query(min_length=1)],
+    q: Annotated[str, Query()] = "",
+    limit: Annotated[int, Query(ge=1, le=50)] = 20,
+) -> list[UserSuggestionRead]:
+    """
+    Existing app users a project admin may add, sorted by full name.
+
+    Active members of THIS project are excluded; an inactive link is offered so
+    the admin can reactivate it. Typed text searches both the name and email.
+    """
+    admin = await upsert_current_user(session, identity, create=False)
+    if admin is None:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Нет доступа к проекту.")
+    is_admin = (
+        await session.exec(
+            select(UserRole)
+            .join(Project, col(Project.id) == col(UserRole.project_id))
+            .where(
+                col(UserRole.user_id) == admin.id,
+                col(Project.key) == project,
+                col(UserRole.role) == ProjectRole.ADMIN,
+                col(UserRole.is_active).is_(True),
+            )
+        )
+    ).first()
+    if is_admin is None:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Нет прав администратора проекта.")
+
+    active_members = (
+        select(col(UserRole.user_id))
+        .join(Project, col(Project.id) == col(UserRole.project_id))
+        .where(col(Project.key) == project, col(UserRole.is_active).is_(True))
+    )
+    query = select(User).where(
+        col(User.is_deleted).is_(False),
+        col(User.id).not_in(active_members),
+    )
+    needle = q.strip().lower()
+    if needle:
+        query = query.where(
+            or_(
+                func.lower(func.coalesce(col(User.name), "")).contains(needle),
+                func.lower(func.coalesce(col(User.email), "")).contains(needle),
+            )
+        )
+    query = query.order_by(
+        func.lower(func.coalesce(func.nullif(col(User.name), ""), col(User.email))),
+        func.lower(func.coalesce(col(User.email), "")),
+    ).limit(limit)
+    return [
+        UserSuggestionRead(
+            id=str(person.id),
+            email=str(person.email or ""),
+            fullname=person.name or "",
+        )
+        for person in (await session.exec(query)).all()
+    ]
 
 
 @router.post(

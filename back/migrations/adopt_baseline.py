@@ -329,6 +329,21 @@ def _is_legacy_price_timestamp_change(diff: object) -> bool:
     return False
 
 
+def _is_audit_default_diff(diff: object) -> bool:
+    """0047 adds `now()` defaults to audit columns absent on the legacy schema."""
+    if not (isinstance(diff, tuple) and len(diff) >= 6 and diff[0] == "modify_default"):
+        return False
+    column = diff[3]
+    if getattr(column, "name", column) not in {"created_at", "updated_at"}:
+        return False
+    # Only a MISSING legacy default is equivalent; a deliberately wrong one
+    # (e.g. '2000-01-01') must still fail adoption.
+    if diff[-2] is not None:
+        return False
+    target = diff[-1]
+    return target is not None and "now()" in str(getattr(target, "arg", target))
+
+
 def _is_legacy_equivalent(diff: tuple) -> bool:
     """Match a single known legacy-only difference (a dropped column or index)."""
     # 0030 renames `r_assets.repair_code` to `code` (dropping the internal slug):
@@ -342,7 +357,7 @@ def _is_legacy_equivalent(diff: tuple) -> bool:
             for item in diff
         ):
             return True
-    elif _is_r_assets_code_drift(diff) or _is_defect_number_drift(diff):
+    elif _is_r_assets_code_drift(diff) or _is_defect_number_drift(diff) or _is_audit_default_diff(diff):
         return True
     # 0014 adds the catalog after adoption. Only absent comments whose target
     # matches a documented application object are deferred, never structural edits.

@@ -283,7 +283,8 @@ class UserCreateRequest(BaseModel):
     """«Сырьё» project user creation (local account)."""
 
     email: EmailStr = Field(min_length=3, max_length=255)
-    fullname: str = Field(min_length=1, max_length=255)
+    fullname: str | None = Field(default=None, max_length=255)
+
     # Omitted → the legacy behaviour (admin/asset worker from `isAdmin`); the
     # UI always sends an explicit role and defaults a new member to blocked.
     role: ProjectRole | None = None

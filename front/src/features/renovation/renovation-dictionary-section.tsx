@@ -609,7 +609,7 @@ export function RenovationDictionarySection({
             email: String(values.email ?? "")
                 .trim()
                 .toLowerCase(),
-            fullname: String(values.fullname ?? "").trim(),
+            fullname: String(values.fullname ?? "").trim() || null,
             role: String(values.role ?? "asset_worker"),
             block: roleNeedsBlock(values) ? String(values.block ?? "") : "",
             assetNames: roleNeedsAssets(values)
@@ -625,7 +625,8 @@ export function RenovationDictionarySection({
         if (!isValidEmail(String(values.email ?? ""))) {
             return "Проверьте формат адреса электронной почты.";
         }
-        if (!String(values.fullname ?? "").trim()) return "Укажите ФИО.";
+        if (values.emailCustom !== true && !String(values.fullname ?? "").trim())
+            return "Укажите ФИО.";
         if (!String(values.role ?? "")) return "Выберите роль.";
         if (roleNeedsBlock(values) && !String(values.block ?? "")) {
             return "Выберите дирекцию.";
@@ -860,7 +861,13 @@ export function RenovationDictionarySection({
 
 function renovationUserFields(assets: Array<{ id: string; name: string }>): AddRecordField[] {
     return [
-        { kind: "text", key: "email", label: "Email", autoComplete: "off" },
+        {
+            kind: "user",
+            key: "email",
+            label: "Email",
+            projectKey: "renovation",
+            placeholder: "Email или ФИО",
+        },
         { kind: "text", key: "fullname", label: "ФИО" },
         {
             kind: "select",

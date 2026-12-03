@@ -2,6 +2,7 @@ import { requestJson, requestWrite } from "@/shared/api/api-error";
 import type {
     MappingsDictionaryReadMappingsOrgRowRead,
     MappingsDictionaryReadMappingsProductGroupRowRead,
+    MappingsDictionaryReadMappingsProductRowRead,
     MappingsDictionaryReadMappingsUomRowRead,
     MappingsUserCreateRequest,
     MappingsUserRowRead,
@@ -35,6 +36,7 @@ export type MappingsProductGroupRow =
     MappingsDictionaryReadMappingsProductGroupRowRead["rows"][number];
 export type MappingsUomRow = MappingsDictionaryReadMappingsUomRowRead["rows"][number];
 export type MappingsOrgRow = MappingsDictionaryReadMappingsOrgRowRead["rows"][number];
+export type MappingsProductRow = MappingsDictionaryReadMappingsProductRowRead["rows"][number];
 export type MappingRow = ProductGroupMappingRowRead;
 export type MappingsUser = MappingsUserRowRead;
 export type MappingsUserCreatePayload = MappingsUserCreateRequest;
@@ -58,6 +60,10 @@ export async function getMappingsProductGroups(): Promise<
 
 export async function getMappingsUom(): Promise<MappingsDictionary<MappingsUomRow>> {
     return requestJson("/api/mappings/dictionaries/uom");
+}
+
+export async function getMappingsProducts(): Promise<MappingsDictionary<MappingsProductRow>> {
+    return requestJson("/api/mappings/dictionaries/products");
 }
 
 export async function getMappingsOrgs(): Promise<MappingsDictionary<MappingsOrgRow>> {

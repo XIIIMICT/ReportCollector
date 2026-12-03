@@ -66,7 +66,9 @@ class KppkOrg(UpdaterDisplay, table=True):
     num: int | None = Field(default=None, sa_column=Column(Integer, unique=True, nullable=True))
     code: str = Field(sa_column=Column(Text, unique=True, nullable=False))
     name: str = Field(sa_column=Column(Text, unique=True, nullable=False))
-    created_at: datetime = Field(default_factory=utc_now, sa_column=Column(DateTime(timezone=True), nullable=False))
+    created_at: datetime = Field(
+        default_factory=utc_now, sa_column=Column(DateTime(timezone=True), nullable=False, server_default=text("now()"))
+    )
     updated_at: datetime = Field(default_factory=utc_now, sa_column=_updated_at_column())
     updater_user_id: UUID | None = Field(default=None, foreign_key="app_users.id", ondelete="SET NULL")
 
@@ -82,7 +84,9 @@ class KppkProduct(UpdaterDisplay, table=True):
     # (the seeder adds those under an «@»-prefixed name).
     product_num: int | None = Field(default=None, sa_column=Column(Integer, unique=True, nullable=True))
     name: str = Field(sa_column=Column(Text, unique=True, nullable=False))
-    created_at: datetime = Field(default_factory=utc_now, sa_column=Column(DateTime(timezone=True), nullable=False))
+    created_at: datetime = Field(
+        default_factory=utc_now, sa_column=Column(DateTime(timezone=True), nullable=False, server_default=text("now()"))
+    )
     updated_at: datetime = Field(default_factory=utc_now, sa_column=_updated_at_column())
     updater_user_id: UUID | None = Field(default=None, foreign_key="app_users.id", ondelete="SET NULL")
 
@@ -96,7 +100,9 @@ class KppkRaw(UpdaterDisplay, table=True):
     # Source integer num of raw.kppk_d_raw_seq; NULL for rows added in the UI.
     raw_num: int | None = Field(default=None, sa_column=Column(Integer, unique=True, nullable=True))
     name: str = Field(sa_column=Column(Text, unique=True, nullable=False))
-    created_at: datetime = Field(default_factory=utc_now, sa_column=Column(DateTime(timezone=True), nullable=False))
+    created_at: datetime = Field(
+        default_factory=utc_now, sa_column=Column(DateTime(timezone=True), nullable=False, server_default=text("now()"))
+    )
     updated_at: datetime = Field(default_factory=utc_now, sa_column=_updated_at_column())
     updater_user_id: UUID | None = Field(default=None, foreign_key="app_users.id", ondelete="SET NULL")
 
@@ -116,7 +122,9 @@ class KppkMarket(UpdaterDisplay, table=True):
     id: UUID = Field(default_factory=uuid4, primary_key=True)
     code: str = Field(sa_column=Column(Text, unique=True, nullable=False))
     name: str = Field(sa_column=Column(Text, unique=True, nullable=False))
-    created_at: datetime = Field(default_factory=utc_now, sa_column=Column(DateTime(timezone=True), nullable=False))
+    created_at: datetime = Field(
+        default_factory=utc_now, sa_column=Column(DateTime(timezone=True), nullable=False, server_default=text("now()"))
+    )
     updated_at: datetime = Field(default_factory=utc_now, sa_column=_updated_at_column())
     updater_user_id: UUID | None = Field(default=None, foreign_key="app_users.id", ondelete="SET NULL")
 
@@ -139,7 +147,9 @@ class KppkOrgProduct(UpdaterDisplay, table=True):
     # The «Реализация» column appears for an asset when any of its positions
     # has the flag.
     has_excise: bool = Field(default=False, sa_column=Column(Boolean, nullable=False, server_default=text("false")))
-    created_at: datetime = Field(default_factory=utc_now, sa_column=Column(DateTime(timezone=True), nullable=False))
+    created_at: datetime = Field(
+        default_factory=utc_now, sa_column=Column(DateTime(timezone=True), nullable=False, server_default=text("now()"))
+    )
     updated_at: datetime = Field(default_factory=utc_now, sa_column=_updated_at_column())
     updater_user_id: UUID | None = Field(default=None, foreign_key="app_users.id", ondelete="SET NULL")
 

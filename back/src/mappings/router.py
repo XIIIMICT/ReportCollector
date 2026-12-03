@@ -28,7 +28,7 @@ from .constants import (
     MAPPINGS_SECTION_UOM,
     MAPPINGS_SECTION_USERS,
 )
-from .dictionaries import read_orgs, read_product_groups, read_uom
+from .dictionaries import read_orgs, read_product_groups, read_products, read_uom
 from .errors import (
     MappingsNotFoundError,
     MappingsSourceUnavailableError,
@@ -50,6 +50,7 @@ from .schemas import (
     MappingsExportViewRequest,
     MappingsOrgRowRead,
     MappingsProductGroupRowRead,
+    MappingsProductRowRead,
     MappingsUomRowRead,
     MappingsUserCreateRequest,
     MappingsUserRowRead,
@@ -114,6 +115,15 @@ async def get_uom(
 ) -> MappingsDictionaryRead[MappingsUomRowRead]:
     """Return the immutable `dict.uom` options (demo rows if absent)."""
     return await read_uom(session)
+
+
+@router.get("/dictionaries/products", response_model=MappingsDictionaryRead[MappingsProductRowRead])
+async def get_products(
+    session: SessionDependency,
+    _access: AdminDependency,
+) -> MappingsDictionaryRead[MappingsProductRowRead]:
+    """Return the group→unit pairs that constrain the unit picker."""
+    return await read_products(session)
 
 
 @router.get("/dictionaries/orgs", response_model=MappingsDictionaryRead[MappingsOrgRowRead])

@@ -20,6 +20,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from .constants import (
     FALLBACK_ORGS,
     FALLBACK_PRODUCT_GROUPS,
+    FALLBACK_PRODUCTS,
     FALLBACK_UOM,
     MAPPINGS_SOURCE_SCHEMA,
 )
@@ -27,6 +28,7 @@ from .schemas import (
     MappingsDictionaryRead,
     MappingsOrgRowRead,
     MappingsProductGroupRowRead,
+    MappingsProductRowRead,
     MappingsUomRowRead,
 )
 
@@ -125,6 +127,32 @@ async def read_orgs(session: AsyncSession) -> MappingsDictionaryRead[MappingsOrg
     ).all()
     return _payload(
         [MappingsOrgRowRead(id=str(row.id), prefixRu=row.prefix_ru) for row in rows],
+        external=True,
+    )
+
+
+async def read_products(session: AsyncSession) -> MappingsDictionaryRead[MappingsProductRowRead]:
+    """
+    Read the group→unit pairs from `dict.products`.
+
+    This is the dependency behind the unit picker: a group may use only the
+    units listed here, exactly like logistic's transport→vehicle matrix.
+    """
+    if not await relation_exists(session, "products"):
+        return _payload(
+            [MappingsProductRowRead(productGroupId=group, uomId=uom) for group, uom in FALLBACK_PRODUCTS],
+            external=False,
+        )
+    rows = (
+        await session.exec(  # ty: ignore[no-matching-overload]
+            text(
+                f"SELECT product_group_id, uom_id FROM {_qualified(MAPPINGS_SOURCE_SCHEMA, 'products')} "  # noqa: S608 — whitelisted identifier
+                "WHERE deleted_at IS NULL"
+            )
+        )
+    ).all()
+    return _payload(
+        [MappingsProductRowRead(productGroupId=str(row.product_group_id), uomId=str(row.uom_id)) for row in rows],
         external=True,
     )
 

@@ -75,7 +75,7 @@ class LogisticsUserCreateRequest(BaseModel):
     """Add a project member with a role (blocked by default) and its assets."""
 
     email: EmailStr
-    fullname: str
+    fullname: str | None = Field(default=None, max_length=255)
     role: ProjectRole = ProjectRole.BLOCKED
     assetIds: list[UUID] = Field(default_factory=list)
 

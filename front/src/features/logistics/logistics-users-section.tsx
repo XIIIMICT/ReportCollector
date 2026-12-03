@@ -68,7 +68,13 @@ const USER_DEFAULTS: AddRecordValues = {
 /** The dialog fields; the asset picker lists the live `dict.orgs` rows. */
 function userFields(assetOptions: AddRecordFieldOption[]): AddRecordField[] {
     return [
-        { key: "email", label: "Email", kind: "text" },
+        {
+            key: "email",
+            label: "Email",
+            kind: "user",
+            projectKey: "logistics",
+            placeholder: "Email или ФИО",
+        },
         { key: "fullname", label: "ФИО", kind: "text" },
         {
             key: "role",
@@ -489,7 +495,7 @@ export function LogisticsUsersSection({
                 validate={(values) =>
                     !z.email().safeParse(trimmedText(values.email)).success
                         ? "Введите корректный email."
-                        : !trimmedText(values.fullname)
+                        : values.emailCustom !== true && !trimmedText(values.fullname)
                           ? "Введите ФИО."
                           : values.role === "asset_worker" &&
                               (values.assetIds as string[] | undefined)?.length === 0
@@ -501,7 +507,7 @@ export function LogisticsUsersSection({
                     try {
                         await createLogisticsUser({
                             email: trimmedText(values.email).toLowerCase(),
-                            fullname: trimmedText(values.fullname),
+                            fullname: trimmedText(values.fullname) || null,
                             role: String(values.role ?? "blocked") as LogisticsRole,
                             assetIds: (values.assetIds as string[] | undefined) ?? [],
                         });

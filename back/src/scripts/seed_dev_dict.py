@@ -13,8 +13,8 @@ What it does, in ONE transaction, against `LOGISTICS_DICT_SCHEMA` (default
 
 - creates the tables the application reads, ONLY IF THEY DO NOT EXIST
   (`countries`, `orgs`, `transport_types`, `vehicle_types`,
-  `transport_types_vehicle_types` for «Логистика», plus `product_groups`
-  and `uom` for «Мэппинги»);
+  `transport_types_vehicle_types` for «Логистика», plus `product_groups`,
+  `uom` and `products` for «Мэппинги»);
 - inserts a small demo set with FIXED UUIDs and `ON CONFLICT DO NOTHING`.
 
 It never drops, alters or deletes anything. Two consequences worth knowing:
@@ -157,6 +157,18 @@ _UOM_DDL = """
         deleted_at timestamptz NULL
     )
 """
+# A product group → unit dependency matrix, read by «Мэппинги». The pair is the
+# key: a group may offer several units, but a unit not listed here is invalid.
+_PRODUCTS_DDL = """
+    CREATE TABLE IF NOT EXISTS "{schema}".products (
+        product_group_id uuid NOT NULL REFERENCES "{schema}".product_groups (id),
+        uom_id uuid NOT NULL REFERENCES "{schema}".uom (id),
+        created_at timestamptz NOT NULL DEFAULT now(),
+        updated_at timestamptz NULL,
+        deleted_at timestamptz NULL,
+        PRIMARY KEY (product_group_id, uom_id)
+    )
+"""
 
 
 def _ddl(schema: str) -> tuple[str, ...]:
@@ -169,6 +181,7 @@ def _ddl(schema: str) -> tuple[str, ...]:
         _MAPPINGS_DDL.format(schema=schema),
         _PRODUCT_GROUPS_DDL.format(schema=schema),
         _UOM_DDL.format(schema=schema),
+        _PRODUCTS_DDL.format(schema=schema),
     )
 
 
@@ -292,6 +305,24 @@ def _demo_rows(schema: str) -> tuple[tuple[str, dict[str, object]], ...]:
     """
     for key, shortname in (("ton", "т"), ("piece", "шт"), ("cubic", "м³")):
         statements.append((uom_sql, {"id": _UOM_IDS[key], "shortname": shortname}))
+    product_sql = f"""
+        INSERT INTO "{schema}".products (product_group_id, uom_id)
+        VALUES (:product_group_id, :uom_id)
+        ON CONFLICT (product_group_id, uom_id) DO NOTHING
+    """
+    product_pairs = (
+        ("ammonia", "ton"),
+        ("ammonia", "piece"),
+        ("urea", "ton"),
+        ("soda", "ton"),
+    )
+    for group, uom in product_pairs:
+        statements.append(
+            (
+                product_sql,
+                {"product_group_id": _PRODUCT_GROUP_IDS[group], "uom_id": _UOM_IDS[uom]},
+            )
+        )
     return tuple(statements)
 
 

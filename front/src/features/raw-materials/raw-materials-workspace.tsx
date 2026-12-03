@@ -204,10 +204,11 @@ const RAW_USER_DEFAULTS: AddRecordValues = {
 function rawUserFields(assets: ReferenceOption[]): AddRecordField[] {
     return [
         {
-            kind: "text",
+            kind: "user",
             key: "email",
             label: "Email",
-            autoComplete: "off",
+            projectKey: "raw_materials",
+            placeholder: "Email или ФИО",
         },
         { kind: "text", key: "fullname", label: "ФИО" },
         {
@@ -826,7 +827,7 @@ function SectionContent({
             email: String(values.email ?? "")
                 .trim()
                 .toLowerCase(),
-            fullname: String(values.fullname ?? "").trim(),
+            fullname: String(values.fullname ?? "").trim() || null,
             role,
             // An admin implicitly covers every asset — no explicit grant.
             assetNames: role === "asset_worker" ? assetNames : [],
@@ -840,7 +841,8 @@ function SectionContent({
         if (!isValidEmail(String(values.email ?? ""))) {
             return "Проверьте формат адреса электронной почты.";
         }
-        if (!String(values.fullname ?? "").trim()) return "Укажите ФИО.";
+        if (values.emailCustom !== true && !String(values.fullname ?? "").trim())
+            return "Укажите ФИО.";
         if (values.role === "asset_worker") {
             const assetNames = Array.isArray(values.assetNames) ? values.assetNames : [];
             if (assetNames.length === 0)

@@ -26,7 +26,7 @@ export function AppHeader({
     onOpenProfile,
     supportMail,
 }: AppHeaderProps) {
-    const fullname = user.name ?? "";
+    const fullname = user.name?.trim() || user.email || "";
     const email = user.email ?? "";
     const initials = user.name
         ? user.name

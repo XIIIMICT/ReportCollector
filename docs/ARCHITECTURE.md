@@ -204,7 +204,7 @@ Nothing else is persisted: the selected version, the report month and the grid's
 
 ## API (back, prefix `/api`)
 
-- `auth`: `POST /auth/login`, `POST /auth/users/{id}/password`, `GET/PATCH /me`.
+- `auth`: `POST /auth/login`, `POST /auth/users/{id}/password`, `GET/PATCH /me`, `GET /users/suggest?project=&q=&limit=` (project-admin only: existing app users sorted by full name, active members excluded, inactive links included for reactivation).
 - `raw-materials` (all require a signed identity):
   - Reads: `GET /meta`, `/movement?report_month=`, `/movement/meta`, `/movement/snapshot/{id}`, `/prices`, `/raw-materials`, `/assets`, `/delivery-bases`, `/users`.
   - Edits: `PATCH /movement`, `PATCH /prices` (cell batches → `cell:changed` into the room), dictionary CRUD (admin). A «Пользователи» membership is a `role` (`admin` | `asset_worker` | `blocked`); the old `isAdmin`/`isActive` fields still write (and are derived from the role), `blocked` keeps the member out, and an asset worker without a single grant is denied the project outright.

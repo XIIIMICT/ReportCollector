@@ -229,7 +229,13 @@ const EMPTY_EXPORT_STATE: ExportState = { pending: false, rowCount: 0, onExport:
 type KppkRow = KppkProductPositionRow | KppkRawRow | KppkOrgRow | KppkUserRow;
 
 const USER_FIELDS: AddRecordField[] = [
-    { key: "email", label: "Email", kind: "text" },
+    {
+        key: "email",
+        label: "Email",
+        kind: "user",
+        projectKey: "kppk",
+        placeholder: "Email или ФИО",
+    },
     { key: "fullname", label: "ФИО", kind: "text" },
     {
         key: "role",
@@ -1050,7 +1056,7 @@ function KppkSection({
                     validate={(values) =>
                         !z.email().safeParse(trimmedText(values.email)).success
                             ? "Введите корректный email."
-                            : !trimmedText(values.fullname)
+                            : values.emailCustom !== true && !trimmedText(values.fullname)
                               ? "Введите ФИО."
                               : null
                     }
@@ -1059,7 +1065,7 @@ function KppkSection({
                             await enqueueMutation(() =>
                                 createKppkUser({
                                     email: trimmedText(values.email).toLowerCase(),
-                                    fullname: trimmedText(values.fullname),
+                                    fullname: trimmedText(values.fullname) || null,
                                     role: String(values.role ?? "admin"),
                                 }),
                             );

@@ -152,7 +152,11 @@ export function ProfileModal({ isOpen, user, onOpenChange, onProfileSaved }: Pro
                                 value={theme ?? selectedTheme}
                                 onChange={handleThemeChange}
                             />
-                            <TextField fullWidth value={user.name ?? ""} isDisabled>
+                            <TextField
+                                fullWidth
+                                value={user.name?.trim() || user.email || ""}
+                                isDisabled
+                            >
                                 <Label>ФИО</Label>
                                 <InputGroup fullWidth variant="secondary">
                                     <InputGroup.Input autoComplete="name" />

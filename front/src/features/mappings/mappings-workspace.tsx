@@ -380,6 +380,7 @@ export function MappingsWorkspace({
                 {selectedTab ? (
                     isUsersTab ? (
                         <MappingsUsersSection
+                            currentUserEmail={user.email ?? ""}
                             headerPinned={headerPinned}
                             rowHeight={rowHeight}
                             showServiceColumns={showServiceColumns}
