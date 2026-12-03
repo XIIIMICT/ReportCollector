@@ -1749,11 +1749,8 @@ export interface ProductGroupMappingCreateRequest {
      * @format uuid
      */
     productGroupId: string;
-    /**
-     * Uomid
-     * @format uuid
-     */
-    uomId: string;
+    /** Uomid */
+    uomId?: string | null;
     /**
      * Uservalue
      * @minLength 1
@@ -1801,11 +1798,8 @@ export interface ProductGroupMappingRowRead {
     productGroupId: string;
     /** Productgroupname */
     productGroupName: string;
-    /**
-     * Uomid
-     * @format uuid
-     */
-    uomId: string;
+    /** Uomid */
+    uomId: string | null;
     /** Uomshortname */
     uomShortname: string;
     /**

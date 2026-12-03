@@ -39,7 +39,7 @@ class ProductGroupMapping(UpdaterDisplay, table=True):
     id: UUID = Field(default_factory=uuid4, primary_key=True)
     user_value: str = Field(sa_column=Column(Text, nullable=False))
     product_group_id: UUID = Field(sa_column=Column(Uuid, nullable=False))
-    uom_id: UUID = Field(sa_column=Column(Uuid, nullable=False))
+    uom_id: UUID | None = Field(default=None, sa_column=Column(Uuid, nullable=True))
     org_id: UUID = Field(sa_column=Column(Uuid, nullable=False))
     period_start: date = Field(sa_column=Column(Date, nullable=False))
     period_end: date = Field(sa_column=Column(Date, nullable=False))

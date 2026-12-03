@@ -98,6 +98,9 @@ function draftRow(draft: MappingDraft): GridRow {
         changedFields: [],
         isDeleted: false,
         isPlaceholder: true,
+        // Unit depends on the reference group; lock it with a hint until one
+        // is chosen (same pattern as logistics' vehicle type).
+        ...(draft.productGroupId ? {} : { lockedCells: ["uomId"] }),
     };
 }
 
@@ -314,6 +317,7 @@ export function MappingsRowsSection({
                     );
                 }
             }
+            if (!row.productGroupId) gridRow.lockedCells = ["uomId"];
             return gridRow;
         });
     }, [data, options, remoteCellValues]);
@@ -349,7 +353,6 @@ export function MappingsRowsSection({
             if (
                 !next.userValue.trim() ||
                 !next.productGroupId ||
-                !next.uomId ||
                 !next.orgId ||
                 !next.periodStart ||
                 !next.periodEnd
@@ -364,7 +367,7 @@ export function MappingsRowsSection({
                 await createMappingRow({
                     userValue: next.userValue.trim(),
                     productGroupId: next.productGroupId,
-                    uomId: next.uomId,
+                    uomId: next.uomId || null,
                     orgId: next.orgId,
                     periodStart: next.periodStart,
                     periodEnd: next.periodEnd,

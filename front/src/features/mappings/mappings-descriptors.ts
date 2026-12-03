@@ -37,6 +37,14 @@ export function mappingsRowDescriptors(
             options: uom,
             optionsForRow: uomOptionsForRow,
             displayKey: "uomShortname",
+            emptyLabel: "Не задано",
+            allowsNull: true,
+            // The same hint/tooltip pattern as logistics' dependent vehicle
+            // cell: until a reference group is chosen there is no unit to pick.
+            cellTitle: (row: Record<string, unknown>) =>
+                String(row.productGroupId ?? "")
+                    ? undefined
+                    : "Сначала выберите справочное значение (номенклатурную группу).",
         },
         {
             key: "orgId",
@@ -80,6 +88,7 @@ export function mappingDisplayPatch(
     };
     const displayKey = displayKeys[field];
     if (displayKey === undefined) return {};
+    if (!value) return { [displayKey]: "" };
     const option = options[field as "productGroupId" | "uomId" | "orgId"]?.find(
         (item) => item.value === value,
     );
