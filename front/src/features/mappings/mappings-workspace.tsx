@@ -72,14 +72,14 @@ const TABS: readonly Tab[] = [
     {
         id: "mappingsRows",
         section: "mappingsRows",
-        label: "Мэппинги групп продукции",
+        label: "Мэппинги номенклатурных групп",
         reportMonth: null,
         load: undefined,
     },
     {
         id: "mappingsProductGroups",
         section: "mappingsProductGroups",
-        label: "Группы продукции",
+        label: "Номенклатурные группы",
         reportMonth: null,
         separatorBefore: true,
         load: () => loadDictionary(getMappingsProductGroups),
@@ -94,7 +94,7 @@ const TABS: readonly Tab[] = [
     {
         id: "mappingsOrgs",
         section: "mappingsOrgs",
-        label: "Организации",
+        label: "Активы",
         reportMonth: null,
         load: () => loadDictionary(getMappingsOrgs),
     },

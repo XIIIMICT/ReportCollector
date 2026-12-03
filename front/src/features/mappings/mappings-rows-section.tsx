@@ -180,7 +180,11 @@ export function MappingsRowsSection({
     const { data: products } = useAsyncData(() => getMappingsProducts(), []);
 
     const groupOptions = useMemo<SelectOption[]>(
-        () => (groups?.rows ?? []).map((row) => ({ value: row.id, label: row.name })),
+        () =>
+            (groups?.rows ?? []).map((row) => ({
+                value: row.id,
+                label: `${row.name} (${row.code})`,
+            })),
         [groups],
     );
     const uomOptions = useMemo<SelectOption[]>(

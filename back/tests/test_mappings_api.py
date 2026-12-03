@@ -61,7 +61,7 @@ async def test_dictionaries_are_admin_only_and_external(client: AsyncClient) -> 
 async def test_create_reads_dictionary_labels(client: AsyncClient) -> None:
     row = await create(client)
     assert row["userValue"] == "Аммиак / БСК"
-    assert row["productGroupName"] == "Аммиак"
+    assert row["productGroupName"] == "Аммиак (001)"
     assert row["uomShortname"] == "т"
     assert row["orgPrefixRu"] == "БСК"
     assert row["periodStart"] == "2026-01-01"
@@ -116,7 +116,7 @@ async def test_cell_edit_validates_the_period_and_is_undoable(client: AsyncClien
         json={"field": "productGroupId", "value": GROUP_2},
     )
     assert patched.status_code == 200, patched.text
-    assert patched.json()["productGroupName"] == "Карбамид"
+    assert patched.json()["productGroupName"] == "Карбамид (002)"
 
     state = await client.get("/api/mappings/rows/undo-state", headers=ADMIN_HEADERS, params={"session_id": SESSION})
     assert state.json()["canUndo"] is True
@@ -159,7 +159,7 @@ async def test_delete_removes_the_row(client: AsyncClient) -> None:
     assert view.json()["rows"] == []
 
 
-async def test_periods_must_not_even_touch_for_the_same_group(client: AsyncClient) -> None:
+async def test_periods_must_not_even_touch_for_the_same_org(client: AsyncClient) -> None:
     first = await create(client, periodStart="2026-01-01", periodEnd="2026-06-01")
     touching = await client.post(
         "/api/mappings/rows",
@@ -171,9 +171,18 @@ async def test_periods_must_not_even_touch_for_the_same_group(client: AsyncClien
 
     separate = await create(client, periodStart="2026-06-02", periodEnd="2026-12-31")
     assert separate["id"] != first["id"]
+    # The business key is the ACTIVE, not the product group: another org may
+    # use the same user value and dates.
+    other_org = await create(
+        client,
+        periodStart="2026-01-01",
+        periodEnd="2026-06-01",
+        orgId="00000000-0000-0000-0000-000000000102",
+    )
+    assert other_org["orgId"] == "00000000-0000-0000-0000-000000000102"
 
     view = await client.get("/api/mappings/rows", headers=ADMIN_HEADERS)
-    assert len(view.json()["rows"]) == 2
+    assert len(view.json()["rows"]) == 3
 
     # Editing an existing row to touch its neighbour is refused too.
     patched = await client.patch(
@@ -254,6 +263,12 @@ async def test_users_are_admin_only_and_support_role_changes(client: AsyncClient
         json={"fullname": "Другое имя"},
     )
     assert self_name.status_code == 400
+    foreign_name = await client.patch(
+        f"/api/mappings/users/{user_id}",
+        headers=ADMIN_HEADERS,
+        json={"fullname": "Другое имя"},
+    )
+    assert foreign_name.status_code == 400
 
     deleted = await client.delete(
         f"/api/mappings/users/{user_id}",

@@ -142,6 +142,7 @@ _MAPPINGS_DDL = """
 _PRODUCT_GROUPS_DDL = """
     CREATE TABLE IF NOT EXISTS "{schema}".product_groups (
         id uuid PRIMARY KEY,
+        code text NOT NULL UNIQUE,
         name text NOT NULL UNIQUE,
         created_at timestamptz NOT NULL DEFAULT now(),
         updated_at timestamptz NULL,
@@ -290,15 +291,15 @@ def _demo_rows(schema: str) -> tuple[tuple[str, dict[str, object]], ...]:
             )
         )
     group_sql = f"""
-        INSERT INTO "{schema}".product_groups (id, name) VALUES (:id, :name)
+        INSERT INTO "{schema}".product_groups (id, code, name) VALUES (:id, :code, :name)
         ON CONFLICT (id) DO NOTHING
     """
-    for key, name in (
-        ("ammonia", "Аммиак"),
-        ("urea", "Карбамид"),
-        ("soda", "Сода кальцинированная"),
+    for key, code, name in (
+        ("ammonia", "001", "Аммиак"),
+        ("urea", "002", "Карбамид"),
+        ("soda", "003", "Сода кальцинированная"),
     ):
-        statements.append((group_sql, {"id": _PRODUCT_GROUP_IDS[key], "name": name}))
+        statements.append((group_sql, {"id": _PRODUCT_GROUP_IDS[key], "code": code, "name": name}))
     uom_sql = f"""
         INSERT INTO "{schema}".uom (id, shortname) VALUES (:id, :shortname)
         ON CONFLICT (id) DO NOTHING
@@ -336,6 +337,15 @@ async def run(schema: str) -> dict[str, int]:
         await conn.execute(text(f'CREATE SCHEMA IF NOT EXISTS "{schema}"'))
         for statement in _ddl(schema):
             await conn.execute(text(statement))
+        # A table created by an older fixture may already exist without `code`;
+        # add it in place (dev/CI only) so the app's reader works after an
+        # upgrade without dropping the operator's demo rows.
+        await conn.execute(text(f'ALTER TABLE "{schema}".product_groups ADD COLUMN IF NOT EXISTS code text'))
+        for code, key in (("001", "ammonia"), ("002", "urea"), ("003", "soda")):
+            await conn.execute(
+                text(f'UPDATE "{schema}".product_groups SET code = :code WHERE id = :id AND code IS NULL'),
+                {"code": code, "id": _PRODUCT_GROUP_IDS[key]},
+            )
         for statement, params in _demo_rows(schema):
             result = await conn.execute(text(statement), params)
             inserted += result.rowcount or 0

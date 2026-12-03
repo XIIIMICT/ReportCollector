@@ -217,7 +217,7 @@ value to a product group, unit of measure and organization over a date period.
 
 - **Main table** `m_product_group_mappings` (created by
   `0046_mappings_product_group_mappings`; head is now
-  `0047_timestamps_default_and_mapping_scope`): `user_value` (text,
+  `0048_mapping_scope_by_org`): `user_value` (text,
   NOT NULL), `product_group_id` → `dict.product_groups(id, name)`, `uom_id` →
   `dict.uom(id, shortname)`, `org_id` → `dict.orgs(id, prefix_ru)` — like
   «Логистика», the only organization field used here is `prefix_ru`, both in
@@ -226,9 +226,10 @@ value to a product group, unit of measure and organization over a date period.
   (`date`, `period_end > period_start`) and the audit trio `created_at` /
   `updated_at` / `updater_user_id` → `app_users.id`. `id` stays the PK (journals,
   leases, REST and undo key on it), while
-  `(user_value, product_group_id, period_start, period_end)` is UNIQUE. For the
-  same `user_value` + `product_group_id`, a new or edited period must not even
-  TOUCH another period (inclusive comparison; the edited row is excluded). All
+  `(user_value, org_id, period_start, period_end)` is UNIQUE. For the same
+  `user_value` + `org_id` (the ACTIVE, not the reference product group), a new or
+  edited period must not even TOUCH another period (inclusive comparison; the
+  edited row is excluded). All
   `created_at`/`updated_at` columns in the app now have `server_default now()`.
   The migration inserts the `mappings` project row idempotently and FAILS with
   a Russian message when any of the three `dict` tables is absent:
@@ -241,7 +242,11 @@ value to a product group, unit of measure and organization over a date period.
   plus a warning banner, while an existing EMPTY table stays empty
   (`external`, no rows). `back/dicts.sql` documents the expected shape;
   `just seed-dev-dict` creates `product_groups`/`uom` alongside the logistics
-  tables in dev/CI only. `dict.products` is the third «Мэппинги» table: a
+  tables in dev/CI only. `dict.product_groups` also carries a `code`; the UI
+  calls the tab «Номенклатурные группы», shows columns «Код»/«Наименование», and
+  labels a group as «Наименование (код)» in the mapping grid and its picker. The
+  organizations tab is «Активы» with a single «Аббревиатура» (`prefix_ru`) column.
+  `dict.products` is the third «Мэппинги» table: a
   `(product_group_id, uom_id)` pair matrix. The unit picker offers ONLY units
   listed for the selected group (the `dict.products` fallback list is used when
   the table is absent), and the server rejects a pair that is not listed — the

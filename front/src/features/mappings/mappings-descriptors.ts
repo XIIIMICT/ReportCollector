@@ -2,7 +2,7 @@ import type { ColumnDescriptor, SelectOption } from "@/shared/grid/grid-config";
 import { text } from "@/shared/grid/grid-config-descriptors";
 
 /**
- * Columns of «Мэппинги групп продукции».
+ * Columns of «Мэппинги номенклатурных групп».
  *
  * The three reference cells are UUIDs in the row but labels on screen: the
  * server resolves them from `dict` and sends the display text in a sibling

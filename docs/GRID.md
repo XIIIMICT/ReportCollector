@@ -98,6 +98,8 @@ Native fullscreen is always attempted. Keyboard Lock is optional: when granted, 
 - Each row is a `GridRow`: id, `rowState` (`unchanged|new|deleted`), `changedFields`, `isDeleted`, `canonicalCells` (canonical cell keys), `isPlaceholder` (the trailing «добавить запись» row; the users dictionaries have none), `highlightCalculatedInPlaceholder` (a draft that PREVIEWS computed values keeps their green «do not fill me» tint in the add-row — only the «Ставки» draft sets it; a plain add-row has no computed values yet and stays neutral). Its row-header button shows **«+» instead of a number** («Добавить строку» tooltip) — same as the renovation plan grid.
 - **Users are created through a dialog, not the placeholder row.** The `users` dictionaries of both projects (and only they) create records through the shared `AddRecordModal` (`front/src/shared/ui/add-record-modal.tsx`) opened by the «Добавить пользователя» action-bar button (the same `Plus` icon as every other dictionary). The trailing placeholder row is not rendered for `users`. The modal's fields are role-dependent: in «Ремонт» the role picker drives which fields show — the «Дирекция» for `block_owner`/`asset_worker`, the «Активы» picker only for `asset_worker` (admin/approver/blocked implicitly cover no grants, so they show neither); in «Сырьё», «КППК» and «Логистика» the «Активы» picker shows only for `asset_worker`, and a new member is created «Заблокирован» until the role is chosen. The modal validates (email/ФИО/role/block/assets) and keeps itself open with the message on failure; a successful create refreshes the grid and offers Ctrl+Z (the server journals it like any dictionary create).
 
+In every users grid the ФИО column is `readOnly`: the name is set only in the add-user dialog (or provisioned by Keycloak), and the backend PATCH rejects a full-name change too.
+
 Across ALL projects the email field is now a shared `ComboBox` (`allowsCustomValue`) backed by `GET /api/users/suggest?project=<key>&q=` — every app user sorted by full name, active members of the current project excluded, inactive links included so selecting one reactivates it instead of duplicating the membership. Options read «ФИО (email)» but their `textValue` is the bare email, so the closed input shows only the address. Selecting an option fills the ФИО field from that user's record and makes it read-only; typing a custom email leaves ФИО editable and OPTIONAL (`app_users.name` is nullable, and the header/profile fall back to the email). «Отменить» and «Добавить» sit in one HeroUI `ButtonGroup` in every add-record modal. User dictionaries are ordered by full name (email as the fallback) on the server.
 - **A membership is a ROLE, not an access flag.** «Сырьё», «КППК», «Ремонт» and «Логистика» edit the role inline and the server derives `is_active` from it: «Заблокирован» (or blocked in the renovation enum) is the off state, a new member is created blocked, and only a blocked member can be deleted. The dependent cells stay LOCKED (`row.lockedCells` + the `data-cell-hint` HeroUI tooltip): «Активы» for every role except «Работник на активе»/«Сотрудник актива», and in «Ремонте» the «Дирекция» for every role except the block roles. The «Заблокирован» option is rendered in the danger color in every grid's role editor and every create dialog (`SelectOption.danger` → `SmartSelectOption.danger` → the `text-danger` class).
 - Default sort: raw-material items first, then assets; placeholder/deleted always at the end (`placeholderLastCellCompare`).
@@ -405,6 +407,12 @@ A split-screen tab (≈ half a desktop) triggers the compact shell; one `@media 
 - Stats come from `GridViewStats` (grid → `onViewStatsChange`): `totalRows`, `filteredRows`, `totalCols`, `filtersApplied`, `immutableCols`, `calculatedCols`, `editableCols`. `filtersApplied` is read from the `beforefilterapply` event's `collection` (empty → cleared). Re-measured on `aftersourceset`/`viewportscroll`/`columnresize`, and on `beforefilterapply` (setTimeout 0 — revo-grid has no public after-filter event; filtering trims the data store synchronously). The selection label is the `onSelectionChange` payload, reported straight from the grid to the workspace (`onSelectionLabelChange`) — no presence echo needed, so it works offline.
 - **Ремонт footer order:** the `FormStatus` summary, then — only while an Excel load runs — the detached-load `FooterProgress` bar (`.table-footer__progress`: bounded at 20em, narrowing to 10em below `sm` where the view label collapses; the stage caption and the percentage sit above the track; centered on the footer itself — the status and the action bar take equal side tracks, so the bar holds the panel's center instead of the gap their content leaves — and it never shrinks out of sight: just above `lg`, where the full action bar needs more than its half, the bar gives exactly that width back rather than covering the buttons; indeterminate until the server sizes the job), then the action bar (undo/redo/copy/paste/export/add/delete/submit/approve — fullscreen stays on the view strip; the version picker lives in the toolbar). Only below `sm`, where the bar narrows to 10em, does the form status collapse to its badge (`.form-status__body` is hidden, the tooltip stays), giving the load the width; elsewhere the status keeps its lines and ellipsizes them (`.form-status__presence`/`__selection`/`__rows`) when its half is tighter than the text — the tooltip still has the full list and numbers. The form selection is the same `SectionTabs` strip as «Сырьё»: «Пообъектный план» first, then the reference dictionaries after a `Tabs.Separator` (enterprises and the five catalogs), then «Пользователи» after its own separator — a single-section (non-admin) user gets no strip. It sits **after** the version picker and the «Блок» filter; those two stay mounted and collapse (width + margin + opacity) when the section changes, so the toolbar settles instead of popping. The «Все блоки» filter is a content-sized `SearchAutocomplete` (variant secondary, the same `.search-autocomplete-popover`; a raw HeroUI `Select` double-opened here); the asset filter is a normal column-header filter on «Предприятие», not a toolbar control.
 
+- **Column-resize logging.** To collect new default widths, drag a boundary and
+  release it: the shared `DataGrid` prints one `[column-resize]` line to the
+  browser console per finished drag with `{"section", "columns":[{"prop","width"}]}`
+  (both the custom drag path and RevoGrid's own `aftercolumnresize`). Copy those
+  lines from DevTools; no per-frame spam is emitted.
+
 ## Misc
 
 - **Tab strip groups: main tables <splitter> dictionaries <splitter> users.** Every admin workspace separates the three groups with `WorkspaceTab.separatorBefore` (a `Tabs.Separator` before the first tab of a group): «Сырьё» — before the first dictionary and before «Пользователи»; «Ремонт» — before «Предприятия» and before «Пользователи»; «КППК» — before «Продуктовые позиции» and before «Пользователи»; «Логистика» — before «Страны» (its main table «Ставки» comes first) and before «Пользователи». A single-row toolbar must keep `table-toolbar` > `table-toolbar__controls` + `ViewStrip` as DIRECT children — wrapping them in `table-toolbar__row` makes the row `flex: 0 0 auto`, the tabs stop filling the width and the «Вид таблицы» cluster no longer sits at the right edge. A filter that belongs beside the tabs uses `ToolbarFilters placement="inline"` (a flex line of its own, before the strip) — the only exception to the direct-children rule; `placement="below"` is the second row of a `--stacked` toolbar (КППК «Реализация»).
@@ -617,9 +625,10 @@ The workspace opens on the main «Ставки» table and continues with three 
 
 ## Мэппинги (`front/src/features/mappings/`)
 
-The workspace opens on the collaborative main table «Мэппинги групп продукции»,
+The workspace opens on the collaborative main table «Мэппинги номенклатурных групп»,
 then a separator, three READ-ONLY projections of the corporate `dict` schema —
-«Группы продукции», «Единицы измерения», «Организации» — then another separator
+«Номенклатурные группы» (columns «Код»/«Наименование»), «Единицы измерения»,
+«Активы» (one «Аббревиатура» column) — then another separator
 and «Пользователи», the admin-edited project dictionary. The project has only
 the administrator role in this phase: the server refuses everybody else, and
 the UI renders a placeholder instead of tabs. The main table has full
@@ -634,7 +643,10 @@ create action and its own undo scope `mappingsUsers/`. Details — `docs/COLLAB.
   «Пользовательское значение» is plain text; the three reference cells are
   `select` editors whose stored value is the UUID while the label comes from
   the row via `displayKey` (`productGroupName`, `uomShortname`, `orgPrefixRu`)
-  — the server resolves it, so a soft-deleted reference keeps its label. The
+  — the server resolves it, so a soft-deleted reference keeps its label. A
+  product-group label reads «Наименование (код)», both in this cell and in the
+  select; business periods are keyed by `user_value` + `org_id`, not by group.
+  The
   trailing draft mirrors the picked label into its own display field, otherwise
   the chosen option stayed invisible until the row was re-read.
   «Начало периода»/«Конец периода» use the generic `date` column kind (the

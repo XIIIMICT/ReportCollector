@@ -1417,6 +1417,8 @@ export interface MappingsOrgRowRead {
  * One immutable `dict.product_groups` option.
  */
 export interface MappingsProductGroupRowRead {
+    /** Code */
+    code: string;
     /** Id */
     id: string;
     /** Name */

@@ -454,15 +454,15 @@ async def _ensure_test_dict(conn) -> None:
         # external schema; the org rows above already serve as «Актив».
         (
             "CREATE TABLE IF NOT EXISTS product_groups "
-            "(id uuid PRIMARY KEY, name text NOT NULL, deleted_at timestamptz NULL)"
+            "(id uuid PRIMARY KEY, code text NOT NULL, name text NOT NULL, deleted_at timestamptz NULL)"
         ),
         ("CREATE TABLE IF NOT EXISTS uom (id uuid PRIMARY KEY, shortname text NOT NULL, deleted_at timestamptz NULL)"),
         (
-            "INSERT INTO product_groups (id, name) VALUES "
-            "('00000000-0000-0000-0000-000000000501', 'Аммиак'), "
-            "('00000000-0000-0000-0000-000000000502', 'Карбамид'), "
-            "('00000000-0000-0000-0000-000000000503', 'Сода кальцинированная'), "
-            "('00000000-0000-0000-0000-000000000504', 'Архивная группа') "
+            "INSERT INTO product_groups (id, code, name) VALUES "
+            "('00000000-0000-0000-0000-000000000501', '001', 'Аммиак'), "
+            "('00000000-0000-0000-0000-000000000502', '002', 'Карбамид'), "
+            "('00000000-0000-0000-0000-000000000503', '003', 'Сода кальцинированная'), "
+            "('00000000-0000-0000-0000-000000000504', '004', 'Архивная группа') "
             "ON CONFLICT (id) DO NOTHING"
         ),
         ("UPDATE product_groups SET deleted_at = now() WHERE id = '00000000-0000-0000-0000-000000000504'"),

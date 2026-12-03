@@ -1788,6 +1788,22 @@ function DataGridInner(
         const onPointerUp = () => {
             if (!drag) return;
             document.body.style.cursor = "";
+            // One log per finished drag so the operator can copy exact widths
+            // from DevTools and hand them over as new defaults. No per-frame
+            // logging: a single drag emits dozens of pointermove events.
+            console.log(
+                "[column-resize]",
+                JSON.stringify({
+                    section: widthKeySection,
+                    columns: drag.targets.map((target) => ({
+                        prop: target.prop,
+                        width:
+                            resizedWidthsRef.current.get(
+                                columnWidthKey(widthKeySection, target.prop),
+                            ) ?? target.startWidth,
+                    })),
+                }),
+            );
             drag = null;
             void refreshHorizontalScrollbar();
         };
@@ -3045,13 +3061,21 @@ function DataGridInner(
                         scheduleUnhideMeasure();
                     }}
                     onAftercolumnresize={(event) => {
+                        const changed: Array<{ prop: string; width: number }> = [];
                         for (const column of Object.values(event.detail)) {
                             if (column?.prop !== undefined && typeof column.size === "number") {
                                 resizedWidthsRef.current.set(
                                     columnWidthKey(widthKeySection, String(column.prop)),
                                     column.size,
                                 );
+                                changed.push({ prop: String(column.prop), width: column.size });
                             }
+                        }
+                        if (changed.length > 0) {
+                            console.log(
+                                "[column-resize]",
+                                JSON.stringify({ section: widthKeySection, columns: changed }),
+                            );
                         }
                         void refreshHorizontalScrollbar();
                         void measureViewport();

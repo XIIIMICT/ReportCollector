@@ -104,6 +104,9 @@ async def update_kppk_user(
     if user_id == editor.id:
         msg = "Нельзя редактировать собственную запись в справочнике пользователей."
         raise KppkValidationError(msg)
+    if request.fullname is not None:
+        message = "ФИО нельзя редактировать в справочнике пользователей."
+        raise KppkValidationError(message)
     project_id = await kppk_project_id(session)
     person = await session.get(User, user_id)
     link = await session.get(UserRole, (user_id, project_id))
