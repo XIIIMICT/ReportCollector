@@ -372,6 +372,7 @@ _TEST_DICT_TABLES = (
     "transport_types_vehicle_types",
     "product_groups",
     "uom",
+    "products",
 )
 
 
@@ -474,6 +475,19 @@ async def _ensure_test_dict(conn) -> None:
             "ON CONFLICT (id) DO NOTHING"
         ),
         ("UPDATE uom SET deleted_at = now() WHERE id = '00000000-0000-0000-0000-000000000604'"),
+        (
+            "CREATE TABLE IF NOT EXISTS products "
+            "(product_group_id uuid NOT NULL, uom_id uuid NOT NULL, deleted_at timestamptz NULL, "
+            "PRIMARY KEY (product_group_id, uom_id))"
+        ),
+        (
+            "INSERT INTO products (product_group_id, uom_id) VALUES "
+            "('00000000-0000-0000-0000-000000000501', '00000000-0000-0000-0000-000000000601'), "
+            "('00000000-0000-0000-0000-000000000501', '00000000-0000-0000-0000-000000000602'), "
+            "('00000000-0000-0000-0000-000000000502', '00000000-0000-0000-0000-000000000601'), "
+            "('00000000-0000-0000-0000-000000000503', '00000000-0000-0000-0000-000000000601') "
+            "ON CONFLICT (product_group_id, uom_id) DO NOTHING"
+        ),
     )
     for statement in statements:
         await conn.execute(text(statement))

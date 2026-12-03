@@ -10,6 +10,7 @@ import {
     getMappingRows,
     getMappingsOrgs,
     getMappingsProductGroups,
+    getMappingsProducts,
     getMappingsUndoState,
     getMappingsUom,
     redoMappingsRows,
@@ -176,6 +177,7 @@ export function MappingsRowsSection({
     const { data: groups } = useAsyncData(() => getMappingsProductGroups(), []);
     const { data: uom } = useAsyncData(() => getMappingsUom(), []);
     const { data: orgs } = useAsyncData(() => getMappingsOrgs(), []);
+    const { data: products } = useAsyncData(() => getMappingsProducts(), []);
 
     const groupOptions = useMemo<SelectOption[]>(
         () => (groups?.rows ?? []).map((row) => ({ value: row.id, label: row.name })),
@@ -193,9 +195,28 @@ export function MappingsRowsSection({
         () => ({ productGroupId: groupOptions, uomId: uomOptions, orgId: orgOptions }),
         [groupOptions, orgOptions, uomOptions],
     );
+    // dict.products is the dependency matrix; the unit picker shows only the
+    // units valid for the row's chosen group (like transport → vehicle in
+    // «Логистика»). An empty matrix means no unit can be chosen, not all of them.
+    const uomIdsByGroup = useMemo(() => {
+        const map = new Map<string, Set<string>>();
+        for (const pair of products?.rows ?? []) {
+            const set = map.get(pair.productGroupId) ?? new Set<string>();
+            set.add(pair.uomId);
+            map.set(pair.productGroupId, set);
+        }
+        return map;
+    }, [products]);
+    const uomOptionsForRow = useCallback(
+        (row: Record<string, unknown>): SelectOption[] => {
+            const allowed = uomIdsByGroup.get(String(row.productGroupId ?? ""));
+            return allowed ? uomOptions.filter((option) => allowed.has(option.value)) : [];
+        },
+        [uomIdsByGroup, uomOptions],
+    );
     const columnDescriptors = useMemo(
-        () => mappingsRowDescriptors(groupOptions, uomOptions, orgOptions),
-        [groupOptions, orgOptions, uomOptions],
+        () => mappingsRowDescriptors(groupOptions, uomOptions, orgOptions, uomOptionsForRow),
+        [groupOptions, orgOptions, uomOptions, uomOptionsForRow],
     );
 
     const selfCellHandlerRef = useRef<(event: CollabCellChanged) => void>(() => {});
@@ -301,6 +322,15 @@ export function MappingsRowsSection({
             // that into the draft too, otherwise a picked option stays invisible
             // in the trailing row until the whole row is re-read from the server.
             const merged = { ...draft, ...patch } as MappingDraft;
+            if ("productGroupId" in patch) {
+                const allowed =
+                    uomIdsByGroup.get(String(patch.productGroupId)) ?? new Set<string>();
+                if (merged.uomId && !allowed.has(merged.uomId)) {
+                    patch.uomId = "";
+                    merged.uomId = "";
+                    merged.uomShortname = "";
+                }
+            }
             const withLabels: Record<string, unknown> = { ...patch };
             for (const field of ["productGroupId", "uomId", "orgId"] as const) {
                 if (field in patch) {
@@ -346,7 +376,7 @@ export function MappingsRowsSection({
             }
             return true;
         },
-        [draft, options, refresh, refreshUndoState],
+        [draft, options, refresh, refreshUndoState, uomIdsByGroup],
     );
 
     const commit = useCallback(

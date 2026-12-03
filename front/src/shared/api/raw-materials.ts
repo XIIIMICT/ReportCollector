@@ -206,7 +206,7 @@ export type CreateDictionaryPayload = {
     name?: string;
     assetIds?: string[];
     email?: string;
-    fullname?: string;
+    fullname?: string | null;
     role?: string;
     isAdmin?: boolean;
     assetNames?: string[];

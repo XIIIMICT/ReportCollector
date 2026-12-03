@@ -1,9 +1,22 @@
 "use client";
 
-import { Button, InputGroup, Label, Modal, Spinner, Switch, TextField } from "@heroui/react";
+import {
+    Button,
+    ButtonGroup,
+    ComboBox,
+    Input,
+    InputGroup,
+    Label,
+    ListBox,
+    Modal,
+    Spinner,
+    Switch,
+    TextField,
+} from "@heroui/react";
 import { Check, Plus, Xmark } from "iconoir-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { suggestProjectUsers, type UserSuggestion } from "@/shared/api/user-suggestions";
 import { SmartSelect } from "@/shared/ui/smart-select";
 import { errorMessage } from "@/shared/ui/text-helpers";
 
@@ -35,6 +48,14 @@ export type AddRecordField =
           label: string;
           placeholder?: string;
           options: AddRecordFieldOption[];
+      }
+    | {
+          /** Email ComboBox backed by all app users of one project. */
+          kind: "user";
+          key: string;
+          label: string;
+          projectKey: string;
+          placeholder?: string;
       }
     | {
           kind: "multi";
@@ -139,7 +160,11 @@ export function AddRecordModal({
                                 field={field}
                                 value={values[field.key]}
                                 isDisabled={isPending}
+                                isReadOnly={values[`${field.key}Locked`] === true}
                                 onChange={(value) => setValue(field.key, value)}
+                                onValuesChange={(partial) =>
+                                    setValues((current) => ({ ...current, ...partial }))
+                                }
                             />
                         ))}
                         {error ? (
@@ -149,22 +174,27 @@ export function AddRecordModal({
                         ) : null}
                     </Modal.Body>
                     <Modal.Footer>
-                        <Button
-                            variant="tertiary"
-                            onPress={() => onOpenChange(false)}
-                            isDisabled={isPending}
-                        >
-                            <Xmark aria-hidden="true" />
-                            Отменить
-                        </Button>
-                        <Button
-                            variant="primary"
-                            onPress={() => void submit()}
-                            isDisabled={isPending}
-                        >
-                            {isPending ? <Spinner color="current" size="sm" /> : <Check />}
-                            {submitLabel}
-                        </Button>
+                        {/* One group for the two mutually exclusive actions —
+                            the same shape as the export dialog and every other
+                            confirm/cancel pair in the app. */}
+                        <ButtonGroup>
+                            <Button
+                                variant="tertiary"
+                                onPress={() => onOpenChange(false)}
+                                isDisabled={isPending}
+                            >
+                                <Xmark aria-hidden="true" />
+                                Отменить
+                            </Button>
+                            <Button
+                                variant="primary"
+                                onPress={() => void submit()}
+                                isDisabled={isPending}
+                            >
+                                {isPending ? <Spinner color="current" size="sm" /> : <Check />}
+                                {submitLabel}
+                            </Button>
+                        </ButtonGroup>
                     </Modal.Footer>
                 </Modal.Dialog>
             </Modal.Container>
@@ -176,12 +206,16 @@ function FieldControl({
     field,
     value,
     isDisabled,
+    isReadOnly,
     onChange,
+    onValuesChange,
 }: {
     field: AddRecordField;
     value: unknown;
     isDisabled: boolean;
+    isReadOnly: boolean;
     onChange: (value: unknown) => void;
+    onValuesChange: (partial: AddRecordValues) => void;
 }) {
     if (field.kind === "boolean") {
         return (
@@ -197,6 +231,18 @@ function FieldControl({
                     {field.label}
                 </Switch.Content>
             </Switch>
+        );
+    }
+
+    if (field.kind === "user") {
+        return (
+            <UserEmailCombo
+                field={field}
+                value={typeof value === "string" ? value : ""}
+                isDisabled={isDisabled}
+                onChange={onChange}
+                onValuesChange={onValuesChange}
+            />
         );
     }
 
@@ -236,6 +282,7 @@ function FieldControl({
             fullWidth
             value={typeof value === "string" ? value : ""}
             isDisabled={isDisabled}
+            isReadOnly={isReadOnly}
             onChange={(next) => onChange(next)}
         >
             <Label>{field.label}</Label>
@@ -246,6 +293,110 @@ function FieldControl({
                 />
             </InputGroup>
         </TextField>
+    );
+}
+
+/**
+ * Email picker shared by every project's add-user dialog.
+ *
+ * The list is loaded from `app_users` (sorted by full name, active members of
+ * THIS project excluded). Options display «ФИО (email)», but `textValue` is the
+ * bare email — so once the popover closes the input shows only the address.
+ * `allowsCustomValue` keeps the old "type an unknown email" workflow; in that
+ * case the full name stays editable and optional.
+ */
+function UserEmailCombo({
+    field,
+    value,
+    isDisabled,
+    onChange,
+    onValuesChange,
+}: {
+    field: Extract<AddRecordField, { kind: "user" }>;
+    value: string;
+    isDisabled: boolean;
+    onChange: (value: unknown) => void;
+    onValuesChange: (partial: AddRecordValues) => void;
+}) {
+    const [inputValue, setInputValue] = useState(value);
+    const [options, setOptions] = useState<UserSuggestion[]>([]);
+    const [loading, setLoading] = useState(false);
+    const chosenEmailRef = useRef<string | null>(null);
+
+    useEffect(() => setInputValue(value), [value]);
+
+    useEffect(() => {
+        if (isDisabled) return;
+        const controller = new AbortController();
+        const timer = setTimeout(async () => {
+            setLoading(true);
+            try {
+                setOptions(
+                    await suggestProjectUsers(field.projectKey, inputValue, controller.signal),
+                );
+            } catch {
+                if (!controller.signal.aborted) setOptions([]);
+            } finally {
+                if (!controller.signal.aborted) setLoading(false);
+            }
+        }, 180);
+        return () => {
+            controller.abort();
+            clearTimeout(timer);
+        };
+    }, [field.projectKey, inputValue, isDisabled]);
+
+    return (
+        <ComboBox
+            fullWidth
+            allowsCustomValue
+            isDisabled={isDisabled}
+            inputValue={inputValue}
+            onInputChange={(next) => {
+                setInputValue(next);
+                if (next === chosenEmailRef.current) return;
+                chosenEmailRef.current = null;
+                onChange(next);
+                onValuesChange({ fullname: "", fullnameLocked: false, emailCustom: true });
+            }}
+            onSelectionChange={(key) => {
+                if (key === null) return;
+                const picked = options.find((option) => option.email === String(key));
+                if (!picked) return;
+                chosenEmailRef.current = picked.email;
+                setInputValue(picked.email);
+                onChange(picked.email);
+                onValuesChange({
+                    email: picked.email,
+                    fullname: picked.fullname,
+                    fullnameLocked: true,
+                    emailCustom: false,
+                });
+            }}
+        >
+            <Label>{field.label}</Label>
+            <ComboBox.InputGroup>
+                <Input placeholder={field.placeholder ?? "Email или ФИО"} />
+                <ComboBox.Trigger />
+            </ComboBox.InputGroup>
+            <ComboBox.Popover>
+                <ListBox
+                    renderEmptyState={() => (
+                        <div className="text-muted p-3 text-sm">
+                            {loading ? "Поиск…" : "Пользователи не найдены"}
+                        </div>
+                    )}
+                >
+                    {options.map((option) => (
+                        <ListBox.Item key={option.email} id={option.email} textValue={option.email}>
+                            {option.fullname
+                                ? `${option.fullname} (${option.email})`
+                                : option.email}
+                        </ListBox.Item>
+                    ))}
+                </ListBox>
+            </ComboBox.Popover>
+        </ComboBox>
     );
 }
 

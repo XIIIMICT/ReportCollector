@@ -23,6 +23,14 @@ class CurrentUserRead(BaseModel):
     access: list[ProjectAccessRead]
 
 
+class UserSuggestionRead(BaseModel):
+    """An existing app user offered in a project's «Добавить пользователя» dialog."""
+
+    id: str
+    email: str
+    fullname: str
+
+
 class ProjectAccessCheckRead(BaseModel):
     """Result of a self-requested project membership (see request_project_access)."""
 

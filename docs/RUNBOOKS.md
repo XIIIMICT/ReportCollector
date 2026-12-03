@@ -236,7 +236,7 @@ decisions, not part of this runbook's automatic behavior.
 it builds the `prod` image, creates two throwaway schemas in the disposable CI
 Postgres, seeds the dict fixture into the throwaway dict schema, runs the same
 preflight + `python -m migrations.upgrade` to `head`, asserts
-`alembic current` is `0046_mappings_product_group_mappings` (verified `alembic heads`), and drops both schemas in
+`alembic current` is `0047_timestamps_default_and_mapping_scope` (verified `alembic heads`), and drops both schemas in
 a `finally`/`trap`. The local target is explicitly confirmed with
 `ALLOW_LOCAL_DB=1` **because it is the disposable CI compose postgres**. It
 never touches the shared `rc` schema, any persistent database or a
@@ -292,7 +292,7 @@ logistics ones plus `product_groups`/`uom`) and demo rows with
 `ON CONFLICT DO NOTHING`; it never drops or alters anything, but its tables must
 be dropped before real corporate dumps are loaded. It is **local / disposable
 CI only, never prod** — migrations `0035_logistics_rates` and
-`0046_mappings_product_group_mappings` (plus every rates/mappings read) need
+`0047_timestamps_default_and_mapping_scope` (plus every rates/mappings read) need
 those tables. Run it **before** `migrate-docker` on a fresh stand.
 `seed-docker-data` creates the five projects, assets/raw-material links,
 two movement periods, price rows, users and the small renovation plan; re-runs

@@ -159,6 +159,48 @@ async def test_delete_removes_the_row(client: AsyncClient) -> None:
     assert view.json()["rows"] == []
 
 
+async def test_periods_must_not_even_touch_for_the_same_group(client: AsyncClient) -> None:
+    first = await create(client, periodStart="2026-01-01", periodEnd="2026-06-01")
+    touching = await client.post(
+        "/api/mappings/rows",
+        headers=ADMIN_HEADERS,
+        json=payload(periodStart="2026-06-01", periodEnd="2026-12-31"),
+    )
+    assert touching.status_code == 400
+    assert "пересека" in touching.json()["detail"]
+
+    separate = await create(client, periodStart="2026-06-02", periodEnd="2026-12-31")
+    assert separate["id"] != first["id"]
+
+    view = await client.get("/api/mappings/rows", headers=ADMIN_HEADERS)
+    assert len(view.json()["rows"]) == 2
+
+    # Editing an existing row to touch its neighbour is refused too.
+    patched = await client.patch(
+        f"/api/mappings/rows/{first['id']}",
+        headers=ADMIN_HEADERS,
+        params={"session_id": SESSION},
+        json={"field": "periodEnd", "value": "2026-06-02"},
+    )
+    assert patched.status_code == 400
+
+
+async def test_unit_must_belong_to_the_selected_group(client: AsyncClient) -> None:
+    # GROUP (Аммиак) allows т and шт, but not м³.
+    invalid = await client.post(
+        "/api/mappings/rows",
+        headers=ADMIN_HEADERS,
+        json=payload(uomId="00000000-0000-0000-0000-000000000603"),
+    )
+    assert invalid.status_code == 400
+    assert "единица" in invalid.json()["detail"]
+
+    products = await client.get("/api/mappings/dictionaries/products", headers=ADMIN_HEADERS)
+    assert products.status_code == 200, products.text
+    assert products.json()["source"] == "external"
+    assert (GROUP, UOM) in {(row["productGroupId"], row["uomId"]) for row in products.json()["rows"]}
+
+
 async def test_users_are_admin_only_and_support_role_changes(client: AsyncClient) -> None:
     forbidden = await client.get("/api/mappings/users", headers=VIEWER_HEADERS)
     assert forbidden.status_code == 403
@@ -206,6 +248,12 @@ async def test_users_are_admin_only_and_support_role_changes(client: AsyncClient
         json={"role": "blocked"},
     )
     assert self_edit.status_code == 400
+    self_name = await client.patch(
+        f"/api/mappings/users/{me['id']}",
+        headers=ADMIN_HEADERS,
+        json={"fullname": "Другое имя"},
+    )
+    assert self_name.status_code == 400
 
     deleted = await client.delete(
         f"/api/mappings/users/{user_id}",

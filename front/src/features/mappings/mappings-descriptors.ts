@@ -14,6 +14,7 @@ export function mappingsRowDescriptors(
     productGroups: SelectOption[],
     uom: SelectOption[],
     orgs: SelectOption[],
+    uomOptionsForRow: (row: Record<string, unknown>) => SelectOption[],
 ): ColumnDescriptor[] {
     return [
         { ...text("userValue", "Пользовательское значение", 320), pinned: true },
@@ -31,6 +32,7 @@ export function mappingsRowDescriptors(
             width: 190,
             kind: "select",
             options: uom,
+            optionsForRow: uomOptionsForRow,
             displayKey: "uomShortname",
         },
         {

@@ -46,7 +46,13 @@ const SECTION = "mappingsUsers";
 const USER_FIELDS = ["fullname", "role"] as const;
 
 const ADD_FIELDS: AddRecordField[] = [
-    { kind: "text", key: "email", label: "Email", placeholder: "user@example.ru" },
+    {
+        kind: "user",
+        key: "email",
+        label: "Email",
+        projectKey: "mappings",
+        placeholder: "Email или ФИО",
+    },
     { kind: "text", key: "fullname", label: "ФИО" },
     {
         kind: "select",
@@ -67,6 +73,7 @@ type ExportState = {
 };
 
 export function MappingsUsersSection({
+    currentUserEmail,
     headerPinned,
     rowHeight,
     showServiceColumns,
@@ -82,6 +89,8 @@ export function MappingsUsersSection({
     onExportState,
     onRoomChange,
 }: {
+    /** Own row is never editable, locally or on the server. */
+    currentUserEmail: string;
     headerPinned: boolean;
     rowHeight: number;
     showServiceColumns: boolean;
@@ -194,10 +203,18 @@ export function MappingsUsersSection({
                 for (const field of USER_FIELDS) {
                     gridRow.canonicalCells[field] = `app_users/${row.id}/${field}`;
                 }
-                gridRow.lockedCells = ["email"];
+                // Self-edit is forbidden everywhere: lock BOTH editable cells
+                // and mark the row read-only so the editor never opens.
+                if (row.email.toLowerCase() === currentUserEmail.toLowerCase()) {
+                    gridRow.readOnlyRow = true;
+                    gridRow.lockedCells = ["email", "fullname", "role"];
+                    gridRow.cellTitle = () => "Нельзя редактировать собственную запись.";
+                } else {
+                    gridRow.lockedCells = ["email"];
+                }
                 return gridRow;
             }),
-        [data],
+        [currentUserEmail, data],
     );
 
     const commit = useCallback(
@@ -353,7 +370,7 @@ export function MappingsUsersSection({
                 validate={(values) =>
                     !z.email().safeParse(trimmedText(values.email)).success
                         ? "Введите корректный email."
-                        : !trimmedText(values.fullname)
+                        : values.emailCustom !== true && !trimmedText(values.fullname)
                           ? "Введите ФИО."
                           : null
                 }
@@ -362,7 +379,7 @@ export function MappingsUsersSection({
                     try {
                         await createMappingsUser({
                             email: trimmedText(values.email),
-                            fullname: trimmedText(values.fullname),
+                            fullname: trimmedText(values.fullname) || null,
                             role: values.role === "blocked" ? "blocked" : "admin",
                         });
                         setCreateOpen(false);

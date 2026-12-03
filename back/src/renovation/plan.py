@@ -100,9 +100,13 @@ class RenovationPlan(UpdaterDisplay, table=True):
     # row lifecycle, undo/redo, imports and recompute alike. It is the plan-level
     # preflight cache token: no count/max over rows, and no app call site to forget.
     revision: int = Field(default=0, sa_column=Column(Integer, nullable=False, server_default="0"))
-    created_at: datetime = Field(default_factory=utc_now, sa_column=Column(DateTime(timezone=True), nullable=False))
+    created_at: datetime = Field(
+        default_factory=utc_now, sa_column=Column(DateTime(timezone=True), nullable=False, server_default=text("now()"))
+    )
     created_by: str = Field(default="", sa_column=Column(Text, nullable=False, server_default=""))
-    updated_at: datetime = Field(default_factory=utc_now, sa_column=Column(DateTime(timezone=True), nullable=False))
+    updated_at: datetime = Field(
+        default_factory=utc_now, sa_column=Column(DateTime(timezone=True), nullable=False, server_default=text("now()"))
+    )
     updater_user_id: UUID | None = Field(default=None, foreign_key="app_users.id", ondelete="SET NULL")
 
 
@@ -150,8 +154,12 @@ class RenovationPlanRow(UpdaterDisplay, table=True):
     position: int = Field(sa_column=Column(BigInteger, nullable=False))
     baseline_generation: int = Field(default=0, sa_column=Column(Integer, nullable=False, server_default="0"))
     revision: int = Field(default=0, sa_column=Column(Integer, nullable=False, server_default="0"))
-    created_at: datetime = Field(default_factory=utc_now, sa_column=Column(DateTime(timezone=True), nullable=False))
-    updated_at: datetime = Field(default_factory=utc_now, sa_column=Column(DateTime(timezone=True), nullable=False))
+    created_at: datetime = Field(
+        default_factory=utc_now, sa_column=Column(DateTime(timezone=True), nullable=False, server_default=text("now()"))
+    )
+    updated_at: datetime = Field(
+        default_factory=utc_now, sa_column=Column(DateTime(timezone=True), nullable=False, server_default=text("now()"))
+    )
     updater_user_id: UUID | None = Field(default=None, foreign_key="app_users.id", ondelete="SET NULL")
     work_or_repair_code: str | None = Field(default=None, sa_column=Column(Text(), nullable=True))
     production_name: str | None = Field(default=None, sa_column=Column(Text(), nullable=True))

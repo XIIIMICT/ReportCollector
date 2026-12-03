@@ -65,7 +65,7 @@ async def create_kppk_user(
         msg = "Пользователь уже добавлен в проект."
         raise KppkValidationError(msg)
     if person is None:
-        person = User(email=request.email, name=request.fullname.strip())
+        person = User(email=request.email, name=(request.fullname or "").strip() or None)
         session.add(person)
         await session.flush()
     person.is_deleted = False

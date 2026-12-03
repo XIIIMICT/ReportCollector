@@ -17,6 +17,13 @@ class MappingsProductGroupRowRead(BaseModel):
     name: str
 
 
+class MappingsProductRowRead(BaseModel):
+    """One `dict.products` pair: a product group and one of its units."""
+
+    productGroupId: str
+    uomId: str
+
+
 class MappingsUomRowRead(BaseModel):
     """One immutable `dict.uom` option."""
 
@@ -102,7 +109,8 @@ class MappingsUserCreateRequest(BaseModel):
     """Add an existing app user (or provision a new one) to the project."""
 
     email: EmailStr
-    fullname: str = Field(min_length=1, max_length=255)
+    fullname: str | None = Field(default=None, max_length=255)
+
     role: Literal["admin", "blocked"] = "admin"
 
 

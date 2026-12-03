@@ -40,7 +40,7 @@ export type LogisticsUserRow = LogisticsUserRowRead;
 
 export type LogisticsUserCreatePayload = {
     email: string;
-    fullname: string;
+    fullname: string | null;
     role: LogisticsRole;
     assetIds: string[];
 };

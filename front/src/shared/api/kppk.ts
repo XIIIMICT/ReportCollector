@@ -34,7 +34,7 @@ export async function getKppkUsers(): Promise<KppkUserRow[]> {
 
 export async function createKppkUser(payload: {
     email: string;
-    fullname: string;
+    fullname: string | null;
     role: string;
 }): Promise<KppkUserRow> {
     return requestWrite(`/api/kppk/users?session_id=${getCollabSessionId()}`, "POST", payload);

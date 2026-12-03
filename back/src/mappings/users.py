@@ -92,8 +92,8 @@ async def create_mapping_user(
         )
         session.add(person)
         await session.flush()
-    else:
-        person.name = request.fullname
+    elif request.fullname is not None and request.fullname.strip():
+        person.name = request.fullname.strip()
         session.add(person)
     role = ProjectRole.ADMIN if request.role == "admin" else ProjectRole.BLOCKED
     link = UserRole(

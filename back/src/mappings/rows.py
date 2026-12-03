@@ -14,7 +14,7 @@ if TYPE_CHECKING:
     from src.auth.models import User
 
 from .constants import MAPPINGS_PROJECT_KEY, MAPPINGS_ROW_FIELDS, MAPPINGS_SOURCE_SCHEMA
-from .dictionaries import _qualified, deleted_label
+from .dictionaries import _qualified, deleted_label, read_products
 from .errors import MappingsNotFoundError, MappingsSourceUnavailableError, MappingsValidationError
 from .models import ProductGroupMapping
 from .schemas import ProductGroupMappingCreateRequest, ProductGroupMappingRowRead
@@ -175,7 +175,41 @@ def _check_period(start: date, end: date) -> None:
         _invalid("Конец периода должен быть позже начала периода.")
 
 
-@project_write(MAPPINGS_PROJECT_KEY, exclusive=False)
+async def _check_no_overlap(
+    session: AsyncSession,
+    *,
+    user_value: str,
+    product_group_id: UUID,
+    start: date,
+    end: date,
+    exclude_id: UUID | None = None,
+) -> None:
+    """
+    Reject a period that overlaps another one for the SAME business key.
+
+    «Касание границ» is forbidden too, hence the inclusive comparisons. The row
+    being edited is excluded by its stable `id`.
+    """
+    query = select(col(ProductGroupMapping.id)).where(
+        col(ProductGroupMapping.user_value) == user_value,
+        col(ProductGroupMapping.product_group_id) == product_group_id,
+        col(ProductGroupMapping.period_start) <= end,
+        col(ProductGroupMapping.period_end) >= start,
+    )
+    if exclude_id is not None:
+        query = query.where(col(ProductGroupMapping.id) != exclude_id)
+    if (await session.exec(query.limit(1))).first() is not None:
+        _invalid("Период пересекается или касается другого периода для этого значения и группы продукции.")
+
+
+async def _check_product_pair(session: AsyncSession, group_id: UUID, uom_id: UUID) -> None:
+    """Only units listed for this group in `dict.products` are selectable."""
+    pairs = (await read_products(session)).rows
+    if not any(UUID(pair.productGroupId) == group_id and UUID(pair.uomId) == uom_id for pair in pairs):
+        _invalid("Для выбранной группы продукции недоступна эта единица измерения.")
+
+
+@project_write(MAPPINGS_PROJECT_KEY, exclusive=True)
 async def create_mapping(
     session: AsyncSession,
     *,
@@ -188,11 +222,21 @@ async def create_mapping(
     user_value = request.userValue.strip()
     if not user_value:
         _invalid("Заполните пользовательское значение.")
+    group_id = await _reference_id(request.productGroupId, groups, "Группа продукции")
+    await _check_no_overlap(
+        session,
+        user_value=user_value,
+        product_group_id=group_id,
+        start=request.periodStart,
+        end=request.periodEnd,
+    )
+    uom_id = await _reference_id(request.uomId, uoms, "Единица измерения")
+    await _check_product_pair(session, group_id, uom_id)
     row = ProductGroupMapping(
         id=uuid4(),
         user_value=user_value,
-        product_group_id=await _reference_id(request.productGroupId, groups, "Группа продукции"),
-        uom_id=await _reference_id(request.uomId, uoms, "Единица измерения"),
+        product_group_id=group_id,
+        uom_id=uom_id,
         org_id=await _reference_id(request.orgId, orgs, "Актив"),
         period_start=request.periodStart,
         period_end=request.periodEnd,
@@ -246,6 +290,22 @@ async def _apply_value(
     start = parsed if field == "periodStart" else row.period_start
     end = parsed if field == "periodEnd" else row.period_end
     _check_period(start, end)  # ty: ignore[invalid-argument-type]
+    candidate_value = parsed if field == "userValue" else row.user_value
+    candidate_group = parsed if field == "productGroupId" else row.product_group_id
+    if field in {"productGroupId", "uomId"}:
+        await _check_product_pair(
+            session,
+            candidate_group,  # ty: ignore[invalid-argument-type]
+            parsed if field == "uomId" else row.uom_id,  # ty: ignore[invalid-argument-type]
+        )
+    await _check_no_overlap(
+        session,
+        user_value=str(candidate_value),
+        product_group_id=candidate_group,  # ty: ignore[invalid-argument-type]
+        start=start,  # ty: ignore[invalid-argument-type]
+        end=end,  # ty: ignore[invalid-argument-type]
+        exclude_id=row.id,
+    )
 
     setattr(row, attr, parsed)
     row.updater_user_id = editor.id
@@ -256,6 +316,7 @@ async def _apply_value(
     return old, new
 
 
+@project_write(MAPPINGS_PROJECT_KEY, exclusive=True)
 async def update_mapping_cell(
     session: AsyncSession,
     *,

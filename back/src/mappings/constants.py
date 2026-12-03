@@ -50,4 +50,13 @@ FALLBACK_PRODUCT_GROUPS: tuple[str, ...] = (
 
 FALLBACK_UOM: tuple[str, ...] = ("т", "шт", "м³", "л", "кг")
 
+# `dict.products` links a product group to the units that are valid for it.
+# Demo pairs use the same fixed ids as the fallback groups/units above.
+FALLBACK_PRODUCTS: tuple[tuple[str, str], ...] = (
+    ("fallback-product-group:1", "fallback-uom:1"),  # Аммиак → т
+    ("fallback-product-group:1", "fallback-uom:2"),  # Аммиак → шт
+    ("fallback-product-group:3", "fallback-uom:1"),  # Карбамид → т
+    ("fallback-product-group:5", "fallback-uom:1"),  # Сода → т
+)
+
 FALLBACK_ORGS: tuple[str, ...] = ("БСК", "МИНУДОБР", "ВОЗР")

@@ -208,7 +208,7 @@ async def create_logistics_user(
         raise LogisticsValidationError(_BAD_ROLE)
     asset_ids = await _validate_asset_ids(session, request.assetIds) if _role_keeps_assets(role) else []
     if person is None:
-        person = User(email=email, name=request.fullname.strip())
+        person = User(email=email, name=(request.fullname or "").strip() or None)
         session.add(person)
         await session.flush()
     person.is_deleted = False

@@ -154,7 +154,8 @@ class KppkUserCreateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     email: EmailStr
-    fullname: str = Field(min_length=1, max_length=255)
+    fullname: str | None = Field(default=None, max_length=255)
+
     # Omitted → the legacy `isAdmin` behaviour; the UI sends an explicit role.
     role: ProjectRole | None = None
     isAdmin: bool = True

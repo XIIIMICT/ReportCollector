@@ -49,7 +49,9 @@ class RAsset(UpdaterDisplay, table=True):
     # Official legal-entity code from the renovation ID, e.g. «VOZR».
     code: str = Field(sa_column=Column(Text, unique=True, index=True, nullable=False))
     name: str = Field(sa_column=Column(Text, unique=True, nullable=False))
-    created_at: datetime = Field(default_factory=utc_now, sa_column=Column(DateTime(timezone=True), nullable=False))
+    created_at: datetime = Field(
+        default_factory=utc_now, sa_column=Column(DateTime(timezone=True), nullable=False, server_default=text("now()"))
+    )
     updated_at: datetime = Field(
         default_factory=utc_now,
         sa_column=Column(DateTime(timezone=True), nullable=False, server_default=text("now()")),
@@ -71,7 +73,9 @@ class RUserAsset(SQLModel, table=True):
     asset_id: UUID = Field(
         sa_column=Column(ForeignKey("r_assets.id", ondelete="CASCADE"), nullable=False, primary_key=True)
     )
-    created_at: datetime = Field(default_factory=utc_now, sa_column=Column(DateTime(timezone=True), nullable=False))
+    created_at: datetime = Field(
+        default_factory=utc_now, sa_column=Column(DateTime(timezone=True), nullable=False, server_default=text("now()"))
+    )
 
 
 class RUserRole(UpdaterDisplay, table=True):
@@ -110,8 +114,12 @@ class RUserRole(UpdaterDisplay, table=True):
         ),
     )
     is_active: bool = Field(default=False, sa_column=Column(Boolean, nullable=False, server_default="false"))
-    created_at: datetime = Field(default_factory=utc_now, sa_column=Column(DateTime(timezone=True), nullable=False))
-    updated_at: datetime = Field(default_factory=utc_now, sa_column=Column(DateTime(timezone=True), nullable=False))
+    created_at: datetime = Field(
+        default_factory=utc_now, sa_column=Column(DateTime(timezone=True), nullable=False, server_default=text("now()"))
+    )
+    updated_at: datetime = Field(
+        default_factory=utc_now, sa_column=Column(DateTime(timezone=True), nullable=False, server_default=text("now()"))
+    )
     updater_user_id: UUID | None = Field(default=None, foreign_key="app_users.id", ondelete="SET NULL")
 
 

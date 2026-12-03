@@ -473,7 +473,8 @@ class RenovationUserCreateRequest(BaseModel):
     """A new renovation project user (existing accounts are re-used)."""
 
     email: str = Field(min_length=3, max_length=255)
-    fullname: str = Field(min_length=1, max_length=255)
+    fullname: str | None = Field(default=None, max_length=255)
+
     role: RProjectRole = RProjectRole.ASSET_WORKER
     block: RBlock | None = None
     assetNames: list[str] = []

@@ -853,12 +853,8 @@ export interface KppkUserCreateRequest {
      * @format email
      */
     email: string;
-    /**
-     * Fullname
-     * @minLength 1
-     * @maxLength 255
-     */
-    fullname: string;
+    /** Fullname */
+    fullname?: string | null;
     /**
      * Isadmin
      * @default true
@@ -1275,7 +1271,7 @@ export interface LogisticsUserCreateRequest {
      */
     email: string;
     /** Fullname */
-    fullname: string;
+    fullname?: string | null;
     /**
      * Fixed set of project roles. Hardcoded; the DB stores an enum.
      * @default "blocked"
@@ -1351,6 +1347,14 @@ export interface MappingsDictionaryReadMappingsProductGroupRowRead {
     source: "external" | "fallback";
 }
 
+/** MappingsDictionaryRead[MappingsProductRowRead] */
+export interface MappingsDictionaryReadMappingsProductRowRead {
+    /** Rows */
+    rows: MappingsProductRowRead[];
+    /** Source */
+    source: "external" | "fallback";
+}
+
 /** MappingsDictionaryRead[MappingsUomRowRead] */
 export interface MappingsDictionaryReadMappingsUomRowRead {
     /** Rows */
@@ -1420,6 +1424,17 @@ export interface MappingsProductGroupRowRead {
 }
 
 /**
+ * MappingsProductRowRead
+ * One `dict.products` pair: a product group and one of its units.
+ */
+export interface MappingsProductRowRead {
+    /** Productgroupid */
+    productGroupId: string;
+    /** Uomid */
+    uomId: string;
+}
+
+/**
  * MappingsUomRowRead
  * One immutable `dict.uom` option.
  */
@@ -1440,12 +1455,8 @@ export interface MappingsUserCreateRequest {
      * @format email
      */
     email: string;
-    /**
-     * Fullname
-     * @minLength 1
-     * @maxLength 255
-     */
-    fullname: string;
+    /** Fullname */
+    fullname?: string | null;
     /**
      * Role
      * @default "admin"
@@ -2861,12 +2872,8 @@ export interface RenovationUserCreateRequest {
      * @maxLength 255
      */
     email: string;
-    /**
-     * Fullname
-     * @minLength 1
-     * @maxLength 255
-     */
-    fullname: string;
+    /** Fullname */
+    fullname?: string | null;
     /**
      * Fixed set of renovation project roles. Hardcoded; the DB stores an enum.
      * @default "asset_worker"
@@ -3092,12 +3099,8 @@ export interface UserCreateRequest {
      * @maxLength 255
      */
     email: string;
-    /**
-     * Fullname
-     * @minLength 1
-     * @maxLength 255
-     */
-    fullname: string;
+    /** Fullname */
+    fullname?: string | null;
     /**
      * Isadmin
      * @default false
@@ -3142,6 +3145,19 @@ export interface UserRowRead {
     updatedAt: string;
     /** Updatedby */
     updatedBy: string;
+}
+
+/**
+ * UserSuggestionRead
+ * An existing app user offered in a project's «Добавить пользователя» dialog.
+ */
+export interface UserSuggestionRead {
+    /** Email */
+    email: string;
+    /** Fullname */
+    fullname: string;
+    /** Id */
+    id: string;
 }
 
 /**
