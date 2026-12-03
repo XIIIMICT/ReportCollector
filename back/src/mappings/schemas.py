@@ -14,6 +14,7 @@ class MappingsProductGroupRowRead(BaseModel):
     """One immutable `dict.product_groups` option."""
 
     id: str
+    code: str
     name: str
 
 

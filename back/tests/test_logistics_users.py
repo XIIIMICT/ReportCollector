@@ -86,13 +86,20 @@ async def test_users_create_patch_and_delete(client: AsyncClient, db_session: As
     listed = (await client.get("/api/logistics/users", headers=ADMIN_HEADERS)).json()
     assert any(row["id"] == created["id"] for row in listed)
 
+    # ФИО is read-only in every users dictionary now; only the role is editable.
+    rejected_name = await client.patch(
+        f"/api/logistics/users/{created['id']}",
+        headers=ADMIN_HEADERS,
+        json={"fullname": "Новое Имя"},
+    )
+    assert rejected_name.status_code == 409
     patched = await client.patch(
         f"/api/logistics/users/{created['id']}",
         headers=ADMIN_HEADERS,
-        json={"fullname": "Новое Имя", "role": "reviewer"},
+        json={"role": "reviewer"},
     )
     assert patched.status_code == 200, patched.text
-    assert patched.json()["fullname"] == "Новое Имя"
+    assert patched.json()["fullname"] == "New.User@example.ru"
     assert patched.json()["role"] == "reviewer"
     # A non-worker role never keeps asset grants.
     assert patched.json()["assetIds"] == []
@@ -132,7 +139,7 @@ async def test_duplicate_user_is_rejected(client: AsyncClient) -> None:
     assert "уже добавлен" in second.json()["detail"]
 
 
-async def test_keycloak_owns_the_full_name(client: AsyncClient, monkeypatch) -> None:
+async def test_full_name_is_read_only_even_under_keycloak(client: AsyncClient, monkeypatch) -> None:
     monkeypatch.setattr("src.logistics.users.get_settings", lambda: SimpleNamespace(keycloak_enabled=True))
     created = await _add_user(client, "keycloak@example.ru", "reviewer")
     user_id = created["id"]
@@ -142,7 +149,7 @@ async def test_keycloak_owns_the_full_name(client: AsyncClient, monkeypatch) -> 
         json={"fullname": "Другое Имя"},
     )
     assert rejected.status_code == 409
-    assert "корпоративной" in rejected.json()["detail"]
+    assert "ФИО" in rejected.json()["detail"]
     # The role is still ours to manage.
     allowed = await client.patch(
         f"/api/logistics/users/{user_id}",

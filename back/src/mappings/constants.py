@@ -40,12 +40,12 @@ MAPPINGS_ROW_FIELDS = (
 # Demo values used ONLY when an external table is absent. An existing but empty
 # table is a real empty dictionary and must stay empty (the UI then shows no
 # options instead of silently substituting demo data).
-FALLBACK_PRODUCT_GROUPS: tuple[str, ...] = (
-    "Аммиак",
-    "Аммиачная селитра",
-    "Карбамид",
-    "Фосфорные удобрения",
-    "Сода кальцинированная",
+FALLBACK_PRODUCT_GROUPS: tuple[tuple[str, str], ...] = (
+    ("001", "Аммиак"),
+    ("002", "Аммиачная селитра"),
+    ("003", "Карбамид"),
+    ("004", "Фосфорные удобрения"),
+    ("005", "Сода кальцинированная"),
 )
 
 FALLBACK_UOM: tuple[str, ...] = ("т", "шт", "м³", "л", "кг")

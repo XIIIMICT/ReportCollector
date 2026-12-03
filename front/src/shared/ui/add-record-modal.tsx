@@ -349,6 +349,7 @@ function UserEmailCombo({
     return (
         <ComboBox
             fullWidth
+            variant="secondary"
             allowsCustomValue
             isDisabled={isDisabled}
             inputValue={inputValue}

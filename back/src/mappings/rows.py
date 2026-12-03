@@ -14,7 +14,7 @@ if TYPE_CHECKING:
     from src.auth.models import User
 
 from .constants import MAPPINGS_PROJECT_KEY, MAPPINGS_ROW_FIELDS, MAPPINGS_SOURCE_SCHEMA
-from .dictionaries import _qualified, deleted_label, read_products
+from .dictionaries import _qualified, deleted_label, product_group_labels, read_products
 from .errors import MappingsNotFoundError, MappingsSourceUnavailableError, MappingsValidationError
 from .models import ProductGroupMapping
 from .schemas import ProductGroupMappingCreateRequest, ProductGroupMappingRowRead
@@ -79,7 +79,7 @@ async def _external_maps(session: AsyncSession) -> tuple[LabelMap, LabelMap, Lab
     """Read all three dictionaries once per page or validation."""
     await _require_external_tables(session)
     return (
-        await _label_map(session, "product_groups", "name"),
+        await product_group_labels(session),
         await _label_map(session, "uom", "shortname"),
         await _label_map(session, "orgs", "prefix_ru"),
     )
@@ -179,7 +179,7 @@ async def _check_no_overlap(
     session: AsyncSession,
     *,
     user_value: str,
-    product_group_id: UUID,
+    org_id: UUID,
     start: date,
     end: date,
     exclude_id: UUID | None = None,
@@ -192,7 +192,7 @@ async def _check_no_overlap(
     """
     query = select(col(ProductGroupMapping.id)).where(
         col(ProductGroupMapping.user_value) == user_value,
-        col(ProductGroupMapping.product_group_id) == product_group_id,
+        col(ProductGroupMapping.org_id) == org_id,
         col(ProductGroupMapping.period_start) <= end,
         col(ProductGroupMapping.period_end) >= start,
     )
@@ -223,21 +223,22 @@ async def create_mapping(
     if not user_value:
         _invalid("Заполните пользовательское значение.")
     group_id = await _reference_id(request.productGroupId, groups, "Группа продукции")
+    uom_id = await _reference_id(request.uomId, uoms, "Единица измерения")
+    await _check_product_pair(session, group_id, uom_id)
+    org_id = await _reference_id(request.orgId, orgs, "Актив")
     await _check_no_overlap(
         session,
         user_value=user_value,
-        product_group_id=group_id,
+        org_id=org_id,
         start=request.periodStart,
         end=request.periodEnd,
     )
-    uom_id = await _reference_id(request.uomId, uoms, "Единица измерения")
-    await _check_product_pair(session, group_id, uom_id)
     row = ProductGroupMapping(
         id=uuid4(),
         user_value=user_value,
         product_group_id=group_id,
         uom_id=uom_id,
-        org_id=await _reference_id(request.orgId, orgs, "Актив"),
+        org_id=org_id,
         period_start=request.periodStart,
         period_end=request.periodEnd,
         updater_user_id=editor.id,
@@ -292,6 +293,7 @@ async def _apply_value(
     _check_period(start, end)  # ty: ignore[invalid-argument-type]
     candidate_value = parsed if field == "userValue" else row.user_value
     candidate_group = parsed if field == "productGroupId" else row.product_group_id
+    candidate_org = parsed if field == "orgId" else row.org_id
     if field in {"productGroupId", "uomId"}:
         await _check_product_pair(
             session,
@@ -301,7 +303,7 @@ async def _apply_value(
     await _check_no_overlap(
         session,
         user_value=str(candidate_value),
-        product_group_id=candidate_group,  # ty: ignore[invalid-argument-type]
+        org_id=candidate_org,  # ty: ignore[invalid-argument-type]
         start=start,  # ty: ignore[invalid-argument-type]
         end=end,  # ty: ignore[invalid-argument-type]
         exclude_id=row.id,

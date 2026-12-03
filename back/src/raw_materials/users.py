@@ -32,6 +32,8 @@ _DICT_REF_USER_DELETE_FORBIDDEN = DictionaryReferenceError(
 
 _DICT_REF_USER_BAD_EMAIL = DictionaryReferenceError("Некорректный email.")
 
+_DICT_REF_FULLNAME_READONLY = DictionaryReferenceError("ФИО нельзя редактировать в справочнике пользователей.")
+
 
 async def read_user_rows(
     session: AsyncSession,
@@ -335,6 +337,8 @@ async def update_project_user(
     ).one_or_none()
     if link is None:
         raise _DICT_REF_USER_NOT_FOUND
+    if fullname is not None:
+        raise _DICT_REF_FULLNAME_READONLY
     if get_settings().keycloak_enabled:
         # With Keycloak enabled, email and FIO come from the identity on every
         # login (upsert_current_user), so editing them here is forbidden.

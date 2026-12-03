@@ -77,7 +77,9 @@ export const DESCRIPTORS: Partial<Record<SectionId, ColumnDescriptor[]>> = {
     deliveryBases: [text("name", "Базис поставки", 480)],
     users: [
         text("email", "Email", 220),
-        text("fullname", "ФИО", 250),
+        // ФИО is never edited in the users grid — it is filled once in the
+        // add-user dialog (or provisioned by Keycloak) and stays read-only.
+        { ...text("fullname", "ФИО", 250), readOnly: true },
         {
             // One role instead of the «Админ» + «Доступ к проекту» pair: the
             // access bit is derived from it (blocked → no access).
@@ -148,7 +150,9 @@ export const DESCRIPTORS: Partial<Record<SectionId, ColumnDescriptor[]>> = {
     ],
     kppkUsers: [
         text("email", "Email", 220),
-        text("fullname", "ФИО", 250),
+        // ФИО is never edited in the users grid — it is filled once in the
+        // add-user dialog (or provisioned by Keycloak) and stays read-only.
+        { ...text("fullname", "ФИО", 250), readOnly: true },
         {
             // One role instead of «Администратор» + «Доступ к проекту».
             key: "role",
@@ -199,7 +203,9 @@ export const DESCRIPTORS: Partial<Record<SectionId, ColumnDescriptor[]>> = {
         // The email identifies the user and cannot be changed after creation;
         // the person is added through the «Добавить пользователя» dialog.
         { ...text("email", "Email", 220), readOnly: true },
-        text("fullname", "ФИО", 250),
+        // ФИО is never edited in the users grid — it is filled once in the
+        // add-user dialog (or provisioned by Keycloak) and stays read-only.
+        { ...text("fullname", "ФИО", 250), readOnly: true },
         {
             key: "role",
             label: "Роль",
@@ -238,15 +244,16 @@ export const DESCRIPTORS: Partial<Record<SectionId, ColumnDescriptor[]>> = {
     // «Мэппинги»: the three dictionaries are read-only projections of the
     // corporate `dict` schema; the main table's reference options are dynamic
     // and supplied by its section component.
-    mappingsProductGroups: [fixed("name", "Наименование группы продукции", 420)],
+    // Localization only: the DB column is still `name`; users see «Наименование».
+    mappingsProductGroups: [fixed("code", "Код", 120), fixed("name", "Наименование", 420)],
     mappingsUom: [fixed("shortname", "Сокращённое наименование", 260)],
-    // Like «Логистика»: the ONLY organization column is `prefix_ru`, labelled
-    // «Активы» — no short/full names here.
-    mappingsOrgs: [fixed("prefixRu", "Активы", 420)],
+    // Like «Логистика»: the ONLY organization column is `prefix_ru`; the tab is
+    // «Активы» and the column shows its abbreviation.
+    mappingsOrgs: [fixed("prefixRu", "Аббревиатура", 420)],
     mappingsRows: [],
     mappingsUsers: [
         { ...text("email", "Email", 260), readOnly: true },
-        text("fullname", "ФИО", 260),
+        { ...text("fullname", "ФИО", 260), readOnly: true },
         {
             key: "role",
             label: "Роль",
@@ -268,7 +275,9 @@ export const DESCRIPTORS: Partial<Record<SectionId, ColumnDescriptor[]>> = {
         // (no email in the PATCH schema) — users are created through the
         // «Добавить пользователя» dialog, not a placeholder row.
         { ...text("email", "Email", 220), readOnly: true },
-        text("fullname", "ФИО", 250),
+        // ФИО is never edited in the users grid — it is filled once in the
+        // add-user dialog (or provisioned by Keycloak) and stays read-only.
+        { ...text("fullname", "ФИО", 250), readOnly: true },
         optionSelect("role", "Роль", 200, [
             { value: "admin", label: "Администратор" },
             { value: "approver", label: "Утверждающий" },

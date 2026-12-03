@@ -29,10 +29,10 @@ class ProductGroupMapping(UpdaterDisplay, table=True):
         # business identity of a mapping is this composite.
         UniqueConstraint(
             "user_value",
-            "product_group_id",
+            "org_id",
             "period_start",
             "period_end",
-            name="uq_m_product_group_mappings_scope",
+            name="uq_m_product_group_mappings_user_org_period",
         ),
     )
 

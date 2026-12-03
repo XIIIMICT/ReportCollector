@@ -259,6 +259,9 @@ async def update_logistics_user(
     """Change the full name, the role or the asset grants; email is immutable."""
     if user_id == editor.id:
         raise LogisticsValidationError(_SELF_EDIT)
+    if request.fullname is not None:
+        message = "ФИО нельзя редактировать в справочнике пользователей."
+        raise LogisticsValidationError(message)
     project_id = await logistics_project_id(session)
     person = await session.get(User, user_id)
     link = await session.get(UserRole, (user_id, project_id))

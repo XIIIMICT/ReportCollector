@@ -13,6 +13,7 @@ dictionary and returns no rows.
 
 import re
 from typing import Literal
+from uuid import UUID
 
 from sqlalchemy import text
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -70,20 +71,35 @@ async def read_product_groups(session: AsyncSession) -> MappingsDictionaryRead[M
     if not await relation_exists(session, "product_groups"):
         return _payload(
             [
-                MappingsProductGroupRowRead(id=f"fallback-product-group:{index}", name=name)
-                for index, name in enumerate(FALLBACK_PRODUCT_GROUPS, start=1)
+                MappingsProductGroupRowRead(id=f"fallback-product-group:{index}", code=code, name=name)
+                for index, (code, name) in enumerate(FALLBACK_PRODUCT_GROUPS, start=1)
             ],
             external=False,
         )
     rows = (
         await session.exec(  # ty: ignore[no-matching-overload]
             text(
-                f"SELECT id, name FROM {_qualified(MAPPINGS_SOURCE_SCHEMA, 'product_groups')} "  # noqa: S608 — whitelisted identifier
+                f"SELECT id, code, name FROM {_qualified(MAPPINGS_SOURCE_SCHEMA, 'product_groups')} "  # noqa: S608 — whitelisted identifier
                 "WHERE deleted_at IS NULL ORDER BY name"
             )
         )
     ).all()
-    return _payload([MappingsProductGroupRowRead(id=str(row.id), name=row.name) for row in rows], external=True)
+    return _payload(
+        [MappingsProductGroupRowRead(id=str(row.id), code=row.code, name=row.name) for row in rows],
+        external=True,
+    )
+
+
+async def product_group_labels(session: AsyncSession) -> dict[UUID, tuple[str, bool]]:
+    """`{id: («Наименование (код)», soft_deleted)}` for the main mapping grid."""
+    rows = (
+        await session.exec(  # ty: ignore[no-matching-overload]
+            text(
+                f"SELECT id, code, name, deleted_at FROM {_qualified(MAPPINGS_SOURCE_SCHEMA, 'product_groups')}"  # noqa: S608 — whitelisted identifier
+            )
+        )
+    ).all()
+    return {UUID(str(row.id)): (f"{row.name} ({row.code})", row.deleted_at is not None) for row in rows}
 
 
 async def read_uom(session: AsyncSession) -> MappingsDictionaryRead[MappingsUomRowRead]:

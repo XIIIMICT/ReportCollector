@@ -130,6 +130,8 @@ async def update_mapping_user(
     """Change a member's name and/or role; `is_active` is derived from the role."""
     if user_id == editor.id:
         _invalid(_SELF_EDIT)
+    if request.fullname is not None:
+        _invalid("ФИО нельзя редактировать в справочнике пользователей.")
     project_id = await _project_id(session)
     link = await session.get(UserRole, (user_id, project_id))
     person = await session.get(User, user_id)

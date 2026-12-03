@@ -286,6 +286,9 @@ async def update_renovation_user(
     ).one_or_none()
     if link is None:
         raise _DICT_USER_NOT_FOUND
+    if fullname is not None:
+        message = "ФИО нельзя редактировать в справочнике пользователей."
+        raise RenovationDictionaryError(message)
     old_fullname = user.name
     old_role = link.role
     old_block = link.block
