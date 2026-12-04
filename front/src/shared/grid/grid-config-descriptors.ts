@@ -246,17 +246,14 @@ export const DESCRIPTORS: Partial<Record<SectionId, ColumnDescriptor[]>> = {
     // and supplied by its section component.
     // «Номенклатура» mixes groups and products in one TreeDataGrid tree. Both
     // expose `name` (group.name / product.fullname) so one column sorts them.
+    // «Мэппинги продуктов и производителей» injects its descriptors from the
+    // section component (product and organization options come from `dict`).
+    mappingsProducers: [],
     mappingsProductGroups: [
         // The expand/collapse control appears in all three leading columns.
-        {
-            ...fixed("itemType", "Тип", 110),
-            kind: "select",
-            tree: true,
-            options: [
-                { value: "group", label: "Группа" },
-                { value: "product", label: "Продукт" },
-            ],
-        },
+        // `itemType` already carries the Russian label from the server so
+        // copying cells to Excel matches what is on screen.
+        { ...fixed("itemType", "Тип", 110), tree: true },
         { ...fixed("code", "Код", 110), tree: true },
         { ...fixed("name", "Наименование", 420), tree: true },
         fixed("uom", "Единица измерения", 180),
@@ -278,6 +275,14 @@ export const DESCRIPTORS: Partial<Record<SectionId, ColumnDescriptor[]>> = {
                 { value: "admin", label: "Администратор" },
                 { value: "blocked", label: "Заблокирован", danger: true },
             ],
+        },
+        {
+            key: "lastAuthenticatedAt",
+            label: "Время последнего входа",
+            width: 190,
+            kind: "datetime",
+            fixed: true,
+            exportable: true,
         },
         // `is_active` is derived from the role server-side; «Заблокирован» IS
         // the inactive state, so there is no separate «Активен» column.

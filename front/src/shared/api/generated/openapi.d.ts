@@ -1398,6 +1398,7 @@ export interface MappingsExportViewRequest {
     /** Section */
     section:
         | "mappingsRows"
+        | "mappingsProducers"
         | "mappingsProductGroups"
         | "mappingsUom"
         | "mappingsOrgs"
@@ -1424,7 +1425,7 @@ export interface MappingsNomenclatureRowRead {
     /** Id */
     id: string;
     /** Itemtype */
-    itemType: "group" | "product";
+    itemType: "Группа" | "Продукт";
     /** Name */
     name: string;
     /** Parentid */
@@ -1461,9 +1462,15 @@ export interface MappingsProductGroupRowRead {
 
 /**
  * MappingsProductRowRead
- * One `dict.products` pair: a product group and one of its units.
+ * One `dict.products` product: its id, labels, group and allowed unit.
  */
 export interface MappingsProductRowRead {
+    /** Code */
+    code: string;
+    /** Fullname */
+    fullname: string;
+    /** Id */
+    id: string;
     /** Productgroupid */
     productGroupId: string;
     /** Uomid */
@@ -1519,6 +1526,8 @@ export interface MappingsUserRowRead {
      * @format uuid
      */
     id: string;
+    /** Lastauthenticatedat */
+    lastAuthenticatedAt?: string | null;
     /** Fixed set of project roles. Hardcoded; the DB stores an enum. */
     role: ProjectRole;
     /**
@@ -1854,6 +1863,113 @@ export interface ProductGroupMappingRowRead {
 export interface ProductGroupMappingViewRead {
     /** Rows */
     rows: ProductGroupMappingRowRead[];
+}
+
+/**
+ * ProductProducerMappingCellUpdate
+ * One editable cell; the service validates the field/value pair.
+ */
+export interface ProductProducerMappingCellUpdate {
+    /** Field */
+    field: string;
+    /** Value */
+    value: any;
+}
+
+/**
+ * ProductProducerMappingCreateRequest
+ * Insert a complete product-producer mapping row.
+ */
+export interface ProductProducerMappingCreateRequest {
+    /**
+     * Actualproducerid
+     * @format uuid
+     */
+    actualProducerId: string;
+    /**
+     * Periodend
+     * @format date
+     */
+    periodEnd: string;
+    /**
+     * Periodstart
+     * @format date
+     */
+    periodStart: string;
+    /**
+     * Productid
+     * @format uuid
+     */
+    productId: string;
+    /**
+     * Resellerid
+     * @format uuid
+     */
+    resellerId: string;
+}
+
+/**
+ * ProductProducerMappingRowRead
+ * One product/seller/producer mapping with labels resolved from `dict`.
+ */
+export interface ProductProducerMappingRowRead {
+    /**
+     * Actualproducerid
+     * @format uuid
+     */
+    actualProducerId: string;
+    /** Actualproducerprefixru */
+    actualProducerPrefixRu: string;
+    /**
+     * Createdat
+     * @format date-time
+     */
+    createdAt: string;
+    /**
+     * Id
+     * @format uuid
+     */
+    id: string;
+    /**
+     * Periodend
+     * @format date
+     */
+    periodEnd: string;
+    /**
+     * Periodstart
+     * @format date
+     */
+    periodStart: string;
+    /**
+     * Productid
+     * @format uuid
+     */
+    productId: string;
+    /** Productname */
+    productName: string;
+    /**
+     * Resellerid
+     * @format uuid
+     */
+    resellerId: string;
+    /** Resellerprefixru */
+    resellerPrefixRu: string;
+    /**
+     * Updatedat
+     * @format date-time
+     */
+    updatedAt: string;
+    /** Updatedby */
+    updatedBy: string;
+}
+
+/**
+ * ProductProducerMappingViewRead
+ * The whole product-producer mapping table (not period-scoped).
+ */
+export interface ProductProducerMappingViewRead {
+    /** Rows */
+    rows: ProductProducerMappingRowRead[];
 }
 
 /**

@@ -15,6 +15,7 @@ MAPPINGS_SOURCE_SCHEMA = get_settings().mappings_dict_schema
 # Dictionary ids of the workspace tabs. The three dictionaries are owned by
 # another system: read-only, no collaboration room, no undo journal.
 MAPPINGS_SECTION_ROWS = "mappingsRows"
+MAPPINGS_SECTION_PRODUCERS = "mappingsProducers"
 MAPPINGS_SECTION_PRODUCT_GROUPS = "mappingsProductGroups"
 MAPPINGS_SECTION_UOM = "mappingsUom"
 MAPPINGS_SECTION_ORGS = "mappingsOrgs"
@@ -33,6 +34,16 @@ MAPPINGS_ROW_FIELDS = (
     "productGroupId",
     "uomId",
     "orgId",
+    "periodStart",
+    "periodEnd",
+)
+
+# The editable fields of one product-producer mapping (grid order = create
+# payload = cell PATCH allowlist = undo snapshot).
+MAPPINGS_PRODUCER_ROW_FIELDS = (
+    "productId",
+    "resellerId",
+    "actualProducerId",
     "periodStart",
     "periodEnd",
 )

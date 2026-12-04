@@ -25,6 +25,7 @@ export type SectionId =
     | "logisticsRates"
     // «Мэппинги»: three read-only `dict` dictionaries and the main mapping form.
     | "mappingsProductGroups"
+    | "mappingsProducers"
     | "mappingsUom"
     | "mappingsOrgs"
     | "mappingsRows"

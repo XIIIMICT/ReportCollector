@@ -94,3 +94,76 @@ export function mappingDisplayPatch(
     );
     return { [displayKey]: option?.label ?? String(row[displayKey] ?? "") };
 }
+
+/**
+ * Columns of «Мэппинги продуктов и производителей».
+ *
+ * As in the group mapping, every reference keeps its UUID in the cell and its
+ * label in a sibling field, so a soft-deleted `dict` row keeps its server label
+ * and the grid sorts by what the user sees.
+ */
+export function producerMappingDescriptors(
+    products: SelectOption[],
+    orgs: SelectOption[],
+): ColumnDescriptor[] {
+    return [
+        {
+            key: "productId",
+            label: "Продукт",
+            width: 320,
+            kind: "select",
+            options: products,
+            displayKey: "productName",
+        },
+        {
+            key: "resellerId",
+            label: "Продавец",
+            width: 240,
+            kind: "select",
+            options: orgs,
+            displayKey: "resellerPrefixRu",
+        },
+        {
+            key: "actualProducerId",
+            label: "Реальный производитель",
+            width: 250,
+            kind: "select",
+            options: orgs,
+            displayKey: "actualProducerPrefixRu",
+        },
+        { key: "periodStart", label: "Начало периода", width: 160, kind: "date" },
+        { key: "periodEnd", label: "Конец периода", width: 160, kind: "date" },
+    ];
+}
+
+/** The wire field names the producer grid may commit. */
+export const MAPPINGS_PRODUCER_EDITABLE_FIELDS = [
+    "productId",
+    "resellerId",
+    "actualProducerId",
+    "periodStart",
+    "periodEnd",
+] as const;
+
+export type ProducerEditableField = (typeof MAPPINGS_PRODUCER_EDITABLE_FIELDS)[number];
+
+/** Fill the server's display fields after a reference edit. */
+export function producerDisplayPatch(
+    row: Record<string, unknown>,
+    field: ProducerEditableField,
+    value: string,
+    options: Record<"productId" | "resellerId" | "actualProducerId", SelectOption[]>,
+): Record<string, unknown> {
+    const displayKeys: Record<string, string> = {
+        productId: "productName",
+        resellerId: "resellerPrefixRu",
+        actualProducerId: "actualProducerPrefixRu",
+    };
+    const displayKey = displayKeys[field];
+    if (displayKey === undefined) return {};
+    if (!value) return { [displayKey]: "" };
+    const option = options[field as "productId" | "resellerId" | "actualProducerId"]?.find(
+        (item) => item.value === value,
+    );
+    return { [displayKey]: option?.label ?? String(row[displayKey] ?? "") };
+}

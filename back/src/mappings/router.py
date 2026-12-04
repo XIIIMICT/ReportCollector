@@ -23,6 +23,7 @@ from src.downloads import XLSX_MEDIA_TYPE
 from .constants import (
     MAPPINGS_PROJECT_KEY,
     MAPPINGS_SECTION_ORGS,
+    MAPPINGS_SECTION_PRODUCERS,
     MAPPINGS_SECTION_PRODUCT_GROUPS,
     MAPPINGS_SECTION_ROWS,
     MAPPINGS_SECTION_UOM,
@@ -42,7 +43,25 @@ from .errors import (
     NoMappingsAccessError,
 )
 from .export import render_workbook, validate_request
-from .models import ProductGroupMapping
+from .models import ProductGroupMapping, ProductProducerMapping
+from .producers import (
+    create_mapping as create_producer_mapping,
+)
+from .producers import (
+    delete_mapping as delete_producer_mapping,
+)
+from .producers import (
+    mapping_snapshot as producer_mapping_snapshot,
+)
+from .producers import (
+    read_mapping_row as read_producer_mapping_row,
+)
+from .producers import (
+    read_mapping_rows as read_producer_mapping_rows,
+)
+from .producers import (
+    update_mapping_cell as update_producer_mapping_cell,
+)
 from .rows import (
     create_mapping,
     delete_mapping,
@@ -66,6 +85,10 @@ from .schemas import (
     ProductGroupMappingCreateRequest,
     ProductGroupMappingRowRead,
     ProductGroupMappingViewRead,
+    ProductProducerMappingCellUpdate,
+    ProductProducerMappingCreateRequest,
+    ProductProducerMappingRowRead,
+    ProductProducerMappingViewRead,
 )
 from .service import MappingsMembership, resolve_mappings_access
 from .users import create_mapping_user, delete_mapping_user, read_mapping_users, update_mapping_user
@@ -158,6 +181,8 @@ async def _export_rows(session: AsyncSession, request: MappingsExportViewRequest
     """Load the rows of the exported section (visible rows are filtered by id)."""
     if request.section == MAPPINGS_SECTION_ROWS:
         rows: Sequence[BaseModel] = await read_mapping_rows(session)
+    elif request.section == MAPPINGS_SECTION_PRODUCERS:
+        rows = await read_producer_mapping_rows(session)
     elif request.section == MAPPINGS_SECTION_USERS:
         if request.rowIds is None:
             rows = await read_mapping_users(session)
@@ -206,8 +231,9 @@ async def _record_updates(
     access: MappingsAccess,
     applied: list[AppliedCell],
     session_id: str,
+    section: str = MAPPINGS_SECTION_ROWS,
 ) -> None:
-    """Journal one edit and fan it out to the project's collaboration room."""
+    """Journal one edit and fan it out to the section's collaboration room."""
     if not applied:
         return
     if session_id:
@@ -216,7 +242,7 @@ async def _record_updates(
             user_id=access.user.id,
             user_name=access.user.name or "",
             project_key=MAPPINGS_PROJECT_KEY,
-            section=MAPPINGS_SECTION_ROWS,
+            section=section,
             report_month=None,
             session_id=session_id,
             applied=applied,
@@ -224,7 +250,7 @@ async def _record_updates(
     await publish_cell_changed(
         JournalStore(session),
         project_key=MAPPINGS_PROJECT_KEY,
-        section=MAPPINGS_SECTION_ROWS,
+        section=section,
         report_month=None,
         user_id=access.user.id,
         user_name=access.user.name or "",
@@ -470,6 +496,145 @@ async def _undo_response(
         field=cells[0].field,
         value=cells[0].new_value,
         revision=cells[0].revision,
+    )
+
+
+# ─── «Мэппинги продуктов и производителей» (the second main table) ─────────
+
+
+@router.get("/producer-rows", response_model=ProductProducerMappingViewRead)
+async def get_producer_rows(
+    session: SessionDependency,
+    _access: AdminDependency,
+) -> ProductProducerMappingViewRead:
+    """Return the whole product-producer table with `dict` labels resolved."""
+    try:
+        return ProductProducerMappingViewRead(rows=await read_producer_mapping_rows(session))
+    except MappingsSourceUnavailableError as error:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(error)) from error
+
+
+@router.post("/producer-rows", response_model=ProductProducerMappingRowRead, status_code=status.HTTP_201_CREATED)
+async def post_producer_row(
+    request: ProductProducerMappingCreateRequest,
+    session: SessionDependency,
+    access: AdminDependency,
+    session_id: str = "",
+) -> ProductProducerMappingRowRead:
+    """Insert a complete product-producer mapping row."""
+    try:
+        row = await create_producer_mapping(session, request=request, editor=access.user)
+        read = await read_producer_mapping_row(session, row.id)
+    except MappingsValidationError as error:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(error)) from error
+    except MappingsNotFoundError as error:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(error)) from error
+    except MappingsSourceUnavailableError as error:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(error)) from error
+    await _record_updates(
+        session,
+        access=access,
+        session_id=session_id,
+        section=MAPPINGS_SECTION_PRODUCERS,
+        applied=[
+            AppliedCell(
+                target_table=ProductProducerMapping.__tablename__,
+                row_id=row.id,
+                field="__created",
+                old_value=None,
+                new_value=producer_mapping_snapshot(row),
+            )
+        ],
+    )
+    await publish_rows_changed(
+        JournalStore(session),
+        project_key=MAPPINGS_PROJECT_KEY,
+        section=MAPPINGS_SECTION_PRODUCERS,
+        report_month=None,
+        user_id=access.user.id,
+        user_name=access.user.name or "",
+        user_email=access.user.email or "",
+    )
+    return read
+
+
+@router.patch("/producer-rows/{row_id}", response_model=ProductProducerMappingRowRead)
+async def patch_producer_row(
+    row_id: UUID,
+    request: ProductProducerMappingCellUpdate,
+    session: SessionDependency,
+    access: AdminDependency,
+    session_id: str = "",
+) -> ProductProducerMappingRowRead:
+    """Edit one cell of a product-producer mapping row."""
+    try:
+        old_value, new_value = await update_producer_mapping_cell(
+            session, row_id=row_id, field=request.field, value=request.value, editor=access.user
+        )
+        read = await read_producer_mapping_row(session, row_id)
+    except MappingsValidationError as error:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(error)) from error
+    except MappingsNotFoundError as error:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(error)) from error
+    except MappingsSourceUnavailableError as error:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(error)) from error
+    await _record_updates(
+        session,
+        access=access,
+        session_id=session_id,
+        section=MAPPINGS_SECTION_PRODUCERS,
+        applied=[
+            AppliedCell(
+                target_table=ProductProducerMapping.__tablename__,
+                row_id=row_id,
+                field=request.field,
+                old_value=old_value,
+                new_value=new_value,
+            )
+        ],
+    )
+    return read
+
+
+@router.delete("/producer-rows/{row_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_producer_row_endpoint(
+    row_id: UUID,
+    session: SessionDependency,
+    access: AdminDependency,
+    session_id: str = "",
+) -> None:
+    """Delete a product-producer mapping row (journaled as an existence action)."""
+    try:
+        snapshot = await delete_producer_mapping(session, row_id=row_id)
+    except MappingsNotFoundError as error:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(error)) from error
+    if session_id:
+        await record_cell_updates(
+            JournalStore(session),
+            user_id=access.user.id,
+            user_name=access.user.name or "",
+            project_key=MAPPINGS_PROJECT_KEY,
+            section=MAPPINGS_SECTION_PRODUCERS,
+            report_month=None,
+            session_id=session_id,
+            applied=[
+                AppliedCell(
+                    target_table=ProductProducerMapping.__tablename__,
+                    row_id=row_id,
+                    field="__created",
+                    old_value=snapshot,
+                    new_value=None,
+                )
+            ],
+        )
+    await publish_rows_changed(
+        JournalStore(session),
+        project_key=MAPPINGS_PROJECT_KEY,
+        section=MAPPINGS_SECTION_PRODUCERS,
+        report_month=None,
+        user_id=access.user.id,
+        user_name=access.user.name or "",
+        user_email=access.user.email or "",
     )
 
 

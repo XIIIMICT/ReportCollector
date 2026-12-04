@@ -35,6 +35,7 @@ const STATIC_SECTIONS = [
     "logisticsUsers",
     "logisticsRates",
     "mappingsRows",
+    "mappingsProducers",
     "mappingsProductGroups",
     "mappingsUom",
     "mappingsOrgs",

@@ -42,18 +42,22 @@ contracts. Keep one home per fact.
 - **Мэппинги** (`/mappings`, `m_` prefix) is administrator-only: `resolve_mappings_access`
   requires an active `admin` link (`blocked`/no link refused), and the server
   enforces it on every endpoint — the UI placeholder is not a gate. Migration
-  `0046_mappings_product_group_mappings` (head) inserts the project row and
+  head is `0050_product_producer_mappings`; `0046` inserts the project row and
   creates `m_product_group_mappings`: `user_value` (NOT NULL text), three
   external UUID references (`product_group_id` → `dict.product_groups`,
   `uom_id` → `dict.uom`, `org_id` → `dict.orgs`, `ON DELETE RESTRICT`),
   `period_start`/`period_end` with `period_end > period_start`, and the audit
-  trio. No uniqueness/overlap constraint yet (owner decision). The migration
+  trio; its business key is UNIQUE and periods may not overlap. `0050` adds
+   `m_product_producer_mappings` (`product_id` → `dict.products`,
+   `reseller_id`/`actual_producer_id` → `dict.orgs`, same periods/audit); the two
+   actives must differ and its key is `(product_id, actual_producer_id,
+   period_start, period_end)`. Each migration
   FAILS if those `dict` tables are missing (`MAPPINGS_DICT_SCHEMA`, default
   `dict`); the app never creates or writes them — `dict` dictionaries are
   read-only, a missing table gives `source="fallback"` demo rows, an existing
-  empty table stays empty. Main-table collab: room `rm:mappings:mappingsRows:`
-  (the generic key omits an empty scope), `WS /api/ws/mappings`, undo scope
-  `mappingsRows/`; the three dictionary sections are `READ_ONLY`
+  empty table stays empty. Main-table collab: rooms `rm:mappings:mappingsRows:` and `rm:mappings:mappingsProducers:`
+  (the generic key omits an empty scope), `WS /api/ws/mappings`, undo scopes
+  `mappingsRows/` and `mappingsProducers/`; the three dictionary sections are `READ_ONLY`
   (no room/journal/edits) but exportable. Excel export
   only, no import. Details — `docs/DOMAINS.md`, `docs/COLLAB.md`, `docs/GRID.md`.
 

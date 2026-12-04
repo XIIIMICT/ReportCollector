@@ -100,7 +100,7 @@ Native fullscreen is always attempted. Keyboard Lock is optional: when granted, 
 
 In every users grid the ФИО column is `readOnly`: the name is set only in the add-user dialog (or provisioned by Keycloak), and the backend PATCH rejects a full-name change too.
 
-Across ALL projects the email field is now a shared `ComboBox` (`allowsCustomValue`) backed by `GET /api/users/suggest?project=<key>&q=` — every app user sorted by full name, active members of the current project excluded, inactive links included so selecting one reactivates it instead of duplicating the membership. Options read «ФИО (email)» but their `textValue` is the bare email, so the closed input shows only the address. Selecting an option fills the ФИО field from that user's record and makes it read-only; typing a custom email leaves ФИО editable and OPTIONAL (`app_users.name` is nullable, and the header/profile fall back to the email). «Отменить» and «Добавить» sit in one HeroUI `ButtonGroup` in every add-record modal. User dictionaries are ordered by full name (email as the fallback) on the server.
+Across ALL projects the email field is now a shared `ComboBox` (`allowsCustomValue`) backed by `GET /api/users/suggest?project=<key>&q=` — every app user sorted by full name, active members of the current project excluded, inactive links included so selecting one reactivates it instead of duplicating the membership. Options read «ФИО (email)» and their `textValue` is the SAME «ФИО (email)» string — HeroUI filters by `textValue`, so typing either the ФИО or the address finds the user while the closed input still shows only the picked address. Selecting an option fills the ФИО field from that user's record and makes it read-only; typing a custom email leaves ФИО editable and OPTIONAL (`app_users.name` is nullable, and the header/profile fall back to the email). «Отменить» and «Добавить» sit in one HeroUI `ButtonGroup` in every add-record modal. User dictionaries are ordered by full name (email as the fallback) on the server.
 - **A membership is a ROLE, not an access flag.** «Сырьё», «КППК», «Ремонт» and «Логистика» edit the role inline and the server derives `is_active` from it: «Заблокирован» (or blocked in the renovation enum) is the off state, a new member is created blocked, and only a blocked member can be deleted. The dependent cells stay LOCKED (`row.lockedCells` + the `data-cell-hint` HeroUI tooltip): «Активы» for every role except «Работник на активе»/«Сотрудник актива», and in «Ремонте» the «Дирекция» for every role except the block roles. The «Заблокирован» option is rendered in the danger color in every grid's role editor and every create dialog (`SelectOption.danger` → `SmartSelectOption.danger` → the `text-danger` class).
 - Default sort: raw-material items first, then assets; placeholder/deleted always at the end (`placeholderLastCellCompare`).
 - **Boolean cells — one control everywhere.** `nextBooleanValue` (`grid-config.ts`) defines the click cycle, and `booleanCellTemplate` renders a native `<input type="checkbox">` inside `label.report-cell__checkbox` (centered by CSS) — the same markup in «Сырьё», КППК and «Ремонт», no custom button component:
@@ -626,7 +626,8 @@ The workspace opens on the main «Ставки» table and continues with three 
 ## Мэппинги (`front/src/features/mappings/`)
 
 The workspace opens on the collaborative main table «Мэппинги номенклатурных групп»,
-then a separator, three READ-ONLY projections of the corporate `dict` schema —
+then «Мэппинги продуктов и производителей» (another collaborative admin-only
+form with its own room and undo scope), then a separator, three READ-ONLY projections of the corporate `dict` schema —
 «Номенклатура» (columns «Тип»/«Код»/«Наименование»/«Единица измерения»), «Единицы измерения»,
 «Активы» (one «Аббревиатура» column) — then another separator
 and «Пользователи», the admin-edited project dictionary. The project has only
@@ -636,7 +637,9 @@ collaboration (room `rm:mappings:mappingsRows:`, WS `/api/ws/mappings`, undo
 scope `mappingsRows/`, canonical keys
 `m_product_group_mappings/<rowId>/<field>`); the dictionaries are `READ_ONLY`
 (no room/journal/edits), while «Пользователи» is an admin room with a dialog
-create action and its own undo scope `mappingsUsers/`. Details — `docs/COLLAB.md`,
+create action and its own undo scope `mappingsUsers/`. Like every other
+project's users tab it exposes the read-only «Время последнего входа»
+(`lastAuthenticatedAt`) column. Details — `docs/COLLAB.md`,
 `docs/DOMAINS.md`.
 
 - **Main-table descriptors** (`mappings-descriptors.ts`): the pinned
@@ -645,7 +648,9 @@ create action and its own undo scope `mappingsUsers/`. Details — `docs/COLLAB.
   the row via `displayKey` (`productGroupName`, `uomShortname`, `orgPrefixRu`)
   — the server resolves it, so a soft-deleted reference keeps its label. A
   product-group label reads «Наименование (код)», both in this cell and in the
-  select; business periods are keyed by `user_value` + `org_id`, not by group.
+  select — the picker searches the whole label, so the code in parentheses is
+   searchable too; business periods are keyed by `user_value` + `org_id`, not by
+   group.
   The
   trailing draft mirrors the picked label into its own display field, otherwise
   the chosen option stayed invisible until the row was re-read.
@@ -655,6 +660,13 @@ create action and its own undo scope `mappingsUsers/`. Details — `docs/COLLAB.
   shared `DateEditor` + `dateCellTemplate`). `createdAt`/`updatedAt`/`updatedBy`
   are NOT declared here — they are the shared SERVICE columns, appended once
   only when «Показать служебные столбцы» is on.
+- **Product-producer descriptors** (`mappings-producers-section.tsx`): «Продукт»,
+  «Продавец» and «Реальный производитель» are `select` cells carrying UUIDs with
+  labels in `productName`/`resellerPrefixRu`/`actualProducerPrefixRu`; both
+  active pickers share the `dict.orgs` list. The trailing draft checks that the
+  two actives differ locally before calling the server, which enforces the same
+  rule plus period overlap on create and on every cell edit. Its canonical keys
+  are `m_product_producer_mappings/<rowId>/<field>`.
 - **Reference sorting** uses `displayAwareCellCompare` (`grid-format.ts`): a
   `displayKey` column is compared by its SIBLING display field, never by the
   UUID stored in the cell. Without it, clicking «Справочное значение» ordered

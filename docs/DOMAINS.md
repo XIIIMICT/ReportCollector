@@ -217,7 +217,7 @@ value to a product group, unit of measure and organization over a date period.
 
 - **Main table** `m_product_group_mappings` (created by
   `0046_mappings_product_group_mappings`; head is now
-  `0049_mapping_uom_optional`): `user_value` (text,
+  `0050_product_producer_mappings`): `user_value` (text,
   NOT NULL), `product_group_id` → `dict.product_groups(id, name)`, `uom_id` →
   `dict.uom(id, shortname)` (NULLABLE — a group may have no units), `org_id` → `dict.orgs(id, prefix_ru)` — like
   «Логистика», the only organization field used here is `prefix_ru`, both in
@@ -247,8 +247,9 @@ value to a product group, unit of measure and organization over a date period.
   labels a group as «Наименование (код)» in the mapping grid and its picker. The
   organizations tab is «Активы» with a single «Аббревиатура» (`prefix_ru`) column.
   `dict.products` is the third «Мэппинги» table: a
-  `(product_group_id, uom_id)` matrix that also carries `code` and `fullname` in
-   the corporate DB (the dev fixture was extended to match). The unit picker offers ONLY units
+  product catalog with `id`, `code`, `fullname` and a
+   `(product_group_id, uom_id)` pair per product (the dev fixture was extended to
+   match). The unit picker offers ONLY units
   listed for the selected group (the `dict.products` fallback list is used when
   the table is absent), and the server rejects a pair that is not listed — the
   same dependency shape as logistics' transport → vehicle types. Pair ids are
@@ -256,11 +257,27 @@ value to a product group, unit of measure and organization over a date period.
   UUIDs, and a bad pair is a clear 400 rather than a 500. If the chosen group
   has no units, the unit cell is cleared and locked with a tooltip until a group
   with units is selected.
+- **Second table** `m_product_producer_mappings` (migration `0050`):
+  `product_id` → `dict.products(id)`, `reseller_id` and `actual_producer_id` →
+  `dict.orgs(id)` (all NOT NULL, FKs `ON DELETE RESTRICT`),
+  `period_start`/`period_end`, audit trio. `id` stays the PK; the business key
+  is UNIQUE on `(product_id, actual_producer_id, period_start, period_end)`.
+  A CHECK forbids `reseller_id = actual_producer_id`; a second CHECK keeps
+  `period_end > period_start`. Overlap (including touching boundaries) is
+  rejected for the same `product_id + actual_producer_id`, on create and on
+  every cell edit. The tab is «Мэппинги продуктов и производителей»
+  (`mappingsProducers`), placed right after the group-mapping tab; it is a
+  full collaborative admin-only form with its own room `rm:mappings:mappingsProducers:`
+  and undo scope `mappingsProducers/`. Its columns are «Продукт» (`fullname
+  (code)`), «Продавец», «Реальный производитель», both dates and the shared
+  service columns; labels are resolved on read, never stored.
 - **«Номенклатура» tab** (`mappingsProductGroups` — the section id is kept for
   saved views and export): `GET /api/mappings/dictionaries/nomenclature` merges
   `dict.product_groups` with `dict.products` into one flat read-only tree built
   by `TreeDataPlugin` (registered like `CellMergePlugin`/`InfinityScrollPlugin`).
-  Every row projects `id`/`itemType`/`code`/`name`/`parentId`/`uom`: `name` is a
+  Every row projects `id`/`itemType`/`code`/`name`/`parentId`/`uom`; `itemType`
+  already holds «Группа»/«Продукт» from the server so the grid, clipboard and
+  Excel export agree. `name` is a
   group's `name` or a product's `fullname` (one sort column), `parentId` is the
   owning group for both (a product hangs off `product_group_id`), and a group's
   `uom` is empty. At every level products come before groups; rows with a

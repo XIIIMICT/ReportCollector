@@ -42,7 +42,8 @@ from src.logistics.models import LogisticsRate, LogisticsUserAsset
 from src.logistics.rates import apply_logistics_rate_value
 from src.logistics.users import apply_logistics_user_value
 from src.mappings.constants import MAPPINGS_PROJECT_KEY
-from src.mappings.models import ProductGroupMapping
+from src.mappings.models import ProductGroupMapping, ProductProducerMapping
+from src.mappings.producers import apply_mapping_value as apply_producer_mapping_value
 from src.mappings.rows import apply_mapping_value
 from src.mappings.users import apply_mapping_user_value
 from src.raw_materials.models import (
@@ -85,7 +86,7 @@ KPPK_TABLES = frozenset(
 )
 
 LOGISTICS_TABLES = frozenset({LogisticsRate.__tablename__})
-MAPPINGS_TABLES = frozenset({ProductGroupMapping.__tablename__})
+MAPPINGS_TABLES = frozenset({ProductGroupMapping.__tablename__, ProductProducerMapping.__tablename__})
 
 
 @dataclass
@@ -277,6 +278,8 @@ async def _switch_entry(
                 )
             elif target_table in LOGISTICS_TABLES:
                 await apply_logistics_rate_value(session, row_id=row_id, field=field, value=value, editor=user)
+            elif target_table == ProductProducerMapping.__tablename__:
+                await apply_producer_mapping_value(session, row_id=row_id, field=field, value=value, editor=user)
             elif target_table in MAPPINGS_TABLES:
                 await apply_mapping_value(session, row_id=row_id, field=field, value=value, editor=user)
             else:

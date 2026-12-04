@@ -11,6 +11,10 @@ import type {
     ProductGroupMappingCreateRequest,
     ProductGroupMappingRowRead,
     ProductGroupMappingViewRead,
+    ProductProducerMappingCellUpdate,
+    ProductProducerMappingCreateRequest,
+    ProductProducerMappingRowRead,
+    ProductProducerMappingViewRead,
 } from "@/shared/api/generated/openapi";
 import {
     downloadTableExport,
@@ -41,6 +45,10 @@ export type MappingsUomRow = MappingsDictionaryReadMappingsUomRowRead["rows"][nu
 export type MappingsOrgRow = MappingsDictionaryReadMappingsOrgRowRead["rows"][number];
 export type MappingsProductRow = MappingsDictionaryReadMappingsProductRowRead["rows"][number];
 export type MappingRow = ProductGroupMappingRowRead;
+export type ProducerMappingRow = ProductProducerMappingRowRead;
+export type ProducerMappingView = ProductProducerMappingViewRead;
+export type ProducerMappingCreatePayload = ProductProducerMappingCreateRequest;
+export type ProducerMappingUpdate = ProductProducerMappingCellUpdate;
 export type MappingsUser = MappingsUserRowRead;
 export type MappingsUserCreatePayload = MappingsUserCreateRequest;
 export type MappingsUserUpdatePayload = MappingsUserUpdateRequest;
@@ -83,6 +91,59 @@ export async function getMappingRows(): Promise<MappingsView> {
     return requestJson("/api/mappings/rows");
 }
 
+export async function getProducerMappingRows(): Promise<ProducerMappingView> {
+    return requestJson("/api/mappings/producer-rows");
+}
+
+export async function createProducerMappingRow(
+    payload: ProducerMappingCreatePayload,
+): Promise<ProducerMappingRow> {
+    return requestWrite(
+        `/api/mappings/producer-rows?session_id=${getCollabSessionId()}`,
+        "POST",
+        payload,
+    );
+}
+
+export async function updateProducerMappingCell(
+    id: string,
+    field: string,
+    value: unknown,
+): Promise<ProducerMappingRow> {
+    return requestWrite(
+        `/api/mappings/producer-rows/${id}?session_id=${getCollabSessionId()}`,
+        "PATCH",
+        { field, value },
+    );
+}
+
+export async function deleteProducerMappingRow(id: string): Promise<void> {
+    await requestWrite(
+        `/api/mappings/producer-rows/${id}?session_id=${getCollabSessionId()}`,
+        "DELETE",
+    );
+}
+
+export async function getProducerMappingsUndoState(): Promise<MappingsUndoState> {
+    return requestJson(
+        `/api/mappings/rows/undo-state?session_id=${getCollabSessionId()}&section=mappingsProducers`,
+    );
+}
+
+export async function undoProducerMappings(skipActionId?: number): Promise<MappingsUndoResult> {
+    return requestWrite(`/api/mappings/rows/undo?session_id=${getCollabSessionId()}`, "POST", {
+        section: "mappingsProducers",
+        skipActionId,
+    });
+}
+
+export async function redoProducerMappings(skipActionId?: number): Promise<MappingsUndoResult> {
+    return requestWrite(`/api/mappings/rows/redo?session_id=${getCollabSessionId()}`, "POST", {
+        section: "mappingsProducers",
+        skipActionId,
+    });
+}
+
 export async function createMappingRow(payload: MappingCreatePayload): Promise<MappingRow> {
     return requestWrite(`/api/mappings/rows?session_id=${getCollabSessionId()}`, "POST", payload);
 }
@@ -103,7 +164,7 @@ export async function deleteMappingRow(id: string): Promise<void> {
 }
 
 export type MappingsExportRequest = {
-    section: "mappingsRows" | "mappingsUsers" | MappingsSectionId;
+    section: "mappingsRows" | "mappingsProducers" | "mappingsUsers" | MappingsSectionId;
     headerPinned: boolean;
     columns: ExportColumn[];
     /** `null` — «вся таблица»; the visible rows' ids — «видимая». */
