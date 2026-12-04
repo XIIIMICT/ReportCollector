@@ -1037,13 +1037,51 @@ export interface LogisticsHazardClassRowRead {
 
 /**
  * LogisticsOrgRowRead
- * One organization, represented by its Russian prefix.
+ * One immutable `dict.orgs` row; the «Актив» label is its `prefix_ru`.
  */
 export interface LogisticsOrgRowRead {
+    /**
+     * Branch
+     * @default ""
+     */
+    branch?: string;
+    /** Createdat */
+    createdAt?: string | null;
+    /** Entrydate */
+    entryDate?: string | null;
+    /** Exitdate */
+    exitDate?: string | null;
+    /**
+     * Fullname
+     * @default ""
+     */
+    fullname?: string;
     /** Id */
     id: string;
+    /**
+     * Inn
+     * @default ""
+     */
+    inn?: string;
+    /**
+     * Prefixen
+     * @default ""
+     */
+    prefixEn?: string;
     /** Prefixru */
     prefixRu: string;
+    /**
+     * Shortname
+     * @default ""
+     */
+    shortname?: string;
+    /** Updatedat */
+    updatedAt?: string | null;
+    /**
+     * Updatedby
+     * @default ""
+     */
+    updatedBy?: string;
 }
 
 /**
@@ -1422,6 +1460,8 @@ export interface MappingsExportViewRequest {
 export interface MappingsNomenclatureRowRead {
     /** Code */
     code: string;
+    /** Createdat */
+    createdAt?: string | null;
     /** Id */
     id: string;
     /** Itemtype */
@@ -1437,6 +1477,13 @@ export interface MappingsNomenclatureRowRead {
     parentId?: string | null;
     /** Uom */
     uom?: string | null;
+    /** Updatedat */
+    updatedAt?: string | null;
+    /**
+     * Updatedby
+     * @default ""
+     */
+    updatedBy?: string;
 }
 
 /**
@@ -1444,10 +1491,48 @@ export interface MappingsNomenclatureRowRead {
  * One immutable `dict.orgs` option — the «Актив» is its `prefix_ru`.
  */
 export interface MappingsOrgRowRead {
+    /**
+     * Branch
+     * @default ""
+     */
+    branch?: string;
+    /** Createdat */
+    createdAt?: string | null;
+    /** Entrydate */
+    entryDate?: string | null;
+    /** Exitdate */
+    exitDate?: string | null;
+    /**
+     * Fullname
+     * @default ""
+     */
+    fullname?: string;
     /** Id */
     id: string;
+    /**
+     * Inn
+     * @default ""
+     */
+    inn?: string;
+    /**
+     * Prefixen
+     * @default ""
+     */
+    prefixEn?: string;
     /** Prefixru */
     prefixRu: string;
+    /**
+     * Shortname
+     * @default ""
+     */
+    shortname?: string;
+    /** Updatedat */
+    updatedAt?: string | null;
+    /**
+     * Updatedby
+     * @default ""
+     */
+    updatedBy?: string;
 }
 
 /**
@@ -1457,12 +1542,21 @@ export interface MappingsOrgRowRead {
 export interface MappingsProductGroupRowRead {
     /** Code */
     code: string;
+    /** Createdat */
+    createdAt?: string | null;
     /** Id */
     id: string;
     /** Name */
     name: string;
     /** Parentid */
     parentId?: string | null;
+    /** Updatedat */
+    updatedAt?: string | null;
+    /**
+     * Updatedby
+     * @default ""
+     */
+    updatedBy?: string;
 }
 
 /**
@@ -1472,6 +1566,8 @@ export interface MappingsProductGroupRowRead {
 export interface MappingsProductRowRead {
     /** Code */
     code: string;
+    /** Createdat */
+    createdAt?: string | null;
     /** Fullname */
     fullname: string;
     /** Id */
@@ -1480,6 +1576,13 @@ export interface MappingsProductRowRead {
     productGroupId: string;
     /** Uomid */
     uomId: string;
+    /** Updatedat */
+    updatedAt?: string | null;
+    /**
+     * Updatedby
+     * @default ""
+     */
+    updatedBy?: string;
 }
 
 /**
@@ -1487,10 +1590,29 @@ export interface MappingsProductRowRead {
  * One immutable `dict.uom` option.
  */
 export interface MappingsUomRowRead {
+    /**
+     * Code
+     * @default ""
+     */
+    code?: string;
+    /** Createdat */
+    createdAt?: string | null;
+    /**
+     * Fullname
+     * @default ""
+     */
+    fullname?: string;
     /** Id */
     id: string;
     /** Shortname */
     shortname: string;
+    /** Updatedat */
+    updatedAt?: string | null;
+    /**
+     * Updatedby
+     * @default ""
+     */
+    updatedBy?: string;
 }
 
 /**

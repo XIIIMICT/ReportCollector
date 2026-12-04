@@ -40,10 +40,20 @@ class LogisticsTransportRowRead(BaseModel):
 
 
 class LogisticsOrgRowRead(BaseModel):
-    """One organization, represented by its Russian prefix."""
+    """One immutable `dict.orgs` row; the «Актив» label is its `prefix_ru`."""
 
     id: str
+    branch: str = ""
+    shortname: str = ""
+    fullname: str = ""
+    inn: str = ""
     prefixRu: str
+    prefixEn: str = ""
+    entryDate: date | None = None
+    exitDate: date | None = None
+    createdAt: datetime | None = None
+    updatedAt: datetime | None = None
+    updatedBy: str = ""
 
 
 class LogisticsHazardClassRowRead(BaseModel):

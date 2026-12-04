@@ -68,12 +68,40 @@ ALLOWED_KEYS: dict[str, frozenset[str]] = {
             "deviationRub",
             "deviationUsd",
             "deviationPercent",
+            "createdAt",
+            "updatedAt",
+            "updatedBy",
         }
     ),
-    "logisticsCountries": frozenset({"shortname", "market"}),
-    "logisticsTransportTypes": frozenset({"transportType", "vehicleType"}),
-    "logisticsOrgs": frozenset({"prefixRu"}),
-    "logisticsUsers": frozenset({"email", "fullname", "role", "assetNames", "lastAuthenticatedAt"}),
+    "logisticsCountries": frozenset({"shortname", "market", "createdAt", "updatedAt", "updatedBy"}),
+    "logisticsTransportTypes": frozenset({"transportType", "vehicleType", "createdAt", "updatedAt", "updatedBy"}),
+    "logisticsOrgs": frozenset(
+        {
+            "branch",
+            "shortname",
+            "fullname",
+            "inn",
+            "prefixRu",
+            "prefixEn",
+            "entryDate",
+            "exitDate",
+            "createdAt",
+            "updatedAt",
+            "updatedBy",
+        }
+    ),
+    "logisticsUsers": frozenset(
+        {
+            "email",
+            "fullname",
+            "role",
+            "assetNames",
+            "lastAuthenticatedAt",
+            "createdAt",
+            "updatedAt",
+            "updatedBy",
+        }
+    ),
 }
 
 

@@ -59,6 +59,13 @@ async def test_dictionaries_are_admin_only_and_external(client: AsyncClient) -> 
     assert rows_by_name["Карбамид"]["parentId"] == GROUP
     uom = await client.get("/api/mappings/dictionaries/uom", headers=ADMIN_HEADERS)
     assert [row["shortname"] for row in uom.json()["rows"]] == ["м³", "т", "шт"]
+    assert uom.json()["rows"][0]["code"] == "М3К"
+    assert uom.json()["rows"][0]["fullname"] == "Кубический метр"
+    orgs = await client.get("/api/mappings/dictionaries/orgs", headers=ADMIN_HEADERS)
+    by_prefix = {row["prefixRu"]: row for row in orgs.json()["rows"]}
+    assert by_prefix["БСК"]["inn"] == "0000000000"
+    assert by_prefix["БСК"]["prefixEn"] == "BSK"
+    assert "createdAt" in by_prefix["БСК"]
 
 
 async def test_nomenclature_mixes_groups_and_products_in_tree_order(client: AsyncClient) -> None:
@@ -399,3 +406,32 @@ async def test_export_accepts_only_the_section_columns(client: AsyncClient) -> N
         json={**request, "columns": [{"key": "secret", "headerPath": ["x"], "width": 10}]},
     )
     assert unknown.status_code == 400
+
+
+async def test_export_accepts_reference_keys_and_dict_sections(client: AsyncClient) -> None:
+    cases = (
+        (
+            "mappingsRows",
+            ["userValue", "productGroupId", "uomId", "orgId", "periodStart", "periodEnd"],
+        ),
+        (
+            "mappingsProducers",
+            ["productId", "resellerId", "actualProducerId", "periodStart", "periodEnd"],
+        ),
+        (
+            "mappingsProductGroups",
+            ["level", "itemType", "code", "name", "uom"],
+        ),
+        ("mappingsUom", ["code", "shortname", "fullname"]),
+        ("mappingsOrgs", ["prefixRu", "fullname", "inn", "createdAt"]),
+    )
+    for section, keys in cases:
+        request = {
+            "section": section,
+            "headerPinned": True,
+            "columns": [{"key": key, "headerPath": [key], "width": 20} for key in keys],
+            "fileName": f"{section}.xlsx",
+        }
+        response = await client.post("/api/mappings/export", headers=ADMIN_HEADERS, json=request)
+        assert response.status_code == 200, (section, response.text)
+        assert response.content[:2] == b"PK"

@@ -167,7 +167,9 @@ _PRODUCT_GROUPS_DDL = """
 _UOM_DDL = """
     CREATE TABLE IF NOT EXISTS "{schema}".uom (
         id uuid PRIMARY KEY,
+        code varchar(3) NOT NULL,
         shortname text NOT NULL UNIQUE,
+        fullname text NOT NULL,
         created_at timestamptz NOT NULL DEFAULT now(),
         updated_at timestamptz NULL,
         deleted_at timestamptz NULL
@@ -331,11 +333,26 @@ def _demo_rows(schema: str) -> tuple[tuple[str, dict[str, object]], ...]:
             )
         )
     uom_sql = f"""
-        INSERT INTO "{schema}".uom (id, shortname) VALUES (:id, :shortname)
+        INSERT INTO "{schema}".uom (id, code, shortname, fullname)
+        VALUES (:id, :code, :shortname, :fullname)
         ON CONFLICT (id) DO NOTHING
     """
-    for key, shortname in (("ton", "т"), ("piece", "шт"), ("cubic", "м³")):
-        statements.append((uom_sql, {"id": _UOM_IDS[key], "shortname": shortname}))
+    for key, code, shortname, fullname in (
+        ("ton", "ТОН", "т", "Тонна"),
+        ("piece", "ШТК", "шт", "Штука"),
+        ("cubic", "М3К", "м³", "Кубический метр"),
+    ):
+        statements.append(
+            (
+                uom_sql,
+                {
+                    "id": _UOM_IDS[key],
+                    "code": code,
+                    "shortname": shortname,
+                    "fullname": fullname,
+                },
+            )
+        )
     product_sql = f"""
         INSERT INTO "{schema}".products (id, product_group_id, uom_id, code, fullname)
         VALUES (:id, :product_group_id, :uom_id, :code, :fullname)
@@ -373,6 +390,18 @@ async def run(schema: str) -> dict[str, int]:
         # upgrade without dropping the operator's demo rows.
         await conn.execute(text(f'ALTER TABLE "{schema}".product_groups ADD COLUMN IF NOT EXISTS code text'))
         await conn.execute(text(f'ALTER TABLE "{schema}".product_groups ADD COLUMN IF NOT EXISTS parent_id uuid'))
+        # The unit dictionary gained code/fullname in the corporate schema too.
+        await conn.execute(text(f'ALTER TABLE "{schema}".uom ADD COLUMN IF NOT EXISTS code varchar(3)'))
+        await conn.execute(text(f'ALTER TABLE "{schema}".uom ADD COLUMN IF NOT EXISTS fullname text'))
+        for key, code, _shortname, fullname in (
+            ("ton", "ТОН", "т", "Тонна"),
+            ("piece", "ШТК", "шт", "Штука"),
+            ("cubic", "М3К", "м³", "Кубический метр"),
+        ):
+            await conn.execute(
+                text(f'UPDATE "{schema}".uom SET code = :code, fullname = :fullname WHERE id = :id AND code IS NULL'),
+                {"id": _UOM_IDS[key], "code": code, "fullname": fullname},
+            )
         # Same upgrade path for the products catalog: older fixtures only had
         # the (group, unit) pair, so add the display columns and backfill them.
         await conn.execute(text(f'ALTER TABLE "{schema}".products ADD COLUMN IF NOT EXISTS code text'))

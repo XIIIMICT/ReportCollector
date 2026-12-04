@@ -40,9 +40,12 @@ ALLOWED_KEYS: dict[str, frozenset[str]] = {
     MAPPINGS_SECTION_ROWS: frozenset(
         {
             "userValue",
+            "productGroupId",
             "productGroupName",
+            "uomId",
             "uomShortname",
-            "orgShortname",
+            "orgId",
+            "orgPrefixRu",
             "periodStart",
             "periodEnd",
             "createdAt",
@@ -50,13 +53,41 @@ ALLOWED_KEYS: dict[str, frozenset[str]] = {
             "updatedBy",
         }
     ),
-    MAPPINGS_SECTION_PRODUCT_GROUPS: frozenset({"itemType", "code", "name", "uom"}),
-    MAPPINGS_SECTION_UOM: frozenset({"shortname"}),
-    MAPPINGS_SECTION_ORGS: frozenset({"prefixRu"}),
+    MAPPINGS_SECTION_PRODUCT_GROUPS: frozenset(
+        {
+            "level",
+            "itemType",
+            "code",
+            "name",
+            "uom",
+            "createdAt",
+            "updatedAt",
+            "updatedBy",
+        }
+    ),
+    MAPPINGS_SECTION_UOM: frozenset({"code", "shortname", "fullname", "createdAt", "updatedAt", "updatedBy"}),
+    MAPPINGS_SECTION_ORGS: frozenset(
+        {
+            "branch",
+            "shortname",
+            "fullname",
+            "inn",
+            "prefixRu",
+            "prefixEn",
+            "entryDate",
+            "exitDate",
+            "createdAt",
+            "updatedAt",
+            "updatedBy",
+        }
+    ),
     MAPPINGS_SECTION_PRODUCERS: frozenset(
         {
+            "productId",
             "productName",
+            "resellerId",
             "resellerPrefixRu",
+            "actualProducerId",
             "actualProducerPrefixRu",
             "periodStart",
             "periodEnd",
@@ -79,13 +110,28 @@ def validate_request(request: MappingsExportViewRequest) -> None:
     validate_columns_allowed(request.columns, allowed)
 
 
+# The grid sends the UUID column keys; the workbook must contain the labels
+# the user sees, which the server resolves from `dict` into sibling DTO fields.
+_DISPLAY_KEYS = {
+    "productGroupId": "productGroupName",
+    "uomId": "uomShortname",
+    "orgId": "orgPrefixRu",
+    "productId": "productName",
+    "resellerId": "resellerPrefixRu",
+    "actualProducerId": "actualProducerPrefixRu",
+}
+
+
 def render_workbook(request: MappingsExportViewRequest, rows: Sequence[BaseModel]) -> bytes:
     """Build the section workbook and return its bytes (no disk write)."""
+    columns = [
+        column.model_copy(update={"key": _DISPLAY_KEYS.get(column.key, column.key)}) for column in request.columns
+    ]
     sink = BytesIO()
     writer = TableWorkbookWriter(
         sink,
         safe_sheet_name(SECTION_SHEET_NAMES[request.section]),
-        request.columns,
+        columns,
         header_pinned=request.headerPinned,
         row_total=len(rows),
         values_only=request.valuesOnly,

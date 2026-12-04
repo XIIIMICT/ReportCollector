@@ -216,13 +216,30 @@ async def read_orgs(session: AsyncSession) -> LogisticsDictionaryRead[LogisticsO
     rows = (
         await session.exec(  # ty: ignore[no-matching-overload]
             text(
-                f"SELECT id, prefix_ru FROM {_qualified(LOGISTICS_SOURCE_SCHEMA, 'orgs')} "  # noqa: S608 — identifier is whitelisted
+                f"SELECT id, branch, shortname, fullname, inn, prefix_ru, prefix_en, "  # noqa: S608 — identifier is whitelisted
+                "entry_date, exit_date, created_at, updated_at "
+                f"FROM {_qualified(LOGISTICS_SOURCE_SCHEMA, 'orgs')} "
                 "WHERE deleted_at IS NULL ORDER BY prefix_ru"
             )
         )
     ).all()
     return _payload(
-        [LogisticsOrgRowRead(id=str(row.id), prefixRu=row.prefix_ru) for row in rows],
+        [
+            LogisticsOrgRowRead(
+                id=str(row.id),
+                branch=row.branch or "",
+                shortname=row.shortname or "",
+                fullname=row.fullname or "",
+                inn=row.inn or "",
+                prefixRu=row.prefix_ru or "",
+                prefixEn=row.prefix_en or "",
+                entryDate=row.entry_date,
+                exitDate=row.exit_date,
+                createdAt=row.created_at,
+                updatedAt=row.updated_at,
+            )
+            for row in rows
+        ],
         external=True,
     )
 
