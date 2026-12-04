@@ -33,7 +33,7 @@ def _access(section: str, *, email: str = "admin@example.ru") -> RoomAccess:
 
 @pytest.mark.parametrize("section", sorted(MAPPINGS_SECTIONS))
 def test_mappings_declares_both_rooms(section: str) -> None:
-    assert section in {"mappingsRows", "mappingsUsers"}
+    assert section in {"mappingsRows", "mappingsProducers", "mappingsUsers"}
 
 
 @pytest.mark.parametrize("section", sorted(MAPPINGS_SECTIONS))

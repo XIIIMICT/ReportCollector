@@ -31,7 +31,8 @@ class MappingsNomenclatureRowRead(BaseModel):
     """
 
     id: str
-    itemType: Literal["group", "product"]
+    # Already localized: read-only dictionary, so copy/export match the screen.
+    itemType: Literal["Группа", "Продукт"]
     code: str
     name: str
     parentId: str | None = None
@@ -39,8 +40,11 @@ class MappingsNomenclatureRowRead(BaseModel):
 
 
 class MappingsProductRowRead(BaseModel):
-    """One `dict.products` pair: a product group and one of its units."""
+    """One `dict.products` product: its id, labels, group and allowed unit."""
 
+    id: str
+    code: str
+    fullname: str
     productGroupId: str
     uomId: str
 
@@ -114,6 +118,46 @@ class ProductGroupMappingViewRead(BaseModel):
     rows: list[ProductGroupMappingRowRead]
 
 
+class ProductProducerMappingRowRead(BaseModel):
+    """One product/seller/producer mapping with labels resolved from `dict`."""
+
+    id: UUID
+    productId: UUID
+    productName: str
+    resellerId: UUID
+    resellerPrefixRu: str
+    actualProducerId: UUID
+    actualProducerPrefixRu: str
+    periodStart: date
+    periodEnd: date
+    createdAt: datetime
+    updatedAt: datetime
+    updatedBy: str
+
+
+class ProductProducerMappingCreateRequest(BaseModel):
+    """Insert a complete product-producer mapping row."""
+
+    productId: UUID
+    resellerId: UUID
+    actualProducerId: UUID
+    periodStart: date
+    periodEnd: date
+
+
+class ProductProducerMappingCellUpdate(BaseModel):
+    """One editable cell; the service validates the field/value pair."""
+
+    field: str
+    value: object
+
+
+class ProductProducerMappingViewRead(BaseModel):
+    """The whole product-producer mapping table (not period-scoped)."""
+
+    rows: list[ProductProducerMappingRowRead]
+
+
 class MappingsUserRowRead(BaseModel):
     """A project member. The project has only `admin` and `blocked` roles."""
 
@@ -124,6 +168,8 @@ class MappingsUserRowRead(BaseModel):
     createdAt: datetime
     updatedAt: datetime
     updatedBy: str
+    # Same read-only audit column as every other project's users tab.
+    lastAuthenticatedAt: datetime | None = None
 
 
 class MappingsUserCreateRequest(BaseModel):
@@ -145,7 +191,14 @@ class MappingsUserUpdateRequest(BaseModel):
 class MappingsExportViewRequest(BaseModel):
     """Excel export of a «Мэппинги» grid («вся» / «видимая»)."""
 
-    section: Literal["mappingsRows", "mappingsProductGroups", "mappingsUom", "mappingsOrgs", "mappingsUsers"]
+    section: Literal[
+        "mappingsRows",
+        "mappingsProducers",
+        "mappingsProductGroups",
+        "mappingsUom",
+        "mappingsOrgs",
+        "mappingsUsers",
+    ]
     headerPinned: bool = True
     columns: list[ExportColumnRequest] = Field(min_length=1, max_length=64)
     rowIds: list[str] | None = None

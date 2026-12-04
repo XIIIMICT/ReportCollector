@@ -40,6 +40,7 @@ def _row_read(person: User, link: UserRole) -> MappingsUserRowRead:
         createdAt=link.created_at,
         updatedAt=link.updated_at,
         updatedBy=str(link.updated_by or ""),
+        lastAuthenticatedAt=person.last_authenticated_at,
     )
 
 

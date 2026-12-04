@@ -13,7 +13,10 @@ from sqlmodel import SQLModel
 
 from migrations.adopt_baseline import BASELINE, LEGACY_HEAD, adopt
 from migrations.upgrade import upgrade
-from src.mappings.models import ProductGroupMapping  # noqa: F401 — register the table in SQLModel.metadata
+from src.mappings.models import (  # noqa: F401 — register the tables in SQLModel.metadata
+    ProductGroupMapping,
+    ProductProducerMapping,
+)
 
 _AUDIT_TABLES = frozenset(import_module("migrations.versions.0015_updater_user_catalog").TABLES)
 
@@ -57,7 +60,8 @@ def ignore_external_rate_fks(obj: object, name: str | None, type_: str, reflecte
         type_ == "foreign_key_constraint"
         and reflected
         and compare_to is None
-        and getattr(table, "name", None) in {"l_rates", "l_user_assets", "m_product_group_mappings"}
+        and getattr(table, "name", None)
+        in {"l_rates", "l_user_assets", "m_product_group_mappings", "m_product_producer_mappings"}
     )
 
 

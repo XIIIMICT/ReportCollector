@@ -417,6 +417,7 @@ def _is_legacy_equivalent(diff: tuple) -> bool:
             "l_rates",
             "l_user_assets",
             "m_product_group_mappings",
+            "m_product_producer_mappings",
         }
     if isinstance(diff, tuple) and len(diff) >= 2 and diff[0] == "add_index":
         # An index the migration chain creates after the baseline; absent on a

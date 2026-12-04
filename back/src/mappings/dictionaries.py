@@ -130,7 +130,7 @@ def _order_nomenclature(
                 continue
             visited.add(row.id)
             ordered.append(row)
-            if row.itemType == "group":
+            if row.itemType == "Группа":
                 walk(row.id)
 
     walk(None)
@@ -142,7 +142,7 @@ def _fallback_nomenclature() -> list[MappingsNomenclatureRowRead]:
     groups = [
         MappingsNomenclatureRowRead(
             id=f"fallback-product-group:{index}",
-            itemType="group",
+            itemType="Группа",
             code=code,
             name=name,
         )
@@ -153,7 +153,7 @@ def _fallback_nomenclature() -> list[MappingsNomenclatureRowRead]:
     products = [
         MappingsNomenclatureRowRead(
             id=f"fallback-product:{group_index}:{uom_index}",
-            itemType="product",
+            itemType="Продукт",
             code=code,
             name=fullname,
             parentId=f"fallback-product-group:{group_index}",
@@ -184,7 +184,7 @@ async def read_nomenclature(session: AsyncSession) -> MappingsDictionaryRead[Map
         groups = [
             MappingsNomenclatureRowRead(
                 id=str(row.id),
-                itemType="group",
+                itemType="Группа",
                 code=row.code,
                 name=row.name,
                 parentId=str(row.parent_id) if row.parent_id is not None else None,
@@ -200,7 +200,7 @@ async def read_nomenclature(session: AsyncSession) -> MappingsDictionaryRead[Map
                 f" LEFT JOIN {_qualified(MAPPINGS_SOURCE_SCHEMA, 'uom')} u ON u.id = p.uom_id AND u.deleted_at IS NULL"
             )
         query = (
-            "SELECT p.code, p.fullname, p.product_group_id, p.uom_id, u.shortname "  # noqa: S608 — whitelisted identifiers
+            "SELECT p.id, p.code, p.fullname, p.product_group_id, p.uom_id, u.shortname "  # noqa: S608 — whitelisted identifiers
             f"FROM {_qualified(MAPPINGS_SOURCE_SCHEMA, 'products')} p{uom_join} "
             "WHERE p.deleted_at IS NULL ORDER BY p.fullname"
         )
@@ -211,8 +211,8 @@ async def read_nomenclature(session: AsyncSession) -> MappingsDictionaryRead[Map
         ).all()
         products = [
             MappingsNomenclatureRowRead(
-                id=f"product:{row.product_group_id}:{row.uom_id}",
-                itemType="product",
+                id=str(row.id),
+                itemType="Продукт",
                 code=row.code,
                 name=row.fullname,
                 parentId=str(row.product_group_id),
@@ -290,19 +290,37 @@ async def read_products(session: AsyncSession) -> MappingsDictionaryRead[Mapping
     """
     if not await relation_exists(session, "products"):
         return _payload(
-            [MappingsProductRowRead(productGroupId=group, uomId=uom) for group, uom in FALLBACK_PRODUCTS],
+            [
+                MappingsProductRowRead(
+                    id=f"fallback-product:{index}",
+                    code=f"{index:03d}",
+                    fullname=f"Продукт {index}",
+                    productGroupId=group,
+                    uomId=uom,
+                )
+                for index, (group, uom) in enumerate(FALLBACK_PRODUCTS, start=1)
+            ],
             external=False,
         )
     rows = (
         await session.exec(  # ty: ignore[no-matching-overload]
             text(
-                f"SELECT product_group_id, uom_id FROM {_qualified(MAPPINGS_SOURCE_SCHEMA, 'products')} "  # noqa: S608 — whitelisted identifier
+                f"SELECT id, code, fullname, product_group_id, uom_id FROM {_qualified(MAPPINGS_SOURCE_SCHEMA, 'products')} "  # noqa: S608 — whitelisted identifier
                 "WHERE deleted_at IS NULL"
             )
         )
     ).all()
     return _payload(
-        [MappingsProductRowRead(productGroupId=str(row.product_group_id), uomId=str(row.uom_id)) for row in rows],
+        [
+            MappingsProductRowRead(
+                id=str(row.id),
+                code=row.code,
+                fullname=row.fullname,
+                productGroupId=str(row.product_group_id),
+                uomId=str(row.uom_id),
+            )
+            for row in rows
+        ],
         external=True,
     )
 

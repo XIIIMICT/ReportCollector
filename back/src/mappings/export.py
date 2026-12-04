@@ -14,9 +14,11 @@ from src.common.xlsx_table import TableWorkbookWriter
 
 from .constants import (
     MAPPINGS_SECTION_ORGS,
+    MAPPINGS_SECTION_PRODUCERS,
     MAPPINGS_SECTION_PRODUCT_GROUPS,
     MAPPINGS_SECTION_ROWS,
     MAPPINGS_SECTION_UOM,
+    MAPPINGS_SECTION_USERS,
 )
 
 if TYPE_CHECKING:
@@ -27,9 +29,11 @@ if TYPE_CHECKING:
 
 SECTION_SHEET_NAMES: dict[str, str] = {
     MAPPINGS_SECTION_ROWS: "Мэппинги групп продукции",
+    MAPPINGS_SECTION_PRODUCERS: "Мэппинги продуктов и производителей",
     MAPPINGS_SECTION_PRODUCT_GROUPS: "Номенклатура",
     MAPPINGS_SECTION_UOM: "Единицы измерения",
     MAPPINGS_SECTION_ORGS: "Организации",
+    MAPPINGS_SECTION_USERS: "Пользователи",
 }
 
 ALLOWED_KEYS: dict[str, frozenset[str]] = {
@@ -49,7 +53,19 @@ ALLOWED_KEYS: dict[str, frozenset[str]] = {
     MAPPINGS_SECTION_PRODUCT_GROUPS: frozenset({"itemType", "code", "name", "uom"}),
     MAPPINGS_SECTION_UOM: frozenset({"shortname"}),
     MAPPINGS_SECTION_ORGS: frozenset({"prefixRu"}),
-    "mappingsUsers": frozenset({"email", "fullname", "role"}),
+    MAPPINGS_SECTION_PRODUCERS: frozenset(
+        {
+            "productName",
+            "resellerPrefixRu",
+            "actualProducerPrefixRu",
+            "periodStart",
+            "periodEnd",
+            "createdAt",
+            "updatedAt",
+            "updatedBy",
+        }
+    ),
+    MAPPINGS_SECTION_USERS: frozenset({"email", "fullname", "role", "lastAuthenticatedAt"}),
 }
 
 

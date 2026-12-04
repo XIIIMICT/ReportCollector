@@ -70,13 +70,13 @@ async def test_nomenclature_mixes_groups_and_products_in_tree_order(client: Asyn
     # «Сначала продукты, потом группы» applies at every level: the products of
     # Аммиак precede its nested group Карбамид.
     assert [(row["itemType"], row["name"]) for row in rows] == [
-        ("group", "Аммиак"),
-        ("product", "Аммиак, т"),
-        ("product", "Аммиак, шт"),
-        ("group", "Карбамид"),
-        ("product", "Карбамид, т"),
-        ("group", "Сода кальцинированная"),
-        ("product", "Сода кальцинированная, т"),
+        ("Группа", "Аммиак"),
+        ("Продукт", "Аммиак, т"),
+        ("Продукт", "Аммиак, шт"),
+        ("Группа", "Карбамид"),
+        ("Продукт", "Карбамид, т"),
+        ("Группа", "Сода кальцинированная"),
+        ("Продукт", "Сода кальцинированная, т"),
     ]
     by_name = {row["name"]: row for row in rows}
     assert by_name["Карбамид"]["parentId"] == GROUP
@@ -250,7 +250,11 @@ async def test_unit_is_optional_and_non_uuid_pair_ids_do_not_crash(client: Async
     async def external(*_args: object, **_kwargs: object) -> MappingsDictionaryRead:
         return MappingsDictionaryRead(
             source="external",
-            rows=[MappingsProductRowRead(productGroupId="GRP-1", uomId="UOM-1")],
+            rows=[
+                MappingsProductRowRead(
+                    id="P-1", code="001", fullname="Продукт 1", productGroupId="GRP-1", uomId="UOM-1"
+                )
+            ],
         )
 
     monkeypatch.setattr(mapping_rows, "read_products", external)
@@ -280,7 +284,15 @@ async def test_missing_products_matrix_does_not_break_creation(client: AsyncClie
     async def fallback(*_args: object, **_kwargs: object) -> MappingsDictionaryRead:
         return MappingsDictionaryRead(
             source="fallback",
-            rows=[MappingsProductRowRead(productGroupId="fallback-group:1", uomId="fallback-uom:1")],
+            rows=[
+                MappingsProductRowRead(
+                    id="fallback-product:1",
+                    code="001",
+                    fullname="Продукт 1",
+                    productGroupId="fallback-group:1",
+                    uomId="fallback-uom:1",
+                )
+            ],
         )
 
     monkeypatch.setattr(mapping_rows, "read_products", fallback)
@@ -300,6 +312,9 @@ async def test_users_are_admin_only_and_support_role_changes(client: AsyncClient
     )
     assert created.status_code == 201, created.text
     user_id = created.json()["id"]
+    # Every project's users tab exposes the last sign-in; a just-created user
+    # has not signed in yet, so the value is present but null.
+    assert "lastAuthenticatedAt" in created.json()
 
     blocked = await client.patch(
         f"/api/mappings/users/{user_id}",

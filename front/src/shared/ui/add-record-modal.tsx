@@ -389,7 +389,18 @@ function UserEmailCombo({
                     )}
                 >
                     {options.map((option) => (
-                        <ListBox.Item key={option.email} id={option.email} textValue={option.email}>
+                        <ListBox.Item
+                            key={option.email}
+                            id={option.email}
+                            // HeroUI filters by `textValue`, not by the rendered
+                            // children. Keep BOTH parts searchable: users type
+                            // either the email or the ФИО shown next to it.
+                            textValue={
+                                option.fullname
+                                    ? `${option.fullname} (${option.email})`
+                                    : option.email
+                            }
+                        >
                             {option.fullname
                                 ? `${option.fullname} (${option.email})`
                                 : option.email}

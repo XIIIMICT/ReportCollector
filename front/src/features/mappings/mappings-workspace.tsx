@@ -56,6 +56,7 @@ import { GridLoadError } from "@/shared/ui/workspace-feedback";
 import { WorkspaceContent, WorkspaceFullscreenPanels } from "@/shared/ui/workspace-layout";
 import { useDeleteShortcut } from "@/shared/ui/workspace-shortcuts";
 
+import { MappingsProducersSection } from "./mappings-producers-section";
 import { MappingsRowsSection } from "./mappings-rows-section";
 import { MappingsUsersSection } from "./mappings-users-section";
 
@@ -77,7 +78,7 @@ const NOMENCLATURE_PLUGINS = [TreeDataPlugin];
 type DictionaryRow = { id: string; [key: string]: unknown };
 type DictionarySection = "mappingsProductGroups" | "mappingsUom" | "mappingsOrgs";
 type Tab = WorkspaceTab & {
-    section: DictionarySection | "mappingsRows" | "mappingsUsers";
+    section: DictionarySection | "mappingsRows" | "mappingsProducers" | "mappingsUsers";
     load?: (() => Promise<MappingsDictionary<DictionaryRow>>) | undefined;
 };
 
@@ -86,6 +87,13 @@ const TABS: readonly Tab[] = [
         id: "mappingsRows",
         section: "mappingsRows",
         label: "Мэппинги номенклатурных групп",
+        reportMonth: null,
+        load: undefined,
+    },
+    {
+        id: "mappingsProducers",
+        section: "mappingsProducers",
+        label: "Мэппинги продуктов и производителей",
         reportMonth: null,
         load: undefined,
     },
@@ -232,8 +240,10 @@ export function MappingsWorkspace({
 
     const selectedTab = visibleTabs.find((t) => t.id === selectedTabId) ?? visibleTabs[0] ?? null;
     const isRowsTab = selectedTab?.section === "mappingsRows";
+    const isProducersTab = selectedTab?.section === "mappingsProducers";
+    const isEditableMappingTab = isRowsTab || isProducersTab;
     const isUsersTab = selectedTab?.section === "mappingsUsers";
-    useDeleteShortcut(isRowsTab && deleteState.canDelete, deleteState.onDelete);
+    useDeleteShortcut(isEditableMappingTab && deleteState.canDelete, deleteState.onDelete);
 
     const handleGridStats = useCallback((stats: GridViewStats) => {
         setGridStats((current) => (sameGridViewStats(current, stats) ? current : stats));
@@ -270,7 +280,7 @@ export function MappingsWorkspace({
             onPaste: clipboardState.onPaste,
         }),
         ...buildHistoryActions({
-            show: isRowsTab || isUsersTab,
+            show: isEditableMappingTab || isUsersTab,
             offline: false,
             canUndo: undoActions.canUndo,
             canRedo: undoActions.canRedo,
@@ -284,8 +294,8 @@ export function MappingsWorkspace({
             onAdd: userCreateState.onCreate,
         }),
         ...buildDeleteAction({
-            show: isRowsTab || isUsersTab,
-            label: isRowsTab ? "Удалить мэппинг" : "Удалить пользователя",
+            show: isEditableMappingTab || isUsersTab,
+            label: isUsersTab ? "Удалить пользователя" : "Удалить мэппинг",
             disabled: !deleteState.canDelete || isFullscreenPending,
             blockedReason: deleteState.canDelete
                 ? null
@@ -406,6 +416,22 @@ export function MappingsWorkspace({
                             onUndoStateChange={setUndoActions}
                             onDeleteState={setDeleteState}
                             onUserCreateState={setUserCreateState}
+                            onExportState={setExportState}
+                            onRoomChange={setSectionRoom}
+                        />
+                    ) : isProducersTab ? (
+                        <MappingsProducersSection
+                            headerPinned={headerPinned}
+                            rowHeight={rowHeight}
+                            showServiceColumns={showServiceColumns}
+                            onServiceColumnsChange={setShowServiceColumns}
+                            onGridStatsChange={handleGridStats}
+                            onSelectionLabelChange={setSelectionLabel}
+                            onSelectionDetailChange={setSelectionDetail}
+                            onClipboardStateChange={handleClipboardState}
+                            onResetState={setGridResetState}
+                            onUndoStateChange={setUndoActions}
+                            onDeleteState={setDeleteState}
                             onExportState={setExportState}
                             onRoomChange={setSectionRoom}
                         />

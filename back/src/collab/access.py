@@ -23,8 +23,12 @@ from src.logistics.constants import LOGISTICS_PROJECT_KEY
 from src.logistics.models import LogisticsRate
 from src.logistics.rates import RATE_EDITABLE_FIELDS
 from src.logistics.service import NoLogisticsAccessError
-from src.mappings.constants import MAPPINGS_PROJECT_KEY, MAPPINGS_ROW_FIELDS
-from src.mappings.models import ProductGroupMapping
+from src.mappings.constants import (
+    MAPPINGS_PRODUCER_ROW_FIELDS,
+    MAPPINGS_PROJECT_KEY,
+    MAPPINGS_ROW_FIELDS,
+)
+from src.mappings.models import ProductGroupMapping, ProductProducerMapping
 from src.raw_materials.models import (
     AssetRawMaterial,
     DeliveryBasis,
@@ -96,6 +100,7 @@ LOGISTICS_SECTIONS = {
 # users dictionary journals only the name and the role (is_active is derived).
 MAPPINGS_SECTIONS = {
     "mappingsRows": (ProductGroupMapping, frozenset(MAPPINGS_ROW_FIELDS)),
+    "mappingsProducers": (ProductProducerMapping, frozenset(MAPPINGS_PRODUCER_ROW_FIELDS)),
     "mappingsUsers": (User, frozenset({"fullname", "role"})),
 }
 

@@ -153,6 +153,7 @@ const SECTION_POLICIES: Record<PolicySectionId, SectionPolicy> = {
     mappingsUom: READ_ONLY,
     mappingsOrgs: READ_ONLY,
     mappingsRows: { ...FORM, export: "member" },
+    mappingsProducers: { ...FORM, export: "member" },
     mappingsUsers: { ...DICTIONARY, rowOps: "dialog" },
 };
 
