@@ -97,7 +97,10 @@ migration `0035` (the rates table's foreign keys).
 - **Rows** (`back/src/logistics/dictionaries.py`): every read filters
   `deleted_at IS NULL` on every table it touches. «Страны» returns `shortname`
   and the computed `market` (`alpha2="RU"` → «РФ»; `ts` or `sng` → «БЗ»;
-  otherwise «ДЗ»); «Активы» returns all `prefix_ru` ordered by it; «Типы ТС и
+  otherwise «ДЗ»); «Активы» returns full `dict.orgs` rows (`branch`, `shortname`,
+  `fullname`, `inn`, `prefix_ru`, `prefix_en`, `entry_date`, `exit_date`, plus
+  `created_at`/`updated_at` as hidden service columns), ordered by `prefix_ru`;
+  the pickers still show only `prefix_ru`. «Типы ТС и
   перевозки» is one transport-type × vehicle-type matrix ordered by transport
   type, then vehicle. The transport types and vehicle types are never exposed
   as separate dictionaries. A type whose mappings are absent (or all point at
@@ -245,7 +248,12 @@ value to a product group, unit of measure and organization over a date period.
   tables in dev/CI only. `dict.product_groups` also carries a `code`; the UI
   calls the tab «Номенклатура», shows columns «Тип»/«Код»/«Наименование»/«Единица измерения», and
   labels a group as «Наименование (код)» in the mapping grid and its picker. The
-  organizations tab is «Активы» with a single «Аббревиатура» (`prefix_ru`) column.
+  organizations tab is «Активы» and shows the full `dict.orgs` card (branch,
+  short/long name, ИНН, Russian and English prefixes, entry/exit dates); the
+  mappings pickers still label an active by `prefix_ru`. The unit tab «Единицы
+  измерения» shows `dict.uom(code, shortname, fullname)`; all dict rows expose
+  `createdAt`/`updatedAt` as hidden service columns. Every dictionary LIST
+  filters `deleted_at IS NULL`; only a label lookup BY ID may show «УДАЛЕНО: …».
   `dict.products` is the third «Мэппинги» table: a
   product catalog with `id`, `code`, `fullname` and a
    `(product_group_id, uom_id)` pair per product (the dev fixture was extended to

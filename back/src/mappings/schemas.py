@@ -10,7 +10,15 @@ from src.auth.models import ProjectRole  # noqa: TC001 — Pydantic resolves the
 from src.common.export import ExportColumnRequest  # noqa: TC001 — Pydantic needs the runtime model
 
 
-class MappingsProductGroupRowRead(BaseModel):
+class DictServiceFields(BaseModel):
+    """Audit columns shared by every external `dict` row (never edited here)."""
+
+    createdAt: datetime | None = None
+    updatedAt: datetime | None = None
+    updatedBy: str = ""
+
+
+class MappingsProductGroupRowRead(DictServiceFields):
     """One immutable `dict.product_groups` option."""
 
     id: str
@@ -20,7 +28,7 @@ class MappingsProductGroupRowRead(BaseModel):
     parentId: str | None = None
 
 
-class MappingsNomenclatureRowRead(BaseModel):
+class MappingsNomenclatureRowRead(DictServiceFields):
     """
     One row of the «Номенклатура» tree: a group or a product.
 
@@ -41,7 +49,7 @@ class MappingsNomenclatureRowRead(BaseModel):
     uom: str | None = None
 
 
-class MappingsProductRowRead(BaseModel):
+class MappingsProductRowRead(DictServiceFields):
     """One `dict.products` product: its id, labels, group and allowed unit."""
 
     id: str
@@ -51,18 +59,27 @@ class MappingsProductRowRead(BaseModel):
     uomId: str
 
 
-class MappingsUomRowRead(BaseModel):
+class MappingsUomRowRead(DictServiceFields):
     """One immutable `dict.uom` option."""
 
     id: str
+    code: str = ""
     shortname: str
+    fullname: str = ""
 
 
-class MappingsOrgRowRead(BaseModel):
+class MappingsOrgRowRead(DictServiceFields):
     """One immutable `dict.orgs` option — the «Актив» is its `prefix_ru`."""
 
     id: str
+    branch: str = ""
+    shortname: str = ""
+    fullname: str = ""
+    inn: str = ""
     prefixRu: str
+    prefixEn: str = ""
+    entryDate: date | None = None
+    exitDate: date | None = None
 
 
 class MappingsDictionaryRead[T](BaseModel):

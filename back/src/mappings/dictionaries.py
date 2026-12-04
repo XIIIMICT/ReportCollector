@@ -81,7 +81,8 @@ async def read_product_groups(session: AsyncSession) -> MappingsDictionaryRead[M
     rows = (
         await session.exec(  # ty: ignore[no-matching-overload]
             text(
-                f"SELECT id, code, name, parent_id FROM {_qualified(MAPPINGS_SOURCE_SCHEMA, 'product_groups')} "  # noqa: S608 — whitelisted identifier
+                f"SELECT id, code, name, parent_id, created_at, updated_at "  # noqa: S608 — whitelisted identifier
+                f"FROM {_qualified(MAPPINGS_SOURCE_SCHEMA, 'product_groups')} "
                 "WHERE deleted_at IS NULL ORDER BY name"
             )
         )
@@ -93,6 +94,8 @@ async def read_product_groups(session: AsyncSession) -> MappingsDictionaryRead[M
                 code=row.code,
                 name=row.name,
                 parentId=str(row.parent_id) if row.parent_id is not None else None,
+                createdAt=row.created_at,
+                updatedAt=row.updated_at,
             )
             for row in rows
         ],
@@ -177,7 +180,8 @@ async def read_nomenclature(session: AsyncSession) -> MappingsDictionaryRead[Map
         rows = (
             await session.exec(  # ty: ignore[no-matching-overload]
                 text(
-                    f"SELECT id, code, name, parent_id FROM {_qualified(MAPPINGS_SOURCE_SCHEMA, 'product_groups')} "  # noqa: S608 — whitelisted identifier
+                    f"SELECT id, code, name, parent_id, created_at, updated_at "  # noqa: S608 — whitelisted identifier
+                    f"FROM {_qualified(MAPPINGS_SOURCE_SCHEMA, 'product_groups')} "
                     "WHERE deleted_at IS NULL ORDER BY name"
                 )
             )
@@ -189,6 +193,8 @@ async def read_nomenclature(session: AsyncSession) -> MappingsDictionaryRead[Map
                 code=row.code,
                 name=row.name,
                 parentId=str(row.parent_id) if row.parent_id is not None else None,
+                createdAt=row.created_at,
+                updatedAt=row.updated_at,
             )
             for row in rows
         ]
@@ -201,7 +207,8 @@ async def read_nomenclature(session: AsyncSession) -> MappingsDictionaryRead[Map
                 f" LEFT JOIN {_qualified(MAPPINGS_SOURCE_SCHEMA, 'uom')} u ON u.id = p.uom_id AND u.deleted_at IS NULL"
             )
         query = (
-            "SELECT p.id, p.code, p.fullname, p.product_group_id, p.uom_id, u.shortname "  # noqa: S608 — whitelisted identifiers
+            "SELECT p.id, p.code, p.fullname, p.product_group_id, p.uom_id, u.shortname, "  # noqa: S608 — whitelisted identifiers
+            "p.created_at, p.updated_at "
             f"FROM {_qualified(MAPPINGS_SOURCE_SCHEMA, 'products')} p{uom_join} "
             "WHERE p.deleted_at IS NULL ORDER BY p.fullname"
         )
@@ -218,6 +225,8 @@ async def read_nomenclature(session: AsyncSession) -> MappingsDictionaryRead[Map
                 name=row.fullname,
                 parentId=str(row.product_group_id),
                 uom=row.shortname if row.shortname is not None else None,
+                createdAt=row.created_at,
+                updatedAt=row.updated_at,
             )
             for row in rows
         ]
@@ -242,7 +251,7 @@ async def read_uom(session: AsyncSession) -> MappingsDictionaryRead[MappingsUomR
     if not await relation_exists(session, "uom"):
         return _payload(
             [
-                MappingsUomRowRead(id=f"fallback-uom:{index}", shortname=name)
+                MappingsUomRowRead(id=f"fallback-uom:{index}", code=f"{index:03d}", shortname=name, fullname=name)
                 for index, name in enumerate(FALLBACK_UOM, start=1)
             ],
             external=False,
@@ -250,12 +259,26 @@ async def read_uom(session: AsyncSession) -> MappingsDictionaryRead[MappingsUomR
     rows = (
         await session.exec(  # ty: ignore[no-matching-overload]
             text(
-                f"SELECT id, shortname FROM {_qualified(MAPPINGS_SOURCE_SCHEMA, 'uom')} "  # noqa: S608 — whitelisted identifier
+                f"SELECT id, code, shortname, fullname, created_at, updated_at "  # noqa: S608 — whitelisted identifier
+                f"FROM {_qualified(MAPPINGS_SOURCE_SCHEMA, 'uom')} "
                 "WHERE deleted_at IS NULL ORDER BY shortname"
             )
         )
     ).all()
-    return _payload([MappingsUomRowRead(id=str(row.id), shortname=row.shortname) for row in rows], external=True)
+    return _payload(
+        [
+            MappingsUomRowRead(
+                id=str(row.id),
+                code=row.code,
+                shortname=row.shortname,
+                fullname=row.fullname,
+                createdAt=row.created_at,
+                updatedAt=row.updated_at,
+            )
+            for row in rows
+        ],
+        external=True,
+    )
 
 
 async def read_orgs(session: AsyncSession) -> MappingsDictionaryRead[MappingsOrgRowRead]:
@@ -271,13 +294,30 @@ async def read_orgs(session: AsyncSession) -> MappingsDictionaryRead[MappingsOrg
     rows = (
         await session.exec(  # ty: ignore[no-matching-overload]
             text(
-                f"SELECT id, prefix_ru FROM {_qualified(MAPPINGS_SOURCE_SCHEMA, 'orgs')} "  # noqa: S608 — whitelisted identifier
+                f"SELECT id, branch, shortname, fullname, inn, prefix_ru, prefix_en, "  # noqa: S608 — whitelisted identifier
+                "entry_date, exit_date, created_at, updated_at "
+                f"FROM {_qualified(MAPPINGS_SOURCE_SCHEMA, 'orgs')} "
                 "WHERE deleted_at IS NULL ORDER BY prefix_ru"
             )
         )
     ).all()
     return _payload(
-        [MappingsOrgRowRead(id=str(row.id), prefixRu=row.prefix_ru) for row in rows],
+        [
+            MappingsOrgRowRead(
+                id=str(row.id),
+                branch=row.branch or "",
+                shortname=row.shortname or "",
+                fullname=row.fullname or "",
+                inn=row.inn or "",
+                prefixRu=row.prefix_ru or "",
+                prefixEn=row.prefix_en or "",
+                entryDate=row.entry_date,
+                exitDate=row.exit_date,
+                createdAt=row.created_at,
+                updatedAt=row.updated_at,
+            )
+            for row in rows
+        ],
         external=True,
     )
 
@@ -306,7 +346,8 @@ async def read_products(session: AsyncSession) -> MappingsDictionaryRead[Mapping
     rows = (
         await session.exec(  # ty: ignore[no-matching-overload]
             text(
-                f"SELECT id, code, fullname, product_group_id, uom_id FROM {_qualified(MAPPINGS_SOURCE_SCHEMA, 'products')} "  # noqa: S608 — whitelisted identifier
+                f"SELECT id, code, fullname, product_group_id, uom_id, created_at, updated_at "  # noqa: S608 — whitelisted identifier
+                f"FROM {_qualified(MAPPINGS_SOURCE_SCHEMA, 'products')} "
                 "WHERE deleted_at IS NULL"
             )
         )
@@ -319,6 +360,8 @@ async def read_products(session: AsyncSession) -> MappingsDictionaryRead[Mapping
                 fullname=row.fullname,
                 productGroupId=str(row.product_group_id),
                 uomId=str(row.uom_id),
+                createdAt=row.created_at,
+                updatedAt=row.updated_at,
             )
             for row in rows
         ],

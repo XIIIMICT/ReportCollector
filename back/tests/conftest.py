@@ -388,9 +388,51 @@ async def _ensure_test_dict(conn) -> None:
     statements = (
         (
             "CREATE TABLE IF NOT EXISTS orgs "
-            "(id uuid PRIMARY KEY, prefix_ru text NOT NULL, shortname text NULL, "
-            "fullname text NULL, deleted_at timestamptz NULL)"
+            "(id uuid PRIMARY KEY, branch text NULL, shortname text NULL, fullname text NULL, "
+            "inn text NULL, prefix_ru text NOT NULL, prefix_en text NULL, "
+            "entry_date date NULL, exit_date date NULL, "
+            "created_at timestamptz NULL, updated_at timestamptz NULL, "
+            "deleted_at timestamptz NULL)"
         ),
+        # «Мэппинги» reads product groups, units and organizations from the same
+        # external schema; the org rows above already serve as «Актив».
+        (
+            "CREATE TABLE IF NOT EXISTS product_groups "
+            "(id uuid PRIMARY KEY, code text NOT NULL, name text NOT NULL, "
+            "parent_id uuid NULL, created_at timestamptz NULL, updated_at timestamptz NULL, "
+            "deleted_at timestamptz NULL)"
+        ),
+        (
+            "CREATE TABLE IF NOT EXISTS uom "
+            "(id uuid PRIMARY KEY, code varchar(3) NOT NULL, shortname text NOT NULL, "
+            "fullname text NOT NULL, created_at timestamptz NULL, updated_at timestamptz NULL, "
+            "deleted_at timestamptz NULL)"
+        ),
+        (
+            "CREATE TABLE IF NOT EXISTS products "
+            "(id uuid PRIMARY KEY, product_group_id uuid NOT NULL, uom_id uuid NOT NULL, "
+            "code text NOT NULL, fullname text NOT NULL, "
+            "created_at timestamptz NULL, updated_at timestamptz NULL, "
+            "deleted_at timestamptz NULL, "
+            "UNIQUE (product_group_id, uom_id))"
+        ),
+        # A test schema left over from an earlier run keeps its old columns;
+        # add the corporate fields in place before any INSERT references them.
+        "ALTER TABLE orgs ADD COLUMN IF NOT EXISTS branch text",
+        "ALTER TABLE orgs ADD COLUMN IF NOT EXISTS inn text",
+        "ALTER TABLE orgs ADD COLUMN IF NOT EXISTS prefix_en text",
+        "ALTER TABLE orgs ADD COLUMN IF NOT EXISTS entry_date date",
+        "ALTER TABLE orgs ADD COLUMN IF NOT EXISTS exit_date date",
+        "ALTER TABLE orgs ADD COLUMN IF NOT EXISTS created_at timestamptz",
+        "ALTER TABLE orgs ADD COLUMN IF NOT EXISTS updated_at timestamptz",
+        "ALTER TABLE uom ADD COLUMN IF NOT EXISTS code varchar(3)",
+        "ALTER TABLE uom ADD COLUMN IF NOT EXISTS fullname text",
+        "ALTER TABLE uom ADD COLUMN IF NOT EXISTS created_at timestamptz",
+        "ALTER TABLE uom ADD COLUMN IF NOT EXISTS updated_at timestamptz",
+        "ALTER TABLE product_groups ADD COLUMN IF NOT EXISTS created_at timestamptz",
+        "ALTER TABLE product_groups ADD COLUMN IF NOT EXISTS updated_at timestamptz",
+        "ALTER TABLE products ADD COLUMN IF NOT EXISTS created_at timestamptz",
+        "ALTER TABLE products ADD COLUMN IF NOT EXISTS updated_at timestamptz",
         (
             "CREATE TABLE IF NOT EXISTS countries "
             "(id uuid PRIMARY KEY, shortname text NOT NULL, alpha2 text NULL, "
@@ -410,11 +452,12 @@ async def _ensure_test_dict(conn) -> None:
             "deleted_at timestamptz NULL, PRIMARY KEY (transport_type_id, vehicle_type_id))"
         ),
         (
-            "INSERT INTO orgs (id, prefix_ru, shortname, fullname) VALUES "
-            "('00000000-0000-0000-0000-000000000101', 'БСК', 'БСК', 'АО «Башкирская содовая компания»'), "
-            "('00000000-0000-0000-0000-000000000102', 'Сода', 'Сода', 'АО «Сода»'), "
-            "('00000000-0000-0000-0000-000000000103', 'Архив', 'Архивный актив', 'АО «Архив»'), "
-            "('00000000-0000-0000-0000-000000000105', 'МИНУДОБР', 'МИНУДОБР', 'АО «Минудобрения»') "
+            "INSERT INTO orgs "
+            "(id, branch, shortname, fullname, inn, prefix_ru, prefix_en, entry_date, exit_date, created_at, updated_at) VALUES "
+            "('00000000-0000-0000-0000-000000000101', 'БСК', 'БСК', 'АО «Башкирская содовая компания»', '0000000000', 'БСК', 'BSK', '2020-01-01', NULL, now(), now()), "
+            "('00000000-0000-0000-0000-000000000102', 'Сода', 'Сода', 'АО «Сода»', '1111111111', 'Сода', 'SODA', '2020-01-01', NULL, now(), now()), "
+            "('00000000-0000-0000-0000-000000000103', 'Архив', 'Архивный актив', 'АО «Архив»', '2222222222', 'Архив', 'ARH', '2020-01-01', '2024-01-01', now(), now()), "
+            "('00000000-0000-0000-0000-000000000105', 'МИНУДОБР', 'МИНУДОБР', 'АО «Минудобрения»', '3333333333', 'МИНУДОБР', 'MIN', '2021-01-01', NULL, now(), now()) "
             "ON CONFLICT (id) DO NOTHING"
         ),
         ("UPDATE orgs SET deleted_at = now() WHERE id = '00000000-0000-0000-0000-000000000103'"),
@@ -451,14 +494,6 @@ async def _ensure_test_dict(conn) -> None:
             "('00000000-0000-0000-0000-000000000302', '00000000-0000-0000-0000-000000000403') "
             "ON CONFLICT DO NOTHING"
         ),
-        # «Мэппинги» reads product groups, units and organizations from the same
-        # external schema; the org rows above already serve as «Актив».
-        (
-            "CREATE TABLE IF NOT EXISTS product_groups "
-            "(id uuid PRIMARY KEY, code text NOT NULL, name text NOT NULL, "
-            "parent_id uuid NULL, deleted_at timestamptz NULL)"
-        ),
-        ("CREATE TABLE IF NOT EXISTS uom (id uuid PRIMARY KEY, shortname text NOT NULL, deleted_at timestamptz NULL)"),
         (
             "INSERT INTO product_groups (id, code, name, parent_id) VALUES "
             "('00000000-0000-0000-0000-000000000501', '001', 'Аммиак', NULL), "
@@ -469,21 +504,14 @@ async def _ensure_test_dict(conn) -> None:
         ),
         ("UPDATE product_groups SET deleted_at = now() WHERE id = '00000000-0000-0000-0000-000000000504'"),
         (
-            "INSERT INTO uom (id, shortname) VALUES "
-            "('00000000-0000-0000-0000-000000000601', 'т'), "
-            "('00000000-0000-0000-0000-000000000602', 'шт'), "
-            "('00000000-0000-0000-0000-000000000603', 'м³'), "
-            "('00000000-0000-0000-0000-000000000604', 'архивная') "
+            "INSERT INTO uom (id, code, shortname, fullname, created_at, updated_at) VALUES "
+            "('00000000-0000-0000-0000-000000000601', 'ТОН', 'т', 'Тонна', now(), now()), "
+            "('00000000-0000-0000-0000-000000000602', 'ШТК', 'шт', 'Штука', now(), now()), "
+            "('00000000-0000-0000-0000-000000000603', 'М3К', 'м³', 'Кубический метр', now(), now()), "
+            "('00000000-0000-0000-0000-000000000604', 'АРХ', 'архивная', 'Архивная единица', now(), now()) "
             "ON CONFLICT (id) DO NOTHING"
         ),
         ("UPDATE uom SET deleted_at = now() WHERE id = '00000000-0000-0000-0000-000000000604'"),
-        (
-            "CREATE TABLE IF NOT EXISTS products "
-            "(id uuid PRIMARY KEY, product_group_id uuid NOT NULL, uom_id uuid NOT NULL, "
-            "code text NOT NULL, fullname text NOT NULL, "
-            "deleted_at timestamptz NULL, "
-            "UNIQUE (product_group_id, uom_id))"
-        ),
         (
             "INSERT INTO products (id, product_group_id, uom_id, code, fullname) VALUES "
             "('00000000-0000-0000-0000-000000000701', '00000000-0000-0000-0000-000000000501', '00000000-0000-0000-0000-000000000601', '001-001', 'Аммиак, т'), "
@@ -492,6 +520,29 @@ async def _ensure_test_dict(conn) -> None:
             "('00000000-0000-0000-0000-000000000704', '00000000-0000-0000-0000-000000000503', '00000000-0000-0000-0000-000000000601', '003-001', 'Сода кальцинированная, т') "
             "ON CONFLICT (product_group_id, uom_id) DO NOTHING"
         ),
+        # A test schema left over from an earlier run keeps its old columns;
+        # add the corporate fields in place instead of assuming fresh DDL.
+        "ALTER TABLE orgs ADD COLUMN IF NOT EXISTS branch text",
+        "ALTER TABLE orgs ADD COLUMN IF NOT EXISTS inn text",
+        "ALTER TABLE orgs ADD COLUMN IF NOT EXISTS prefix_en text",
+        "ALTER TABLE orgs ADD COLUMN IF NOT EXISTS entry_date date",
+        "ALTER TABLE orgs ADD COLUMN IF NOT EXISTS exit_date date",
+        "ALTER TABLE orgs ADD COLUMN IF NOT EXISTS created_at timestamptz",
+        "ALTER TABLE orgs ADD COLUMN IF NOT EXISTS updated_at timestamptz",
+        "ALTER TABLE uom ADD COLUMN IF NOT EXISTS code varchar(3)",
+        "ALTER TABLE uom ADD COLUMN IF NOT EXISTS fullname text",
+        "ALTER TABLE uom ADD COLUMN IF NOT EXISTS created_at timestamptz",
+        "ALTER TABLE uom ADD COLUMN IF NOT EXISTS updated_at timestamptz",
+        "ALTER TABLE product_groups ADD COLUMN IF NOT EXISTS created_at timestamptz",
+        "ALTER TABLE product_groups ADD COLUMN IF NOT EXISTS updated_at timestamptz",
+        "ALTER TABLE products ADD COLUMN IF NOT EXISTS created_at timestamptz",
+        "ALTER TABLE products ADD COLUMN IF NOT EXISTS updated_at timestamptz",
+        "ALTER TABLE countries ADD COLUMN IF NOT EXISTS created_at timestamptz",
+        "ALTER TABLE countries ADD COLUMN IF NOT EXISTS updated_at timestamptz",
+        "ALTER TABLE transport_types ADD COLUMN IF NOT EXISTS created_at timestamptz",
+        "ALTER TABLE transport_types ADD COLUMN IF NOT EXISTS updated_at timestamptz",
+        "ALTER TABLE vehicle_types ADD COLUMN IF NOT EXISTS created_at timestamptz",
+        "ALTER TABLE vehicle_types ADD COLUMN IF NOT EXISTS updated_at timestamptz",
     )
     for statement in statements:
         await conn.execute(text(statement))

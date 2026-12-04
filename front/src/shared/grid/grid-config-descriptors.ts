@@ -198,7 +198,16 @@ export const DESCRIPTORS: Partial<Record<SectionId, ColumnDescriptor[]>> = {
         fixed("transportType", "Тип перевозки", 320),
         fixed("vehicleType", "Тип подвижного состава", 420),
     ],
-    logisticsOrgs: [fixed("prefixRu", "Актив", 420)],
+    logisticsOrgs: [
+        fixed("branch", "Филиал", 200),
+        fixed("shortname", "Краткое наименование", 260),
+        fixed("fullname", "Полное наименование", 340),
+        fixed("inn", "ИНН", 150),
+        fixed("prefixRu", "Аббревиатура", 150),
+        fixed("prefixEn", "Английская аббревиатура", 180),
+        { ...fixed("entryDate", "Дата входа в периметр", 170), kind: "date" },
+        { ...fixed("exitDate", "Дата выхода из периметра", 170), kind: "date" },
+    ],
     logisticsUsers: [
         // The email identifies the user and cannot be changed after creation;
         // the person is added through the «Добавить пользователя» dialog.
@@ -260,10 +269,23 @@ export const DESCRIPTORS: Partial<Record<SectionId, ColumnDescriptor[]>> = {
         { ...fixed("name", "Наименование", 420), tree: true },
         fixed("uom", "Единица измерения", 180),
     ],
-    mappingsUom: [fixed("shortname", "Сокращённое наименование", 260)],
+    mappingsUom: [
+        fixed("code", "Код", 90),
+        fixed("shortname", "Краткое наименование", 260),
+        fixed("fullname", "Полное наименование", 340),
+    ],
     // Like «Логистика»: the ONLY organization column is `prefix_ru`; the tab is
     // «Активы» and the column shows its abbreviation.
-    mappingsOrgs: [fixed("prefixRu", "Аббревиатура", 420)],
+    mappingsOrgs: [
+        fixed("branch", "Филиал", 200),
+        fixed("shortname", "Краткое наименование", 260),
+        fixed("fullname", "Полное наименование", 340),
+        fixed("inn", "ИНН", 150),
+        fixed("prefixRu", "Аббревиатура", 150),
+        fixed("prefixEn", "Английская аббревиатура", 180),
+        { ...fixed("entryDate", "Дата входа в периметр", 170), kind: "date" },
+        { ...fixed("exitDate", "Дата выхода из периметра", 170), kind: "date" },
+    ],
     mappingsRows: [],
     mappingsUsers: [
         { ...text("email", "Email", 260), readOnly: true },

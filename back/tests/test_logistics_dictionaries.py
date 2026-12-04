@@ -288,7 +288,11 @@ async def test_orgs_read_all_prefixes(client: AsyncClient, db_session, monkeypat
     await _create_schema(db_session, schema)
     await db_session.execute(
         text(
-            f'CREATE TABLE "{schema}".orgs (id uuid PRIMARY KEY, prefix_ru text NOT NULL, deleted_at timestamptz NULL)'
+            f'CREATE TABLE "{schema}".orgs (id uuid PRIMARY KEY, branch text NULL, '
+            "shortname text NULL, fullname text NULL, inn text NULL, prefix_ru text NOT NULL, "
+            "prefix_en text NULL, entry_date date NULL, exit_date date NULL, "
+            "created_at timestamptz NULL, updated_at timestamptz NULL, "
+            "deleted_at timestamptz NULL)"
         )
     )
     for org_id, prefix, deleted_at in (
@@ -306,3 +310,7 @@ async def test_orgs_read_all_prefixes(client: AsyncClient, db_session, monkeypat
     body = response.json()
     assert body["source"] == "external"
     assert [row["prefixRu"] for row in body["rows"]] == ["БСК", "Сода"]
+    # The dictionary now carries the full organization card, not just a prefix.
+    assert "fullname" in body["rows"][0]
+    assert "inn" in body["rows"][0]
+    assert "createdAt" in body["rows"][0]
