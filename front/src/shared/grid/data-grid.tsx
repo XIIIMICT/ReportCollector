@@ -1951,12 +1951,88 @@ function DataGridInner(
         setFunnels((previous) => (sameFunnelPositions(previous, next) ? previous : next));
     }, [descriptorByKey, filteringEnabled]);
 
+    /**
+     * Grow the header row when a column gets narrow enough for its label to
+     * wrap. RevoGrid sizes `.header-rgRow` from `--rg-theme-header-height`, so
+     * setting that variable also moves the data viewport down (verified in the
+     * browser); a plain CSS height override would overlap the first data row.
+     */
+    const measureHeaderHeight = useCallback(() => {
+        const grid = gridRef.current;
+        if (!grid) return;
+        // Measure the LABEL in a hidden probe with the real remaining width:
+        // the filter funnel and the sort indicator share the header cell, so
+        // they take space away from the text and change where it wraps. Never
+        // read the header's own scrollHeight — resetting it to measure would
+        // restart the height transition on every observer tick.
+        const probe = document.createElement("div");
+        probe.style.position = "fixed";
+        probe.style.visibility = "hidden";
+        probe.style.pointerEvents = "none";
+        probe.style.whiteSpace = "normal";
+        probe.style.overflowWrap = "anywhere";
+        probe.style.wordBreak = "normal";
+        document.body.append(probe);
+        let lines = 1;
+        for (const cell of grid.querySelectorAll("revogr-header .rgHeaderCell")) {
+            const content = cell.querySelector(".header-content");
+            const label = content?.textContent?.trim() ?? "";
+            if (!label || !content) continue;
+            const style = getComputedStyle(content);
+            probe.style.fontFamily = style.fontFamily;
+            probe.style.fontSize = style.fontSize;
+            probe.style.fontWeight = style.fontWeight;
+            probe.style.lineHeight = style.lineHeight;
+            // `.header-controls` is absolutely positioned at the right edge;
+            // only its children (funnel / sort glyphs) take space from the
+            // label. The label ALSO loses `.header-content`'s own padding —
+            // ignoring those 9px made a visibly two-line header count as one.
+            const controls = cell.querySelector(".header-controls");
+            const controlsWidth = controls
+                ? [...controls.children].reduce(
+                      (sum, child) => sum + (child as HTMLElement).getBoundingClientRect().width,
+                      0,
+                  )
+                : 0;
+            // The funnel is revealed on hover, so it is usually invisible (and
+            // zero-width) while we measure. Reserve its 15px for every
+            // filterable column — otherwise a label fits until the pointer
+            // arrives and only then wraps, with no height change.
+            const prop = cell.querySelector("[data-prop]")?.getAttribute("data-prop") ?? "";
+            const hasFilter = filteringEnabled && descriptorByKey.has(prop);
+            // `.report-header__title` adds 12px of right padding while its
+            // funnel is open, and that is when the label wraps.
+            const reserved = controlsWidth + (hasFilter ? 12 : 0);
+            const padding =
+                Number.parseFloat(style.paddingLeft) + Number.parseFloat(style.paddingRight);
+            const available = cell.clientWidth - padding - reserved;
+            if (available <= 0) continue;
+            probe.style.width = `${available}px`;
+            probe.textContent = label;
+            const lineHeight = Number.parseFloat(style.lineHeight) || 13.57;
+            // A single line measures a fraction taller than line-height;
+            // subtract a pixel so it does not count as two lines.
+            lines = Math.max(
+                lines,
+                Math.ceil((probe.getBoundingClientRect().height - 1) / lineHeight),
+            );
+        }
+        probe.remove();
+        const next = lines <= 1 ? "18px" : `${lines * 18 + 4}px`;
+        if (grid.style.getPropertyValue("--rg-theme-header-height") !== next) {
+            grid.style.setProperty("--rg-theme-header-height", next);
+        }
+    }, [descriptorByKey, filteringEnabled]);
+
     /** Re-measure on the frame after the grid has settled. */
     const scheduleFunnelMeasure = useCallback(() => {
         window.requestAnimationFrame(() => {
-            window.requestAnimationFrame(() => measureFunnels());
+            window.requestAnimationFrame(() => {
+                measureFunnels();
+                measureHeaderHeight();
+            });
         });
-    }, [measureFunnels]);
+    }, [measureFunnels, measureHeaderHeight]);
 
     /**
      * Place the hidden-column expand buttons from the live column widths.
@@ -2694,11 +2770,13 @@ function DataGridInner(
         const frame = requestAnimationFrame(() => {
             void refreshHorizontalScrollbar();
             void measureViewport();
+            scheduleFunnelMeasure();
         });
         const observer = new ResizeObserver(() => {
             void refreshHorizontalScrollbar();
             void measureViewport();
             scheduleUnhideMeasure();
+            scheduleFunnelMeasure();
         });
         if (gridRef.current) observer.observe(gridRef.current);
         return () => {
@@ -2711,6 +2789,7 @@ function DataGridInner(
         measureViewport,
         refreshHorizontalScrollbar,
         rows,
+        scheduleFunnelMeasure,
         scheduleUnhideMeasure,
     ]);
 

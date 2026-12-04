@@ -124,16 +124,17 @@ def _order_nomenclature(
     ordered: list[MappingsNomenclatureRowRead] = []
     visited: set[str] = set()
 
-    def walk(parent: str | None) -> None:
+    def walk(parent: str | None, level: int) -> None:
         for _, row in sorted(children.get(parent, []), key=lambda entry: entry[0]):
             if row.id in visited:
                 continue
             visited.add(row.id)
+            row.level = level
             ordered.append(row)
             if row.itemType == "Группа":
-                walk(row.id)
+                walk(row.id, level + 1)
 
-    walk(None)
+    walk(None, 0)
     return ordered
 
 

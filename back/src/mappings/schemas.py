@@ -33,6 +33,8 @@ class MappingsNomenclatureRowRead(BaseModel):
     id: str
     # Already localized: read-only dictionary, so copy/export match the screen.
     itemType: Literal["Группа", "Продукт"]
+    # 0 = root, 1 = its child, and so on.
+    level: int = 0
     code: str
     name: str
     parentId: str | None = None

@@ -1426,6 +1426,11 @@ export interface MappingsNomenclatureRowRead {
     id: string;
     /** Itemtype */
     itemType: "Группа" | "Продукт";
+    /**
+     * Level
+     * @default 0
+     */
+    level?: number;
     /** Name */
     name: string;
     /** Parentid */
