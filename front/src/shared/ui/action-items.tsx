@@ -120,25 +120,36 @@ export function buildExportAction({
     onPress: () => void;
     onCancel?: (() => void) | undefined;
 }): ActionItem {
-    const empty = rowCount === 0;
+    // An empty table is still exportable: the workbook carries the header and
+    // one blank data row with the column types and formulas. There is no
+    // "nothing to export" state to explain any more.
+    void rowCount;
     return {
         id: "export",
         label: onCancel ? "Отменить" : "Скачать в Excel",
         icon: createElement(onCancel ? Xmark : Download),
         onPress: onCancel ?? onPress,
-        disabled: disabled || (empty && onCancel === undefined),
-        disabledReason:
-            empty && !disabled && onCancel === undefined ? NOTHING_TO_EXPORT_REASON : null,
+        disabled,
+        disabledReason: null,
         pending,
         group: "download",
+        ...(onCancel ? {} : { shortcut: { key: "S" as const, aria: "Ctrl+S" } }),
     };
 }
+
+export const COPY_BLOCKED_REASON = "Выберите хотя бы одну ячейку для копирования";
+export const PASTE_BLOCKED_REASON = "Выберите хотя бы одну ячейку для вставки";
+export const UNDO_BLOCKED_REASON = "Нет действий для отмены";
+export const REDO_BLOCKED_REASON = "Нет действий для повторения";
+export const REPLACE_BLOCKED_REASON = "Выберите хотя бы одну запись для замены";
+export const DELETE_BLOCKED_REASON = "Выберите хотя бы одну запись для удаления";
 
 /** Copy / paste for a grid whose clipboard is reachable. */
 export function buildClipboardActions({
     show,
     showPaste = true,
     disabled,
+    canCopy,
     canPaste,
     onCopy,
     onPaste,
@@ -147,18 +158,22 @@ export function buildClipboardActions({
     /** The archive has no paste: the version is read-only. */
     showPaste?: boolean;
     disabled: boolean;
+    canCopy?: boolean | undefined;
     canPaste: boolean;
     onCopy: () => void;
     onPaste: () => void;
 }): ActionItem[] {
     if (!show) return [];
+    const copyBlocked = disabled || canCopy === false;
+    const pasteBlocked = disabled || !canPaste;
     return [
         {
             id: "copy",
             label: "Копировать",
             icon: createElement(Copy),
             onPress: onCopy,
-            disabled,
+            disabled: copyBlocked,
+            disabledReason: !canCopy && !disabled ? COPY_BLOCKED_REASON : null,
             shortcut: { key: "C", aria: "Control+C" },
             group: "clipboard",
         },
@@ -169,7 +184,8 @@ export function buildClipboardActions({
                       label: "Вставить",
                       icon: createElement(PasteClipboard),
                       onPress: onPaste,
-                      disabled: disabled || !canPaste,
+                      disabled: pasteBlocked,
+                      disabledReason: pasteBlocked && !disabled ? PASTE_BLOCKED_REASON : null,
                       shortcut: { key: "V", aria: "Control+V" },
                       group: "clipboard",
                   } satisfies ActionItem,
@@ -200,15 +216,17 @@ export function buildHistoryActions({
             icon: createElement(Undo),
             onPress: onUndo,
             disabled: offline || !canUndo,
+            disabledReason: offline ? null : !canUndo ? UNDO_BLOCKED_REASON : null,
             shortcut: { key: "Z", aria: "Control+Z" },
             group: "history",
         },
         {
             id: "redo",
-            label: "Вернуть действие",
+            label: "Повторить действие",
             icon: createElement(Redo),
             onPress: onRedo,
             disabled: offline || !canRedo,
+            disabledReason: offline ? null : !canRedo ? REDO_BLOCKED_REASON : null,
             shortcut: { key: "Y", aria: "Control+Y" },
             group: "history",
         },
@@ -216,7 +234,7 @@ export function buildHistoryActions({
 }
 
 /** The one wording for "nothing selected" that every project reports. */
-export const NO_ROW_SELECTED_REASON = "Выберите строку для удаления.";
+export const NO_ROW_SELECTED_REASON = DELETE_BLOCKED_REASON;
 
 /**
  * The delete button.
@@ -227,7 +245,7 @@ export const NO_ROW_SELECTED_REASON = "Выберите строку для уд
  */
 export function buildDeleteAction({
     show = true,
-    label = "Удалить строку",
+    label = "Удалить запись",
     disabled,
     blockedReason,
     onDelete,

@@ -22,6 +22,7 @@ import {
     useImperativeHandle,
     type CSSProperties,
     type MouseEvent as ReactMouseEvent,
+    type MutableRefObject,
     type Ref,
 } from "react";
 
@@ -67,6 +68,7 @@ import {
 import { ColumnFilterPopover, type FacetSource } from "@/shared/ui/column-filter-popover";
 import { RowGoToFilter } from "@/shared/ui/row-go-to-filter";
 
+import { clearColumnWidths, loadColumnWidths, saveColumnWidths } from "./column-widths";
 import {
     buildGridColumns,
     DESCRIPTORS,
@@ -227,7 +229,7 @@ type Props = {
     onViewStatsChange?: (stats: GridViewStats) => void;
     /** Reports whether a user sorting is currently active. */
     onSortingChange?: (active: boolean) => void;
-    onClipboardStateChange?: (state: { canPaste: boolean }) => void;
+    onClipboardStateChange?: (state: { canPaste: boolean; canCopy: boolean }) => void;
     /** Completed selection (for presence): label and cell keys of the range. */
     onSelectionChange?: (selection: {
         label: string | null;
@@ -417,13 +419,25 @@ function DataGridInner(
         verticalScrollbarLaneRef.current = lane;
         setVerticalScrollbarLane(lane);
     }, []);
-    const resizedWidthsRef = useRef(new Map<string, number>());
+    // `namespace` names the PROJECT (some call sites pass `project:section`), so
+    // the part before the first colon is the storage scope in both shapes.
+    const sortingScope = (namespace ?? section).split(":")[0] ?? section;
+    const widthKeySection = namespace ?? section;
+    const restoredWidthsRef = useRef<Map<string, number> | null>(null);
+    if (restoredWidthsRef.current === null) {
+        const saved = loadColumnWidths(sortingScope, widthKeySection);
+        const restored = new Map<string, number>();
+        for (const [prop, width] of saved) {
+            restored.set(columnWidthKey(widthKeySection, prop), width);
+        }
+        restoredWidthsRef.current = restored;
+    }
+    const resizedWidthsRef = restoredWidthsRef as MutableRefObject<Map<string, number>>;
     // Bumped after a widths reset: the columns memo reads the ref, so it needs
     // a dependency change to rebuild with default sizes. Read as a `void`
     // statement inside the memo so the dependency is genuinely used — the linter
     // cannot see through `restoreColumnWidths` into the ref it touches.
     const [widthsVersion, setWidthsVersion] = useState(0);
-    const widthKeySection = namespace ?? section;
     // The form whose position is remembered; both parts are per scope.
     const scrollFormKey = scrollPosition?.form ?? null;
     const scrollScope = scrollScopeKey(scrollPosition?.scope);
@@ -449,13 +463,6 @@ function DataGridInner(
      */
     const [sortingVersion, setSortingVersion] = useState(0);
     const bumpSorting = useCallback(() => setSortingVersion((version) => version + 1), []);
-    /**
-     * The storage scope of this grid's sorting. `namespace` is meant to name the
-     * PROJECT (several grids sharing a section id), but some call sites pass
-     * `project:section` — so the scope is the part before the first colon when
-     * there is one, which is the project in both shapes.
-     */
-    const sortingScope = (namespace ?? section).split(":")[0] ?? section;
     /** Where the filter popovers remember their search drafts (same scheme). */
     const filterDraftScope = { project: sortingScope, section };
     const userSortedSectionsRef = useRef(new Set<SectionId>());
@@ -1604,13 +1611,19 @@ function DataGridInner(
         copy: () => {},
         paste: () => {},
     });
+    const canCopy =
+        selectedRowIds.length > 0 ||
+        (selectionRange !== null &&
+            selectionRange.x1 >= selectionRange.x &&
+            selectionRange.y1 >= selectionRange.y);
     const clipboardActions = useMemo(
         () => ({
             canPaste,
+            canCopy,
             onCopy: () => clipboardRef.current.copy(),
             onPaste: () => clipboardRef.current.paste(),
         }),
-        [canPaste],
+        [canCopy, canPaste],
     );
     useEffect(() => {
         onClipboardStateChange?.(clipboardActions);
@@ -1833,6 +1846,7 @@ function DataGridInner(
                     })),
                 }),
             );
+            persistColumnWidths(sortingScope, widthKeySection, resizedWidthsRef.current);
             drag = null;
             void refreshHorizontalScrollbar();
         };
@@ -1846,7 +1860,7 @@ function DataGridInner(
             window.removeEventListener("pointerup", onPointerUp);
             window.removeEventListener("pointercancel", onPointerUp);
         };
-    }, [refreshHorizontalScrollbar, widthKeySection]);
+    }, [refreshHorizontalScrollbar, sortingScope, widthKeySection]);
     const getExportState = useCallback(async (): Promise<DataGridState> => {
         const grid = gridRef.current;
         if (!grid) {
@@ -2587,8 +2601,9 @@ function DataGridInner(
 
     const resetColumnWidths = useCallback(() => {
         resizedWidthsRef.current.clear();
+        clearColumnWidths(sortingScope, widthKeySection);
         setWidthsVersion((version) => version + 1);
-    }, []);
+    }, [sortingScope, widthKeySection]);
 
     const { copySelection, cutSelection, pasteIntoSelection } = useGridClipboard({
         gridRef,
@@ -2870,6 +2885,9 @@ function DataGridInner(
                     source={visibleRows}
                     pinnedTopSource={gridPinnedTopSource}
                     plugins={plugins ?? EMPTY_PLUGIN_LIST}
+                    // A typed value is saved when focus leaves the cell, not
+                    // only on Enter/Tab (the vendor text editor saves on close).
+                    applyOnClose
                     {...(treeConfig ? { tree: treeConfig } : {})}
                     theme="compact"
                     range
@@ -3234,6 +3252,15 @@ function namesToIds(value: CellUpdate["value"], assets: ReferenceOption[]): Cell
 
 function columnWidthKey(section: string, prop: string): string {
     return `${section}\u0000${prop}`;
+}
+
+function persistColumnWidths(project: string, section: string, widths: Map<string, number>): void {
+    const prefix = `${section}\u0000`;
+    const bare = new Map<string, number>();
+    for (const [key, width] of widths) {
+        if (key.startsWith(prefix)) bare.set(key.slice(prefix.length), width);
+    }
+    saveColumnWidths(project, section, bare);
 }
 
 export function restoreColumnWidths(

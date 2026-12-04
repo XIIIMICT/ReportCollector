@@ -25,7 +25,8 @@
     .renovation-grid__corner-label,
     .report-header__title,
     .grid-header-menu__popover[data-entering],
-    .grid-header-menu__popover[data-exiting] {
+    .grid-header-menu__popover[data-exiting],
+    .data-grid .tree-toggle::before {
         animation: none;
         transition: none;
         scroll-behavior: auto;
@@ -46,6 +47,8 @@
     .dropdown__popover[data-exiting],
     .tooltip[data-entering],
     .tooltip[data-exiting],
+    .shortcut-tooltip[data-entering],
+    .shortcut-tooltip[data-exiting],
     .select__popover[data-entering],
     .select__popover[data-exiting],
     .autocomplete__popover[data-entering],

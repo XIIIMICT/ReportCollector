@@ -1,11 +1,11 @@
 import { describe, expect, test } from "bun:test";
 
-import { buildExportAction, NOTHING_TO_EXPORT_REASON, reconcileExportState } from "../action-items";
+import { buildExportAction, reconcileExportState } from "../action-items";
 
 /**
- * The export button follows the shared rule: an empty table has nothing to
- * download, so the button is disabled and explains itself — in every project,
- * through the one builder they all use.
+ * The export button is available for EVERY table. An empty table still yields
+ * a workbook with the header and one blank data row carrying the column types
+ * and formulas, so there is no "nothing to export" disabled state.
  */
 describe("buildExportAction", () => {
     test("first row-count publication enables export without changing filters or handler", () => {
@@ -27,41 +27,25 @@ describe("buildExportAction", () => {
         expect(disabledFor(12)).toBe(false);
     });
 
-    test("an empty table disables the export", () => {
-        expect(disabledFor(0)).toBe(true);
+    test("an empty table is exportable too", () => {
+        expect(disabledFor(0)).toBe(false);
     });
 
     test("an unknown row count does not disable the export", () => {
         expect(disabledFor(undefined)).toBe(false);
     });
 
-    test("an empty table shows the reason on the disabled button", () => {
+    test("an empty table carries no disabled reason", () => {
         const action = buildExportAction({
             pending: false,
             disabled: false,
             rowCount: 0,
             onPress: () => {},
         });
-        expect(action.disabledReason).toBe(NOTHING_TO_EXPORT_REASON);
-    });
-
-    test("another disabled reason wins over the empty-table hint", () => {
-        const action = buildExportAction({
-            pending: true,
-            disabled: true,
-            rowCount: 0,
-            onPress: () => {},
-        });
         expect(action.disabledReason).toBeNull();
     });
 
-    test("a non-empty table carries no reason", () => {
-        const action = buildExportAction({
-            pending: false,
-            disabled: false,
-            rowCount: 3,
-            onPress: () => {},
-        });
-        expect(action.disabledReason).toBeNull();
+    test("an explicit disabled flag still disables export", () => {
+        expect(disabledFor(3, true)).toBe(true);
     });
 });

@@ -2,9 +2,10 @@
 
 import { ButtonGroup, Dropdown, Kbd, Label, Spinner } from "@heroui/react";
 import { MoreHoriz } from "iconoir-react";
-import { useCallback, useRef, useState, type Key, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type Key, type ReactNode } from "react";
 
 import { useMediaQuery } from "@/shared/hooks/use-media-query";
+import { isFromTextEditor } from "@/shared/keyboard";
 import { ActionHint, parseShortcut } from "@/shared/ui/action-hint";
 import { ExpandableButton } from "@/shared/ui/expandable-button";
 import { HoverDropdown } from "@/shared/ui/hover-dropdown";
@@ -16,7 +17,7 @@ export type ActionItem = {
     onPress: () => void;
     variant?: "primary" | "secondary" | "danger";
     disabled?: boolean;
-    shortcut?: { key: "Z" | "Y" | "C" | "V" | "Del"; aria: string };
+    shortcut?: { key: "Z" | "Y" | "C" | "V" | "S" | "Del"; aria: string };
     /**
      * Consecutive items sharing a group render joined in one HeroUI
      * ButtonGroup («Отменить/Вернуть», «Копировать/Вставить»).
@@ -74,6 +75,24 @@ export function ActionBar({
     /** Holds the fullscreen panels open while an action menu is expanded. */
     onDropdownOpenChange?: ((open: boolean) => void) | undefined;
 }) {
+    const itemsRef = useRef(items);
+    itemsRef.current = items;
+    // Ctrl+S is advertised on the shared export button via `shortcut`; wire it
+    // here so every workspace gets it without repeating the listener five times.
+    // A key pressed inside a cell editor belongs to that editor, not to export.
+    useEffect(() => {
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.code !== "KeyS" || !(event.ctrlKey || event.metaKey) || event.altKey) return;
+            if (isFromTextEditor(event)) return;
+            const action = itemsRef.current.find((item) => item.id === "export");
+            if (!action || action.disabled) return;
+            event.preventDefault();
+            action.onPress();
+        };
+        window.addEventListener("keydown", onKeyDown);
+        return () => window.removeEventListener("keydown", onKeyDown);
+    }, []);
+
     const isCompact = useMediaQuery("(width < 64rem)");
     const isExpanded = (action: ActionItem) => action.variant === "primary";
     // Floating hint: shows the label plus a Kbd with the shortcut over every
@@ -85,8 +104,17 @@ export function ActionBar({
         modifiers: Array<"ctrl" | "shift" | "alt" | "meta">;
         left: number;
         top: number;
+        phase: "entering" | "exiting";
     } | null>(null);
     const actionTipTargetRef = useRef<Element | null>(null);
+    const actionTipTimerRef = useRef<number>(0);
+    const hideActionTip = useCallback(() => {
+        window.clearTimeout(actionTipTimerRef.current);
+        setActionTip((current) => (current ? { ...current, phase: "exiting" } : null));
+        // HeroUI's tooltip exit is 100ms; keep the node for exactly that long.
+        actionTipTimerRef.current = window.setTimeout(() => setActionTip(null), 100);
+    }, []);
+    useEffect(() => () => window.clearTimeout(actionTipTimerRef.current), []);
 
     // The floating hint carries the label plus a Kbd with the shortcut, so it
     // only makes sense for actions that have a shortcut (a plain button like
@@ -190,9 +218,10 @@ export function ActionBar({
                 if (target === actionTipTargetRef.current) return;
                 actionTipTargetRef.current = target;
                 if (!target) {
-                    setActionTip(null);
+                    hideActionTip();
                     return;
                 }
+                window.clearTimeout(actionTipTimerRef.current);
                 const rect = target.getBoundingClientRect();
                 const shortcut = target.getAttribute("data-action-shortcut");
                 const parsed = shortcut ? parseShortcut(shortcut) : null;
@@ -202,11 +231,12 @@ export function ActionBar({
                     modifiers: parsed?.modifiers ?? [],
                     left: rect.left + rect.width / 2,
                     top: rect.top,
+                    phase: "entering",
                 });
             }}
             onPointerLeave={() => {
                 actionTipTargetRef.current = null;
-                setActionTip(null);
+                hideActionTip();
             }}
         >
             {groupActionItems(items).map((chunk) => {
@@ -237,6 +267,7 @@ export function ActionBar({
                     label={actionTip.label}
                     keyLabel={actionTip.keyLabel}
                     modifiers={actionTip.modifiers}
+                    phase={actionTip.phase}
                 />
             ) : null}
         </div>

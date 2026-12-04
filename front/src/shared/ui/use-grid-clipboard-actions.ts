@@ -13,11 +13,12 @@ type ClipboardGrid = {
 export function useGridClipboardActions(
     gridRef: RefObject<ClipboardGrid | null>,
     publish: (actions: ClipboardActions) => void,
-): (state: { canPaste: boolean }) => void {
+): (state: { canPaste: boolean; canCopy: boolean }) => void {
     const onCopy = useCallback(() => void gridRef.current?.copySelection(), [gridRef]);
     const onPaste = useCallback(() => void gridRef.current?.pasteIntoSelection(), [gridRef]);
     return useCallback(
-        ({ canPaste }: { canPaste: boolean }) => publish({ canPaste, onCopy, onPaste }),
+        ({ canPaste, canCopy }: { canPaste: boolean; canCopy: boolean }) =>
+            publish({ canPaste, canCopy, onCopy, onPaste }),
         [onCopy, onPaste, publish],
     );
 }

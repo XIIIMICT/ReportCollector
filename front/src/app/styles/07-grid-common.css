@@ -477,6 +477,16 @@
     font: inherit;
 }
 
+/* Clicking a row number focuses its button. Esc clears the selection but the
+   button keeps DOM focus, so the browser's focus ring would linger on the
+   number with nothing selected. The number's own state classes already show
+   selection; the focus ring is only noise here. */
+.report-row-header__button:focus,
+.report-row-header__button:focus-visible {
+    outline: none;
+    box-shadow: none;
+}
+
 /* Override both HeroUI branches: Select has a trigger-based min-width,
    Autocomplete a trigger-based width/max-width. Size by rendered content only. */
 /*
@@ -651,9 +661,35 @@
     color: var(--muted);
 }
 
-/* TreeDataPlugin always renders the same › glyph. Rotate it for an expanded
-   branch so the arrow points down while open and right while collapsed. */
-.data-grid .tree-toggle[aria-expanded="true"] {
+/* TreeDataPlugin renders a text › inside a ghost button. Replace it with the
+   same 16px chevron HeroUI uses for Select/ComboBox (IconChevronRight), at its
+   original size and with the same 150ms rotate transition. No hover surface. */
+.data-grid .tree-toggle {
+    background: none !important;
+    box-shadow: none !important;
+    border: 0 !important;
+    padding: 0 !important;
+    width: 16px;
+    height: 16px;
+    margin: 0 5px !important;
+    font-size: 0;
+    color: var(--muted);
+}
+
+.data-grid .tree-toggle::before {
+    content: "";
+    display: block;
+    width: 16px;
+    height: 16px;
+    background-color: currentColor;
+    -webkit-mask: url('data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16"%3E%3Cpath d="M5.47 2.97a.75.75 0 0 1 1.06 0l4.5 4.5a.75.75 0 0 1 0 1.06l-4.5 4.5a.75.75 0 1 1-1.06-1.06L9.44 8 5.47 4.03a.75.75 0 0 1 0-1.06Z" fill="%23000"/%3E%3C/svg%3E')
+        center / 16px 16px no-repeat;
+    mask: url('data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16"%3E%3Cpath d="M5.47 2.97a.75.75 0 0 1 1.06 0l4.5 4.5a.75.75 0 0 1 0 1.06l-4.5 4.5a.75.75 0 1 1-1.06-1.06L9.44 8 5.47 4.03a.75.75 0 0 1 0-1.06Z" fill="%23000"/%3E%3C/svg%3E')
+        center / 16px 16px no-repeat;
+    transition: transform 150ms var(--ease-smooth);
+}
+
+.data-grid .tree-toggle[aria-expanded="true"]::before {
     transform: rotate(90deg);
 }
 

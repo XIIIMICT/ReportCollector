@@ -38,6 +38,7 @@ import {
     RENOVATION_USERS_SECTION,
     decodeLegacyFieldKeys,
     decodeLegacyFieldName,
+    encodeLegacyFieldName,
     renovationCatalogSection,
     submitRenovationPlan,
     undoCells,
@@ -691,6 +692,7 @@ export function RenovationWorkspace({
         rowId: string | null;
     } | null>(null);
     const [clipboardState, setClipboardState] = useState<ClipboardActions>({
+        canCopy: false,
         canPaste: false,
         onCopy: () => {},
         onPaste: () => {},
@@ -998,7 +1000,7 @@ export function RenovationWorkspace({
     // Clipboard actions are bound to the active grid; reset on tab switch so
     // a stale handler from the previous section is never invoked.
     useEffect(() => {
-        setClipboardState({ canPaste: false, onCopy: () => {}, onPaste: () => {} });
+        setClipboardState({ canCopy: false, canPaste: false, onCopy: () => {}, onPaste: () => {} });
     }, [activeSection]);
 
     // ── Row mirror + live patches ───────────────────────────────────────────
@@ -1496,7 +1498,12 @@ export function RenovationWorkspace({
 
     // The dictionary grid binds the copy/paste actions to its own handle.
     const handleDictClipboardState = useCallback(
-        (state: { canPaste: boolean; onCopy: () => void; onPaste: () => void }) => {
+        (state: {
+            canPaste: boolean;
+            canCopy: boolean;
+            onCopy: () => void;
+            onPaste: () => void;
+        }) => {
             updateClipboardActions(setClipboardState, state);
         },
         [],
@@ -1727,6 +1734,7 @@ export function RenovationWorkspace({
     const clipboardActions: ActionItem[] = buildClipboardActions({
         show: true,
         disabled: isFullscreenPending,
+        canCopy: clipboardState.canCopy,
         canPaste: clipboardState.canPaste,
         onCopy: clipboardState.onCopy,
         onPaste: clipboardState.onPaste,
@@ -1848,6 +1856,7 @@ export function RenovationWorkspace({
             </div>
             {planImport.progress ? <FooterProgress {...planImport.progress} /> : null}
             <ExcelExportDialog
+                hasFormulas={isPlanSection}
                 isOpen={exportDialogOpen}
                 onOpenChange={setExportDialogOpen}
                 onConfirm={(options) =>
@@ -1960,8 +1969,12 @@ export function RenovationWorkspace({
                                         headerPinned={headerPinned}
                                         showServiceColumns={showServiceColumns}
                                         hiddenFields={hiddenPlanFields}
-                                        onHideFields={hidePlanFields}
-                                        onShowFields={showPlanFields}
+                                        onHideFields={(props, level) =>
+                                            hidePlanFields(props.map(encodeLegacyFieldName), level)
+                                        }
+                                        onShowFields={(props) =>
+                                            showPlanFields(props.map(encodeLegacyFieldName))
+                                        }
                                         pinnedColumns={pinnedPlanColumns}
                                         onPinColumns={setPlanColumnsPinned}
                                         onShowServiceColumnsChange={setShowServiceColumns}

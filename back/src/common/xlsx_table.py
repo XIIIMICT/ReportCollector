@@ -99,6 +99,13 @@ def datetime_serial(value: datetime) -> float:
     ) / 86400
 
 
+class _EmptyRow:
+    """The single blank row exported for a table with no data."""
+
+    def model_dump(self) -> dict[str, object]:
+        return {}
+
+
 class TableWorkbookWriter:
     """Write one data table (plus an optional hidden lists sheet) incrementally."""
 
@@ -361,8 +368,18 @@ class TableWorkbookWriter:
     # ── data rows ───────────────────────────────────────────────────────
 
     def write_rows(self, rows: Iterable[TableRowLike]) -> None:
-        """Write one batch of table rows; call repeatedly for the whole table."""
-        for row in rows:
+        """
+        Write one batch of table rows; call repeatedly for the whole table.
+
+        An empty table still exports as a header plus ONE blank data row: that
+        row carries the column types, dropdown lists and calculated formulas, so
+        the operator can start filling the template in Excel. The validation
+        ranges already reserve that row (`max(row_total, 1)`).
+        """
+        batch = list(rows)
+        if not batch and self._written == 0 and self.row_total == 0:
+            batch = [_EmptyRow()]
+        for row in batch:
             self._written += 1
             row_number = self._first_data_row + self._written - 1
             cells = [f'<row r="{row_number}" ht="22" customHeight="1">']
