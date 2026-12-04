@@ -71,6 +71,8 @@ export function lockedCellMessage(
 
 /** The copy/paste actions the action bar advertises for a grid. */
 export type ClipboardActions = {
+    /** False when nothing is selected, so «Копировать» can explain itself. */
+    canCopy: boolean;
     canPaste: boolean;
     onCopy: () => void;
     onPaste: () => void;
@@ -90,10 +92,11 @@ type ClipboardGridHandle = {
  * workspaces, differing only in where the result was stored.
  */
 export function clipboardActionsFrom(
-    state: { canPaste: boolean },
+    state: { canPaste: boolean; canCopy?: boolean },
     handle: ClipboardGridHandle | null | undefined,
 ): ClipboardActions {
     return {
+        canCopy: state.canCopy ?? true,
         canPaste: state.canPaste,
         onCopy: () => void handle?.copySelection(),
         onPaste: () => void handle?.pasteIntoSelection(),
@@ -109,6 +112,7 @@ export function updateClipboardActions(
     next: ClipboardActions,
 ): void {
     setState((current) =>
+        current.canCopy === next.canCopy &&
         current.canPaste === next.canPaste &&
         current.onCopy === next.onCopy &&
         current.onPaste === next.onPaste

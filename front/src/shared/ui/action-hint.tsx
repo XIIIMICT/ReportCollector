@@ -59,12 +59,14 @@ export function ActionHint({
     label,
     keyLabel,
     modifiers = NO_MODIFIERS,
+    phase = "entering",
 }: {
     left: number;
     top: number;
     label: string;
     keyLabel?: string;
     modifiers?: Modifier[];
+    phase?: "entering" | "exiting";
 }) {
     if (typeof document === "undefined") return null;
     // The hint is centered over the hovered button, which pushes half of it
@@ -86,20 +88,28 @@ export function ActionHint({
                     node.style.left = `${clamped}px`;
                 }
             }}
-            className="shortcut-tooltip action-bar__hint"
+            className="action-bar__hint"
             role="tooltip"
             style={{ left, top }}
         >
-            {keyLabel ? (
-                <span className="action-bar__hint-keys">
-                    {modifiers.map((modifier) => (
-                        <Kbd key={modifier}>{MODIFIER_LABEL[modifier]}</Kbd>
-                    ))}
-                    <Kbd>{keyLabel}</Kbd>
-                </span>
-            ) : (
-                <span>{label}</span>
-            )}
+            {/* The surface carries the SAME presence animation as HeroUI's
+                `.tooltip`; the outer node keeps the fixed positioning transform. */}
+            <div
+                className="shortcut-tooltip"
+                data-entering={phase === "entering" ? "true" : undefined}
+                data-exiting={phase === "exiting" ? "true" : undefined}
+            >
+                {keyLabel ? (
+                    <span className="action-bar__hint-keys">
+                        {modifiers.map((modifier) => (
+                            <Kbd key={modifier}>{MODIFIER_LABEL[modifier]}</Kbd>
+                        ))}
+                        <Kbd>{keyLabel}</Kbd>
+                    </span>
+                ) : (
+                    <span>{label}</span>
+                )}
+            </div>
         </div>,
         document.body,
     );

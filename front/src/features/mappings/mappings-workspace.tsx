@@ -184,6 +184,7 @@ export function MappingsWorkspace({
     const [selectionLabel, setSelectionLabel] = useState<string | null>(null);
     const [selectionDetail, setSelectionDetail] = useState<string | null>(null);
     const [clipboardState, setClipboardState] = useState<ClipboardActions>({
+        canCopy: false,
         canPaste: false,
         onCopy: () => {},
         onPaste: () => {},
@@ -275,6 +276,7 @@ export function MappingsWorkspace({
         ...buildClipboardActions({
             show: true,
             disabled: isFullscreenPending,
+            canCopy: clipboardState.canCopy,
             canPaste: clipboardState.canPaste,
             onCopy: clipboardState.onCopy,
             onPaste: clipboardState.onPaste,
@@ -295,7 +297,7 @@ export function MappingsWorkspace({
         }),
         ...buildDeleteAction({
             show: isEditableMappingTab || isUsersTab,
-            label: isUsersTab ? "Удалить пользователя" : "Удалить мэппинг",
+            label: "Удалить запись",
             disabled: !deleteState.canDelete || isFullscreenPending,
             blockedReason: deleteState.canDelete
                 ? null
@@ -361,6 +363,7 @@ export function MappingsWorkspace({
             </div>
             <ActionBar items={actionItems} onDropdownOpenChange={setToolbarControlOpen} />
             <ExcelExportDialog
+                hasFormulas={false}
                 isOpen={exportDialogOpen}
                 onOpenChange={setExportDialogOpen}
                 onConfirm={(options) =>

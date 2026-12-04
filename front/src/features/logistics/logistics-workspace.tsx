@@ -230,6 +230,7 @@ export function LogisticsWorkspace({
     const [selectionLabel, setSelectionLabel] = useState<string | null>(null);
     const [selectionDetail, setSelectionDetail] = useState<string | null>(null);
     const [clipboardState, setClipboardState] = useState<ClipboardActions>({
+        canCopy: false,
         canPaste: false,
         onCopy: () => {},
         onPaste: () => {},
@@ -368,6 +369,7 @@ export function LogisticsWorkspace({
         ...buildClipboardActions({
             show: true,
             disabled: isFullscreenPending,
+            canCopy: clipboardState.canCopy,
             canPaste: clipboardState.canPaste,
             onCopy: clipboardState.onCopy,
             onPaste: clipboardState.onPaste,
@@ -391,7 +393,7 @@ export function LogisticsWorkspace({
         ...(isUsersTab || isRatesTab
             ? buildDeleteAction({
                   show: true,
-                  label: isRatesTab ? "Удалить ставку" : "Удалить запись",
+                  label: "Удалить запись",
                   disabled: !deleteState.canDelete || isFullscreenPending,
                   blockedReason: deleteState.canDelete
                       ? null
@@ -512,6 +514,7 @@ export function LogisticsWorkspace({
             </div>
             <ActionBar items={actionItems} onDropdownOpenChange={setToolbarControlOpen} />
             <ExcelExportDialog
+                hasFormulas={selectedTab?.section === "logisticsRates"}
                 isOpen={exportDialogOpen}
                 onOpenChange={setExportDialogOpen}
                 onConfirm={(options) =>

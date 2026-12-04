@@ -67,7 +67,7 @@ describe("shared text and grid adapters", () => {
     });
 
     test("clipboard state does not replace equal state", () => {
-        const current = { canPaste: false, onCopy: () => {}, onPaste: () => {} };
+        const current = { canCopy: false, canPaste: false, onCopy: () => {}, onPaste: () => {} };
         let result = current;
         updateClipboardActions(
             (update) => {
@@ -79,8 +79,8 @@ describe("shared text and grid adapters", () => {
     });
 
     test("switching grids replaces actions even when paste availability is equal", () => {
-        const current = { canPaste: false, onCopy: () => {}, onPaste: () => {} };
-        const next = { canPaste: false, onCopy: () => {}, onPaste: () => {} };
+        const current = { canCopy: false, canPaste: false, onCopy: () => {}, onPaste: () => {} };
+        const next = { canCopy: false, canPaste: false, onCopy: () => {}, onPaste: () => {} };
         let result = current;
         updateClipboardActions((update) => {
             result = update(result);

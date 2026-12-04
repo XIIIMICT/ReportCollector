@@ -225,7 +225,12 @@ type KppkUndoActions = {
     onRedo: () => void;
 };
 
-type ClipboardActions = { canPaste: boolean; onCopy: () => void; onPaste: () => void };
+type ClipboardActions = {
+    canCopy: boolean;
+    canPaste: boolean;
+    onCopy: () => void;
+    onPaste: () => void;
+};
 
 /**
  * The workspace export button is hidden on this tab (no export app yet), so

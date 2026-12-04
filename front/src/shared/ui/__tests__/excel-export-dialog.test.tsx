@@ -21,7 +21,14 @@ test("switches have plain labels and no descriptions", () => {
     expect(labels).toHaveLength(2);
     expect(labels[0]!.textContent).toBe("Учитывать фильтры и сортировки");
     expect(labels[1]!.textContent).toBe("Сохранять значения вместо формул");
-    expect(document.querySelectorAll('[data-slot="description"]')).toHaveLength(0);
+    const descriptions = document.querySelectorAll(".description");
+    expect(descriptions).toHaveLength(2);
+    expect(descriptions[0]!.textContent).toBe(
+        "Будет выгружено только то, что вы видите на форме сейчас",
+    );
+    expect(descriptions[1]!.textContent).toBe(
+        "Без формул расчётные ячейки не будут пересчитываться при изменении исходных данных в файле",
+    );
 });
 
 test("cancel and confirm share a button group", () => {
@@ -31,6 +38,22 @@ test("cancel and confirm share a button group", () => {
     expect(group!.querySelectorAll('[data-slot="button"]')).toHaveLength(2);
     expect(group!.textContent).toContain("Отменить");
     expect(group!.textContent).toContain("Скачать");
+});
+
+test("a form without formulas hides the values-only switch", () => {
+    render(
+        <ExcelExportDialog
+            isOpen
+            hasFormulas={false}
+            onOpenChange={() => {}}
+            onConfirm={() => {}}
+        />,
+    );
+    const switches = screen.getAllByRole("switch") as HTMLButtonElement[];
+    expect(switches).toHaveLength(1);
+    expect(document.querySelector(".font-normal")!.textContent).toBe(
+        "Учитывать фильтры и сортировки",
+    );
 });
 
 test("confirm sends the chosen options", () => {

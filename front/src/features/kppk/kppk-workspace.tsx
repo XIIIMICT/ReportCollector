@@ -83,6 +83,7 @@ import { useScopedAsyncData } from "@/shared/hooks/use-scoped-async-data";
 import { ActionBar, type ActionItem } from "@/shared/ui/action-bar";
 import {
     NO_ROW_SELECTED_REASON,
+    REPLACE_BLOCKED_REASON,
     buildClipboardActions,
     buildDeleteAction,
     buildReplaceAction,
@@ -259,7 +260,12 @@ export type DictionaryReplaceState = {
     onReplace: () => void;
 };
 
-type ClipboardActions = { canPaste: boolean; onCopy: () => void; onPaste: () => void };
+type ClipboardActions = {
+    canCopy: boolean;
+    canPaste: boolean;
+    onCopy: () => void;
+    onPaste: () => void;
+};
 
 /** Undo/redo availability of the mounted tab, reported to the workspace footer. */
 type KppkUndoActions = {
@@ -736,9 +742,9 @@ function KppkSection({
     const replaceBlockedReason = !replaceable
         ? null
         : selectedRows.length === 0
-          ? "Выберите запись для замены."
+          ? REPLACE_BLOCKED_REASON
           : selectedRows.length > 1
-            ? "Выберите ровно одну запись."
+            ? REPLACE_BLOCKED_REASON
             : null;
     const canReplace =
         isAdmin &&
@@ -1132,6 +1138,7 @@ export function KppkWorkspace({
     // shows its presence when the user is an admin who can join.
     const [sectionRoom, setSectionRoom] = useState<CollabRoom | null>(null);
     const [clipboardState, setClipboardState] = useState<ClipboardActions>({
+        canCopy: false,
         canPaste: false,
         onCopy: () => {},
         onPaste: () => {},
@@ -1336,6 +1343,7 @@ export function KppkWorkspace({
         ...buildClipboardActions({
             show: true,
             disabled: isFullscreenPending,
+            canCopy: clipboardState.canCopy,
             canPaste: clipboardState.canPaste,
             onCopy: clipboardState.onCopy,
             onPaste: clipboardState.onPaste,
@@ -1552,6 +1560,7 @@ export function KppkWorkspace({
             </div>
             <ActionBar items={actionItems} onDropdownOpenChange={setToolbarControlOpen} />
             <ExcelExportDialog
+                hasFormulas={false}
                 isOpen={exportDialogOpen}
                 onOpenChange={setExportDialogOpen}
                 onConfirm={(options) =>

@@ -22,7 +22,7 @@ export const HEADER_LEVEL_COUNT = 11;
 export const ROW_HEADER_WIDTH = 52;
 
 export const MIN_COLUMN_WIDTH = 60;
-export const MAX_COLUMN_WIDTH = 600;
+export const MAX_COLUMN_WIDTH = 1200;
 export const WIDTH_STORAGE_PREFIX = "renovation:colWidth:";
 export const DEFAULT_COLUMN_WIDTH: Record<string, number> = {
     number: 110,

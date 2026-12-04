@@ -41,7 +41,11 @@ import { SUMMARY_ROW_ID } from "@/shared/grid/grid-constants";
 import type { GridViewStats } from "@/shared/grid/grid-types";
 import { useGridColumnFilters } from "@/shared/grid/use-grid-column-filters";
 import { useAsyncData } from "@/shared/hooks/use-async-data";
-import { DeleteRecordDialog } from "@/shared/ui/action-items";
+import {
+    DeleteRecordDialog,
+    NO_ROW_SELECTED_REASON,
+    REPLACE_BLOCKED_REASON,
+} from "@/shared/ui/action-items";
 import {
     AddRecordModal,
     type AddRecordField,
@@ -261,6 +265,7 @@ export function RenovationDictionarySection({
     onShowServiceColumnsChange: (visible: boolean) => void;
     rowHeight: number;
     onClipboardStateChange: (state: {
+        canCopy: boolean;
         canPaste: boolean;
         onCopy: () => void;
         onPaste: () => void;
@@ -427,7 +432,7 @@ export function RenovationDictionarySection({
     const canDelete = rowsDeletable.length > 0;
     const deleteBlockedReason =
         selectedRows.length === 0
-            ? "Выберите строку для удаления."
+            ? NO_ROW_SELECTED_REASON
             : canDelete
               ? null
               : "Сначала заблокируйте пользователя (роль «Заблокирован»), затем удаляйте.";
@@ -464,9 +469,9 @@ export function RenovationDictionarySection({
         !replaceable || dictSection === RENOVATION_USERS_SECTION
             ? null
             : selectedRows.length === 0
-              ? "Выберите значение для замены."
+              ? REPLACE_BLOCKED_REASON
               : selectedRows.length > 1
-                ? "Выберите ровно одно значение."
+                ? REPLACE_BLOCKED_REASON
                 : null;
     const replaceTargets: ReplaceTargetOption[] = useMemo(
         () =>

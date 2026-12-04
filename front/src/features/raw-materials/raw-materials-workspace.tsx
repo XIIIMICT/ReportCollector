@@ -90,6 +90,8 @@ import {
     buildPrimaryAction,
     buildReplaceAction,
     DeleteRecordDialog,
+    DELETE_BLOCKED_REASON,
+    REPLACE_BLOCKED_REASON,
     type DictionaryReplaceState,
 } from "@/shared/ui/action-items";
 import {
@@ -576,7 +578,7 @@ function SectionContent({
     //    by a single click. The backend enforces both rules (409).
     const deleteBlockedReason =
         selectedRows.length === 0
-            ? "Выберите запись для удаления."
+            ? DELETE_BLOCKED_REASON
             : section !== "users"
               ? null
               : selectedRows.some(
@@ -609,9 +611,9 @@ function SectionContent({
     const replaceBlockedReason = !replaceable
         ? null
         : selectedRows.length === 0
-          ? "Выберите запись для замены."
+          ? REPLACE_BLOCKED_REASON
           : selectedRows.length > 1
-            ? "Выберите ровно одну запись."
+            ? REPLACE_BLOCKED_REASON
             : null;
 
     // Ctrl+Delete — the shortcut advertised on the action-bar delete button:
@@ -1296,7 +1298,7 @@ function SectionFooter({
     canCreateUser: boolean;
     undoState: UndoState;
     approveState: ApproveState;
-    clipboardState: { canPaste: boolean };
+    clipboardState: ClipboardActions;
     isFullscreenPending: boolean;
     exportPending: boolean;
     exportRowCount?: number | undefined;
@@ -1380,6 +1382,7 @@ export function RawMaterialsWorkspace({
     // a single-column selection («Потребность → План, т») — the renovation style.
     const [selectionDetail, setSelectionDetail] = useState<string | null>(null);
     const [clipboardState, setClipboardState] = useState<ClipboardActions>({
+        canCopy: false,
         canPaste: false,
         onCopy: () => {},
         onPaste: () => {},
@@ -1799,6 +1802,7 @@ export function RawMaterialsWorkspace({
                 onDropdownOpenChange={setToolbarControlOpen}
             />
             <ExcelExportDialog
+                hasFormulas={selectedTab?.section === "materialMovement"}
                 isOpen={exportDialogOpen}
                 onOpenChange={setExportDialogOpen}
                 onConfirm={(options) =>
@@ -1902,7 +1906,7 @@ function ActionBar({
     undoState: UndoState;
     approveState: ApproveState;
     isArchive: boolean;
-    clipboardState: { canPaste: boolean };
+    clipboardState: ClipboardActions;
     isFullscreenPending: boolean;
     exportPending: boolean;
     exportRowCount?: number | undefined;
@@ -1926,6 +1930,7 @@ function ActionBar({
             show: true,
             showPaste,
             disabled: isFullscreenPending,
+            canCopy: clipboardState.canCopy,
             canPaste: clipboardState.canPaste,
             onCopy,
             onPaste,

@@ -248,7 +248,7 @@ export type RenovationGridProps = {
             rowId: string | null;
         } | null,
     ) => void;
-    onClipboardStateChange: (state: { canPaste: boolean }) => void;
+    onClipboardStateChange: (state: { canPaste: boolean; canCopy: boolean }) => void;
     onViewStatsChange: (stats: GridViewStats) => void;
     /** Controlled display toggles (rendered in the view strip). */
     headerPinned: boolean;
@@ -2836,7 +2836,14 @@ function RenovationGridInner(
             }
             return false;
         };
-        onClipboardStateChange({ canPaste: canPasteInto() });
+        onClipboardStateChange({
+            canPaste: canPasteInto(),
+            canCopy:
+                selectedRowIds.length > 0 ||
+                (selectionRange !== null &&
+                    selectionRange.x1 >= selectionRange.x &&
+                    selectionRange.y1 >= selectionRange.y),
+        });
         if (selectedRowIds.length > 0) {
             // Row-number selection wins over the cell range (row clicks clear
             // the range): report the rows for row-level actions like delete.
@@ -3857,6 +3864,9 @@ function RenovationGridInner(
                     // filled chunk by chunk); `infinityScroll` is its config.
                     plugins={[InfinityScrollPlugin]}
                     infinityScroll={infinityScroll}
+                    // Commit a typed value when focus leaves the cell, not just
+                    // on Enter/Tab — same contract as the shared DataGrid.
+                    applyOnClose
                     pinnedTopSource={gridPinnedTopSource}
                     theme="compact"
                     range

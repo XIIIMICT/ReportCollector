@@ -15,10 +15,10 @@ test("clipboard publisher and actions keep their identity across renders", () =>
     };
     const { result, rerender } = renderHook(() => useGridClipboardActions(gridRef, publish));
     const first = result.current;
-    first({ canPaste: false });
+    first({ canPaste: false, canCopy: false });
     rerender();
     expect(result.current).toBe(first);
-    result.current({ canPaste: true });
+    result.current({ canPaste: true, canCopy: true });
     expect(publications[1]?.onCopy).toBe(publications[0]?.onCopy);
     expect(publications[1]?.onPaste).toBe(publications[0]?.onPaste);
 });
@@ -39,7 +39,7 @@ test("stored actions resolve the current handle instead of a stale mounted grid"
             actions = next;
         }),
     );
-    result.current({ canPaste: false });
+    result.current({ canPaste: false, canCopy: false });
     gridRef.current = {
         copySelection: () => {
             calls.push("new");

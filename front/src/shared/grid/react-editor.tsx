@@ -23,6 +23,12 @@ export function reactEditor(Component: ComponentType<EditorType>): EditorCtr {
         return {
             column,
             disconnectedCallback: dispose,
+            // `applyOnClose` makes RevoGrid autosave the built-in text editor
+            // when focus leaves the cell. React editors commit through their
+            // own `save` callbacks; refuse the autosave so an editor that was
+            // merely dismissed cannot overwrite a cell with `undefined`.
+            beforeAutoSave: () => false,
+            getValue: () => undefined,
             render(h: HyperFunc<VNode>) {
                 return h("span", {
                     key: `${column.prop}-${this.editCell?.rowIndex ?? 0}`,

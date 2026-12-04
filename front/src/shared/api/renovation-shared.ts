@@ -241,6 +241,14 @@ export function decodeLegacyFieldName(key: string): string {
     return LEGACY_FIELD_NAMES[key] ?? key;
 }
 
+/** Round-trip a semantic field key back to the persisted legacy spelling. */
+export function encodeLegacyFieldName(key: string): string {
+    for (const [legacy, semantic] of Object.entries(LEGACY_FIELD_NAMES)) {
+        if (semantic === key) return legacy;
+    }
+    return key;
+}
+
 /** Decode the keys of a saved-state record (filters / pinned / hidden / sort). */
 export function decodeLegacyFieldKeys<T>(stored: Record<string, T>): Record<string, T> {
     const result: Record<string, T> = {};
