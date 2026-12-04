@@ -79,6 +79,11 @@ async def test_nomenclature_mixes_groups_and_products_in_tree_order(client: Asyn
         ("Продукт", "Сода кальцинированная, т"),
     ]
     by_name = {row["name"]: row for row in rows}
+    # «Уровень» is the nesting depth, used by the plain numeric column.
+    assert by_name["Аммиак"]["level"] == 0
+    assert by_name["Аммиак, т"]["level"] == 1
+    assert by_name["Карбамид"]["level"] == 1
+    assert by_name["Карбамид, т"]["level"] == 2
     assert by_name["Карбамид"]["parentId"] == GROUP
     assert by_name["Аммиак, шт"]["parentId"] == GROUP
     assert by_name["Аммиак, шт"]["uom"] == "шт"

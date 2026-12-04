@@ -218,6 +218,14 @@
 }
 
 .data-grid revogr-header,
+/* Header height follows wrapped labels via `--rg-theme-header-height`; ease the
+   growth so a narrow column's two-line header settles instead of popping. */
+.data-grid revogr-header .header-rgRow,
+.data-grid revogr-header .group-rgRow,
+.data-grid revogr-header .rgHeaderCell {
+    transition: height 180ms var(--ease-smooth);
+}
+
 .data-grid revogr-header .header-rgRow,
 .data-grid revogr-header .group-rgRow,
 .data-grid revogr-header .rgHeaderCell,
@@ -664,6 +672,21 @@
 /* TreeDataPlugin renders a text › inside a ghost button. Replace it with the
    same 16px chevron HeroUI uses for Select/ComboBox (IconChevronRight), at its
    original size and with the same 150ms rotate transition. No hover surface. */
+.data-grid .rv-tree-cell {
+    /* A child indents by the parent's toggle WIDTH and then by the GAP between
+       that icon and its text — so nested labels align exactly under parents. */
+    --rg-tree-toggle-gap: 4px;
+    --rg-tree-indent-size: 16px;
+    --rg-tree-leaf-offset: var(--rg-tree-toggle-gap);
+}
+
+/* The plugin adds a 16px icon plus its own margin on top of the cell's 9px
+   padding; without this the tree text starts ~2x further left than a plain
+   cell. Keep the icon at its original size and reclaim the surrounding space. */
+.data-grid revogr-data .rgCell.report-cell:has(.rv-tree-cell) {
+    padding-left: 2px !important;
+}
+
 .data-grid .tree-toggle {
     background: none !important;
     box-shadow: none !important;
@@ -671,7 +694,7 @@
     padding: 0 !important;
     width: 16px;
     height: 16px;
-    margin: 0 5px !important;
+    margin: 0 var(--rg-tree-toggle-gap) 0 0 !important;
     font-size: 0;
     color: var(--muted);
 }

@@ -250,7 +250,9 @@ export const DESCRIPTORS: Partial<Record<SectionId, ColumnDescriptor[]>> = {
     // section component (product and organization options come from `dict`).
     mappingsProducers: [],
     mappingsProductGroups: [
-        // The expand/collapse control appears in all three leading columns.
+        // Plain numeric nesting level — no tree control, numeric header filter.
+        { ...fixed("level", "Уровень", 90), kind: "number" },
+        // The expand/collapse control appears in the next three columns.
         // `itemType` already carries the Russian label from the server so
         // copying cells to Excel matches what is on screen.
         { ...fixed("itemType", "Тип", 110), tree: true },
