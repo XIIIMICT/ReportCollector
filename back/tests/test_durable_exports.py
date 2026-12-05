@@ -315,6 +315,22 @@ async def test_download_refuses_to_join_attempts(repository) -> None:
         await anext(stream)
 
 
+async def test_download_streams_contiguous_chunks(repository) -> None:
+    """A reused descriptor must not skip or duplicate bytes between chunks."""
+    manager = _manager(repository)
+    job = await manager.create(_spec(), "owner")
+    claimed = await repository.claim("test_export")
+    payload = bytes(range(256)) * 600  # 153600 bytes, more than three chunks
+    part_path(claimed.artifact).write_bytes(payload)
+    stream = manager.stream_growing(job.id, "owner")
+    assert await anext(stream) == b""
+    chunks: list[bytes] = []
+    while sum(map(len, chunks)) < len(payload):
+        chunks.append(await anext(stream))
+    assert b"".join(chunks) == payload
+    assert [len(chunk) for chunk in chunks] == [65_536, 65_536, 22_528]
+
+
 async def test_actual_subprocess_generates_valid_plan(repository, db_session, monkeypatch, tmp_path) -> None:
     from io import BytesIO
     from zipfile import ZipFile

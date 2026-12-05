@@ -469,6 +469,11 @@ already handles). Preserve the "pin first attempt" semantics exactly. Guard:
 `test_actual_subprocess_generates_valid_plan` stay green; add a
 chunk-continuity assertion (byte offsets) if not present.
 
+**Status: fixed.** `stream_growing` keeps one descriptor per pinned artifact,
+reopens only on a path change/rename race and closes it in `finally`. The
+attempt-pinning tests remain green and a new byte-continuity test covers the
+64 KiB chunk boundaries.
+
 ### B-JOBS-3 (P3) — Admission/claim bookkeeping loads unbounded sets into Python
 
 **Evidence.** `src/common/job_repository.py:58-67` (`create`) selects **all**
