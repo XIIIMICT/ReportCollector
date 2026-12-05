@@ -658,6 +658,15 @@ dumps; keep `dicts.sql`/`enterprises.json` only if a seed references them
 (grep first — `just seed-dev-dict` uses `src/scripts/seed_dev_dict.py`, check
 whether these root files feed anything). Local hygiene only; no repo change.
 
+**Status: cleaned locally (owner approved 2026-12-06).** Deleted the 7
+`back/coverage-data-*` dumps, `back/_nm_check.py`, `back/_refs.json`,
+`back/timing_probe.py`, `back/enterprises.json`, repo-root `img.tar` (73 MB),
+`rc.zip`, `quality-back.json` and the empty `.cloud-attachments/`. Kept
+`back/dicts.sql` — it is referenced by `docs/DOMAINS.md`, `back/AGENTS.md` and
+`back/src/logistics/dictionaries.py` as the documented shape of the external
+`dict` schema. `front/img.tar` is a separate OCI image tarball with different
+provenance and was not part of this finding; left untouched. No repo change.
+
 ---
 
 ## 7. Auth (`auth/service.py`, `router.py`, `models.py`, `passwords.py`)
@@ -958,7 +967,8 @@ decisions (`docs/TODO.md`, `docs/LIMITS.md`, `docs/ARCHITECTURE.md`):
 5. **B-COLLAB-2:** confirm the `lease:renew` batching may revise the recorded
    P1-2 scope cut («renew stays per-cell»).
 6. **B-TEST-3:** may the untracked probe files in `back/` and repo root be
-   deleted locally?
+   deleted locally? **Resolved 2026-12-06: approved; junk deleted locally,
+   `back/dicts.sql` kept (documented `dict` schema).**
 7. **B-AUTH-4:** is any-project-admin resetting any account's local password
    the intended power model, or should the reset be scoped to shared projects?
    **Resolved 2026-12-06: keep as-is (account-wide admin authority), documented.**
