@@ -20,7 +20,7 @@ from src.auth.models import Project, ProjectRole, User, UserRole
 from src.auth.schemas import AssetAccessRead
 from src.auth.service import CurrentUserIdentity, get_user_by_identity
 from src.collab.journal import AppliedCell, record_cell_updates
-from src.collab.locking import lock_project, lock_rows, project_write
+from src.collab.locking import lock_rows, project_write
 from src.collab.models import MOVEMENT_TABLE, PRICE_TABLE
 from src.collab.persistence import JournalStore
 from src.collab.store import get_collab_store, lease_key
@@ -389,7 +389,8 @@ async def update_movement_cells(
     session_id: str,
 ) -> list[AppliedCell]:
     """Apply «Движение» form cell edits and write the journal (same transaction)."""
-    await lock_project(session, RAW_MATERIALS_PROJECT_KEY)
+    # `@project_write` takes the shared project gate first; only the undo/row
+    # locks belong here.
     await lock_rows(session, [f"undo/{user.id}/{session_id}/materialMovement/{report_month}"])
     await lock_rows(session, [f"{MOVEMENT_TABLE}/{update.rowId}" for update in updates])
     if await session.get(MovementPeriod, report_month) is None:
@@ -494,7 +495,8 @@ async def update_price_cells(
     session_id: str,
 ) -> list[AppliedCell]:
     """Apply «Цены» form cell edits and write the journal (same transaction)."""
-    await lock_project(session, RAW_MATERIALS_PROJECT_KEY)
+    # `@project_write` takes the shared project gate first; only the undo/row
+    # locks belong here.
     await lock_rows(session, [f"undo/{user.id}/{session_id}/rawMaterialPrices/"])
     await lock_rows(session, [f"{PRICE_TABLE}/{update.rowId}" for update in updates])
     await check_edit_leases(

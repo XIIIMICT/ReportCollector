@@ -754,6 +754,11 @@ identical (shared gate); the asymmetry only obscures where the lock is taken.
 manual call (verify the lock position relative to `lock_rows` stays first).
 Pure refactor; `tests/test_raw_materials.py` is the guard.
 
+**Status: fixed.** Both write paths relied on `@project_write` **and** called
+`lock_project` manually; the duplicate manual calls are gone, leaving the
+decorator as the single gate and the undo/row locks inside each function.
+`tests/test_raw_materials.py` stays green.
+
 ### Domains — verified good (do not "fix")
 
 - **raw-materials cell edits** batch-load movements/arms/prices up front and
