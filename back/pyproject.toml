@@ -29,6 +29,9 @@ dev = [
 ]
 
 [tool.pytest.ini_options]
+# The default gate runs the cheap correctness slice; measurement benchmarks
+# marked `slow` are selected explicitly by the nightly heavy suite.
+addopts = "-m 'not slow'"
 asyncio_mode = "auto"
 asyncio_default_test_loop_scope = "session"
 asyncio_default_fixture_loop_scope = "session"

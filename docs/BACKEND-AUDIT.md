@@ -628,6 +628,11 @@ name where the measurement lives.
 **Guard.** Exact-total assertions preserved in the fast slice; nightly runs
 the heavy one.
 
+**Status: fixed.** A fast 10k/15k correctness test stays in the default suite;
+the 150k/300k `tracemalloc` case is `@pytest.mark.slow`, deselected by default
+and included by the nightly workflow (which clears `addopts`). `docs/DATA-JOBS.md`
+names where the measurement lives.
+
 ### B-TEST-3 (P3) — Scratch clutter
 
 **Evidence.** Untracked (ignored by the deny-all `.gitignore`, verified
