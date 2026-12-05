@@ -2,7 +2,6 @@
 
 import { Input } from "@heroui/react";
 import { CellMergePlugin } from "@revolist/rv-pro-trial";
-import { useTheme } from "next-themes";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { transportTypeMerges, countryMarketMerges } from "@/features/logistics/logistics-merge";
@@ -31,6 +30,7 @@ import type { GridViewStats } from "@/shared/grid/grid-types";
 import { sameGridViewStats } from "@/shared/grid/grid-view-stats";
 import { SectionTabs, type WorkspaceTab } from "@/shared/grid/section-tabs";
 import { useGridColumnFilters } from "@/shared/grid/use-grid-column-filters";
+import { useApplySavedThemeOnMount } from "@/shared/hooks/use-apply-saved-theme";
 import { useAsyncData } from "@/shared/hooks/use-async-data";
 import { useMediaQuery } from "@/shared/hooks/use-media-query";
 import { useScopedAsyncData } from "@/shared/hooks/use-scoped-async-data";
@@ -218,7 +218,7 @@ export function LogisticsWorkspace({
     const [user, setUser] = useState(currentUser);
     const [profileOpen, setProfileOpen] = useState(false);
     const [selectedTabId, setSelectedTabId] = useState<string | null>(initialSection);
-    const { setTheme } = useTheme();
+    useApplySavedThemeOnMount(user.theme);
     const {
         isFullscreen,
         isFullscreenPending,
@@ -338,15 +338,6 @@ export function LogisticsWorkspace({
         setSelectionLabel(null);
         setSelectionDetail(null);
     }, [selectedTabId]);
-
-    // Apply the saved user theme once on mount. next-themes' setTheme changes
-    // the identity on every theme switch, so the effect must not depend on it;
-    // refs capture both values at mount instead of suppressing the rule.
-    const savedThemeAtMountRef = useRef(user.theme);
-    const setThemeAtMountRef = useRef(setTheme);
-    useEffect(() => {
-        setThemeAtMountRef.current(savedThemeAtMountRef.current);
-    }, []);
 
     const selectedTab =
         visibleTabs.find((tab) => tab.id === selectedTabId) ?? visibleTabs[0] ?? null;

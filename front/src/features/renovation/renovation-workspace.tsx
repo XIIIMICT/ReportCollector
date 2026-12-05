@@ -2,7 +2,6 @@
 
 import { toast } from "@heroui/react";
 import { CheckCircle, Send, Upload } from "iconoir-react";
-import { useTheme } from "next-themes";
 import {
     createElement,
     useCallback,
@@ -77,6 +76,7 @@ import {
     type StoredSortColumn,
     writeStoredFilters,
 } from "@/shared/grid/use-grid-column-filters";
+import { useApplySavedThemeOnMount } from "@/shared/hooks/use-apply-saved-theme";
 import { useAsyncData } from "@/shared/hooks/use-async-data";
 import { useRestoredState } from "@/shared/hooks/use-restored-state";
 import { ActionBar, type ActionItem } from "@/shared/ui/action-bar";
@@ -874,16 +874,7 @@ export function RenovationWorkspace({
     // swallowed (the server entry belongs to the other tab).
     const suppressSelectionSendRef = useRef(false);
     const [remoteCellValues, setRemoteCellValues] = useState<Map<string, unknown>>(new Map());
-    const { setTheme } = useTheme();
-
-    // Apply the saved user theme once on mount (see the raw-materials
-    // workspace for why the effect must not depend on setTheme). Both values
-    // are captured at mount instead of suppressing the dependency rule.
-    const savedThemeAtMountRef = useRef(user.theme);
-    const setThemeAtMountRef = useRef(setTheme);
-    useEffect(() => {
-        setThemeAtMountRef.current(savedThemeAtMountRef.current);
-    }, []);
+    useApplySavedThemeOnMount(user.theme);
 
     const activeProject = user.access?.find((project) => project.key === activeProjectKey);
     const roles = activeProject?.roles ?? [];

@@ -2,7 +2,6 @@
 
 import { AlertDialog, Button, ButtonGroup, Spinner, toast, Typography } from "@heroui/react";
 import { CheckCircle, Xmark } from "iconoir-react";
-import { useTheme } from "next-themes";
 import { createElement, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { type AuthConfig, getAuthConfig } from "@/shared/api/auth-config";
@@ -79,6 +78,7 @@ import {
 } from "@/shared/grid/section-policy";
 import { SectionTabs, type WorkspaceTab } from "@/shared/grid/section-tabs";
 import { useGridColumnFilters } from "@/shared/grid/use-grid-column-filters";
+import { useApplySavedThemeOnMount } from "@/shared/hooks/use-apply-saved-theme";
 import { useAsyncData } from "@/shared/hooks/use-async-data";
 import { useRestoredState } from "@/shared/hooks/use-restored-state";
 import { ActionBar as SharedActionBar, type ActionItem } from "@/shared/ui/action-bar";
@@ -1470,7 +1470,7 @@ export function RawMaterialsWorkspace({
     // The report workspace owns the project switcher and drives this component
     // through props; without them the raw-materials workspace falls back to
     // its own internal switcher state.
-    const { setTheme } = useTheme();
+    useApplySavedThemeOnMount(user.theme);
     const {
         headerPinned,
         showServiceColumns,
@@ -1544,16 +1544,6 @@ export function RawMaterialsWorkspace({
             supportMail={supportMail}
         />
     );
-
-    // Apply the saved user theme once on mount. next-themes' setTheme changes
-    // the identity on every theme switch, so the effect must not depend on it —
-    // otherwise it would reset the user's choice. Capturing both values in refs
-    // gives the same mount-only behaviour without suppressing the dependency rule.
-    const savedThemeAtMountRef = useRef(user.theme);
-    const setThemeAtMountRef = useRef(setTheme);
-    useEffect(() => {
-        setThemeAtMountRef.current(savedThemeAtMountRef.current);
-    }, []);
 
     const tabs: WorkspaceTab[] = useMemo(() => {
         if (!meta) return [];

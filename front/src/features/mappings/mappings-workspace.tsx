@@ -1,7 +1,6 @@
 "use client";
 
 import { TreeDataPlugin, type TreeConfig } from "@revolist/rv-pro-trial";
-import { useTheme } from "next-themes";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { ProfileModal } from "@/features/raw-materials/profile-modal";
@@ -31,6 +30,7 @@ import type { GridViewStats } from "@/shared/grid/grid-types";
 import { sameGridViewStats } from "@/shared/grid/grid-view-stats";
 import { SectionTabs, type WorkspaceTab } from "@/shared/grid/section-tabs";
 import { useGridColumnFilters } from "@/shared/grid/use-grid-column-filters";
+import { useApplySavedThemeOnMount } from "@/shared/hooks/use-apply-saved-theme";
 import { useScopedAsyncData } from "@/shared/hooks/use-scoped-async-data";
 import { ActionBar, type ActionItem } from "@/shared/ui/action-bar";
 import {
@@ -172,7 +172,7 @@ export function MappingsWorkspace({
     const [user, setUser] = useState(currentUser);
     const [profileOpen, setProfileOpen] = useState(false);
     const [selectedTabId, setSelectedTabId] = useState<string | null>(initialSection);
-    const { setTheme } = useTheme();
+    useApplySavedThemeOnMount(user.theme);
     const {
         isFullscreen,
         isFullscreenPending,
@@ -232,12 +232,6 @@ export function MappingsWorkspace({
         setSelectionLabel(null);
         setSelectionDetail(null);
     }, [selectedTabId]);
-
-    const savedThemeAtMountRef = useRef(user.theme);
-    const setThemeAtMountRef = useRef(setTheme);
-    useEffect(() => {
-        setThemeAtMountRef.current(savedThemeAtMountRef.current);
-    }, []);
 
     const selectedTab = visibleTabs.find((t) => t.id === selectedTabId) ?? visibleTabs[0] ?? null;
     const isRowsTab = selectedTab?.section === "mappingsRows";

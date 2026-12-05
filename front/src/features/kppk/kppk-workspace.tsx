@@ -2,7 +2,6 @@
 
 import { Switch, toast, Typography } from "@heroui/react";
 import { CellMergePlugin, type MergeData } from "@revolist/rv-pro-trial";
-import { useTheme } from "next-themes";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { z } from "zod";
 
@@ -77,6 +76,7 @@ import {
 } from "@/shared/grid/section-policy";
 import { SectionTabs, type WorkspaceTab } from "@/shared/grid/section-tabs";
 import { useGridColumnFilters } from "@/shared/grid/use-grid-column-filters";
+import { useApplySavedThemeOnMount } from "@/shared/hooks/use-apply-saved-theme";
 import { useAsyncData } from "@/shared/hooks/use-async-data";
 import { useRestoredState } from "@/shared/hooks/use-restored-state";
 import { useScopedAsyncData } from "@/shared/hooks/use-scoped-async-data";
@@ -1123,7 +1123,7 @@ export function KppkWorkspace({
     // internal switcher state.
     // Declared above the form keys below, which are built from it.
     const activeProjectKey = controlledProjectKey ?? internalProjectKey;
-    const { setTheme } = useTheme();
+    useApplySavedThemeOnMount(user.theme);
     const {
         isFullscreen,
         isFullscreenPending,
@@ -1311,15 +1311,6 @@ export function KppkWorkspace({
         );
         setRealizationYear((current) => current ?? year);
     }, [realizationPeriodText, setRealizationMonth, setRealizationYear]);
-
-    // Apply the saved user theme once on mount. next-themes' setTheme changes
-    // the identity on every theme switch, so the effect must not depend on it —
-    // otherwise it would reset the user's choice. The empty dependency list is
-    // the point, not an oversight.
-    useEffect(() => {
-        setTheme(user.theme);
-        // oxlint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
 
     const selectedTab =
         visibleTabs.find((tab) => tab.id === selectedTabId) ?? visibleTabs[0] ?? null;
