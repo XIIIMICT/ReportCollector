@@ -1700,7 +1700,7 @@ function RenovationGridInner(
                         "report-row-header--boundary":
                             baselineBoundary !== null && row.__position === baselineBoundary,
                         "report-row-header--selected":
-                            !row.__pinnedCopy && selectedRowIds.includes(row.__id),
+                            !row.__pinnedCopy && selectedRowIdSet.has(row.__id),
                         "report-row-header--pinned-copy": row.__pinnedCopy === true,
                     },
                     "data-row-id": sourceId,
@@ -1731,7 +1731,7 @@ function RenovationGridInner(
                 if (row.__id === undefined) {
                     return h("span", { class: "report-row-header__number" }, String(number));
                 }
-                const selected = !isCopy && selectedRowIds.includes(row.__id);
+                const selected = !isCopy && selectedRowIdSet.has(row.__id);
                 return h(
                     "button",
                     {
@@ -1759,7 +1759,7 @@ function RenovationGridInner(
                 );
             },
         }),
-        [baselineBoundary, handleRowNumberClick, selectedRowIds],
+        [baselineBoundary, handleRowNumberClick, selectedRowIdSet],
     );
 
     /**
