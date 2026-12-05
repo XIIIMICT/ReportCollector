@@ -40,18 +40,17 @@ from src.auth.service import (
     verify_identity_ticket,
     verify_signed_identity,
 )
-from src.collab.access import RoomAccess, RoomAccessDeniedError
+from src.collab.access import PROJECT_ACCESS_ERRORS, RoomAccess
 from src.collab.events import room_key
 from src.collab.locking import lock_project, lock_rows
 from src.collab.store import CollabStore, get_collab_store, lease_key
 from src.config import get_settings
 from src.database import get_session
 from src.kppk.constants import KPPK_PROJECT_KEY
-from src.kppk.service import NoKppkAccessError, resolve_kppk_access
+from src.kppk.service import resolve_kppk_access
 from src.logistics.constants import LOGISTICS_PROJECT_KEY
-from src.logistics.service import NoLogisticsAccessError, resolve_logistics_access
+from src.logistics.service import resolve_logistics_access
 from src.mappings.constants import MAPPINGS_PROJECT_KEY
-from src.mappings.errors import NoMappingsAccessError
 from src.mappings.service import resolve_mappings_access
 from src.metrics import (
     WS_ACCESS_CHECK_DURATION,
@@ -65,10 +64,10 @@ from src.metrics import (
     WS_SLOW_CONSUMERS_TOTAL,
     WS_WRITER_LAG,
 )
-from src.raw_materials.service import NoRawMaterialsAccessError, resolve_raw_materials_access
+from src.raw_materials.service import resolve_raw_materials_access
 from src.renovation.constants import RENOVATION_PROJECT_KEY
 from src.renovation.models import RBlock
-from src.renovation.service import NoRenovationAccessError, resolve_renovation_access
+from src.renovation.service import resolve_renovation_access
 
 router = APIRouter(tags=["collab"])
 
@@ -366,13 +365,7 @@ class RoomManager:
                     await websocket.send_json(message)
         except asyncio.CancelledError:
             return
-        except (
-            RoomAccessDeniedError,
-            NoRawMaterialsAccessError,
-            NoRenovationAccessError,
-            NoKppkAccessError,
-            NoLogisticsAccessError,
-        ):
+        except PROJECT_ACCESS_ERRORS:
             await self.close(websocket, 4403, "access_denied")
         except Exception as error:  # noqa: BLE001 - classify, never log exception text
             log_failure(
@@ -554,14 +547,7 @@ async def _serve_room(
             scope,
         )
         user, roles, assets, block = await access.resolve(session)
-    except (
-        RoomAccessDeniedError,
-        NoRawMaterialsAccessError,
-        NoRenovationAccessError,
-        NoKppkAccessError,
-        NoLogisticsAccessError,
-        NoMappingsAccessError,
-    ):
+    except PROJECT_ACCESS_ERRORS:
         log_warning(
             logger,
             "collab.ws_access_rejected",
@@ -717,13 +703,7 @@ async def _serve_room(
                 # lifecycle events and must not bubble into Granian's error
                 # middleware as application failures.
                 break
-            except (
-                RoomAccessDeniedError,
-                NoRawMaterialsAccessError,
-                NoRenovationAccessError,
-                NoKppkAccessError,
-                NoLogisticsAccessError,
-            ):
+            except PROJECT_ACCESS_ERRORS:
                 with suppress(RuntimeError, WebSocketDisconnect, WebSocketDisconnected):
                     await manager.close(websocket, 4403, "access_denied")
                 break

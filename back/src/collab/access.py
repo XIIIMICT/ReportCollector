@@ -28,6 +28,7 @@ from src.mappings.constants import (
     MAPPINGS_PROJECT_KEY,
     MAPPINGS_ROW_FIELDS,
 )
+from src.mappings.errors import NoMappingsAccessError
 from src.mappings.models import ProductGroupMapping, ProductProducerMapping
 from src.raw_materials.models import (
     AssetRawMaterial,
@@ -57,6 +58,19 @@ if TYPE_CHECKING:
 
 class RoomAccessDeniedError(ValueError):
     """The room or cell is outside the current user's permissions."""
+
+
+# One tuple for every project-specific access failure. WS handshake, writer,
+# message loop and filtered fan-out all use it, so adding a project means
+# extending one constant instead of remembering four except clauses.
+PROJECT_ACCESS_ERRORS: tuple[type[BaseException], ...] = (
+    RoomAccessDeniedError,
+    NoRawMaterialsAccessError,
+    NoRenovationAccessError,
+    NoKppkAccessError,
+    NoLogisticsAccessError,
+    NoMappingsAccessError,
+)
 
 
 RAW_SECTIONS = {
@@ -314,13 +328,7 @@ class RoomAccess:
         async with self.session_factory() as session:
             try:
                 access = await self.resolve(session)
-            except (
-                RoomAccessDeniedError,
-                NoRawMaterialsAccessError,
-                NoRenovationAccessError,
-                NoKppkAccessError,
-                NoLogisticsAccessError,
-            ):
+            except PROJECT_ACCESS_ERRORS:
                 # The membership was revoked or blocked mid-session (an asset
                 # worker may have lost their last grant): deliver nothing
                 # instead of breaking the broadcast for the whole room.
