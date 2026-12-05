@@ -661,6 +661,10 @@ invariant) — zero migration — or add a functional unique index
 `lower(email)` in a migration and keep the `lower()` lookups. Tiny table, so
 this is a cleanliness/correctness fix, not a performance one.
 
+**Status: fixed.** Input is normalized first and compared to the stored
+lowercase value exactly, so the unique index is usable. A SQL-spy test in
+`tests/test_auth_scenario.py` pins the absence of `lower()`.
+
 ### B-AUTH-3 (P3) — Local login user-enumeration timing
 
 **Evidence.** `authenticate_local_user` (`service.py:300-355`): an unknown

@@ -9,7 +9,6 @@ from hmac import compare_digest, new
 from urllib.parse import unquote
 from uuid import UUID
 
-from sqlalchemy import func
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -305,11 +304,13 @@ async def authenticate_local_user(session: AsyncSession, email: str, password: s
     password) sets the password on first login. On a password mismatch or a
     missing user, InvalidCredentialsError is raised.
     """
-    normalized_email = email.strip()
+    # Writers normalize every email before storing it, so an exact comparison
+    # uses the unique index instead of forcing a casefold seq scan.
+    normalized_email = normalize_email(email)
     user = (
         await session.exec(
             select(User).where(
-                func.lower(col(User.email)) == normalized_email.casefold(),
+                col(User.email) == normalized_email,
                 col(User.is_deleted).is_(False),
             )
         )
@@ -583,10 +584,10 @@ async def get_user_by_oidc_identity(session: AsyncSession, subject: str) -> User
 
 
 async def get_user_by_email(session: AsyncSession, email: str | None) -> User | None:
-    """Case-insensitive email lookup: addresses are case-insensitive."""
+    """Look up a normalized email: the stored value is always lowercase."""
     if email is None:
         return None
-    return (await session.exec(select(User).where(func.lower(col(User.email)) == normalize_email(email)))).one_or_none()
+    return (await session.exec(select(User).where(col(User.email) == normalize_email(email)))).one_or_none()
 
 
 async def get_user_by_id(session: AsyncSession, user_id: UUID) -> User | None:

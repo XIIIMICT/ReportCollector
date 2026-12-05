@@ -32,6 +32,23 @@ AUTH_HEADERS = {
 }
 
 
+async def test_email_lookup_uses_normalized_exact_match(db_session, monkeypatch) -> None:
+    """Normalization happens on input so the unique email index can be used."""
+    from src.auth.service import get_user_by_email
+
+    statements: list[str] = []
+    real_exec = db_session.exec
+
+    def spy(statement, *args, **kwargs):  # noqa: ANN002, ANN003, ANN202
+        statements.append(str(statement))
+        return real_exec(statement, *args, **kwargs)
+
+    monkeypatch.setattr(db_session, "exec", spy)
+    user = await get_user_by_email(db_session, "ADMIN@EXAMPLE.RU")
+    assert user is not None
+    assert "lower(" not in "\n".join(statements).lower()
+
+
 async def test_root_does_not_provision_unknown_user(client, db_session) -> None:
     response = await client.get("/api/me", headers=signed_identity_headers(**AUTH_HEADERS))
 
