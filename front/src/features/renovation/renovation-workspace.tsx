@@ -122,7 +122,12 @@ import { ViewStrip } from "@/shared/ui/view-strip";
 import { WorkspaceLoadError } from "@/shared/ui/workspace-feedback";
 import { WorkspaceContent, WorkspaceFullscreenPanels } from "@/shared/ui/workspace-layout";
 import { useDeleteShortcut, useUndoRedoShortcuts } from "@/shared/ui/workspace-shortcuts";
-import type { ArchiveItem, ArchiveState, UndoState } from "@/shared/ui/workspace-state";
+import {
+    EMPTY_UNDO_STATE,
+    type ArchiveItem,
+    type ArchiveState,
+    type UndoState,
+} from "@/shared/ui/workspace-state";
 
 import { PlanExcelImportModal } from "./plan-excel-import-modal";
 import { RenovationColumnFilterPopover } from "./renovation-column-filter";
@@ -790,14 +795,7 @@ export function RenovationWorkspace({
         onCopy: () => {},
         onPaste: () => {},
     });
-    const [undoState, setUndoState] = useState<UndoState>({
-        enabled: false,
-        offline: false,
-        canUndo: false,
-        canRedo: false,
-        onUndo: () => {},
-        onRedo: () => {},
-    });
+    const [undoState, setUndoState] = useState<UndoState>(EMPTY_UNDO_STATE);
     const [profileOpen, setProfileOpen] = useState(false);
     const [deleteOpen, setDeleteOpen] = useState(false);
     const [submitOpen, setSubmitOpen] = useState(false);

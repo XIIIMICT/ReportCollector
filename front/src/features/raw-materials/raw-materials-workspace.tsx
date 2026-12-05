@@ -134,7 +134,12 @@ import { ViewStrip } from "@/shared/ui/view-strip";
 import { GridLoadError, WorkspaceLoadError } from "@/shared/ui/workspace-feedback";
 import { WorkspaceContent, WorkspaceFullscreenPanels } from "@/shared/ui/workspace-layout";
 import { useDeleteShortcut, useUndoRedoShortcuts } from "@/shared/ui/workspace-shortcuts";
-import type { ArchiveItem, ArchiveState, UndoState } from "@/shared/ui/workspace-state";
+import {
+    EMPTY_UNDO_STATE,
+    type ArchiveItem,
+    type ArchiveState,
+    type UndoState,
+} from "@/shared/ui/workspace-state";
 
 import { ProfileModal } from "./profile-modal";
 
@@ -1431,14 +1436,7 @@ export function RawMaterialsWorkspace({
         },
         [gridResetState],
     );
-    const [undoState, setUndoState] = useState<UndoState>({
-        enabled: false,
-        offline: false,
-        canUndo: false,
-        canRedo: false,
-        onUndo: () => {},
-        onRedo: () => {},
-    });
+    const [undoState, setUndoState] = useState<UndoState>(EMPTY_UNDO_STATE);
     const [approveState, setApproveState] = useState<ApproveState>({
         pending: false,
         canApprove: false,

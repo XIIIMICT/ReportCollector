@@ -9,6 +9,7 @@ import {
     KPPK_REALIZATION_SLICES,
     KppkRealizationSection,
 } from "@/features/kppk/kppk-realization-section";
+import { EMPTY_UNDO_ACTIONS, type KppkUndoActions } from "@/features/kppk/kppk-undo-actions";
 import { ProfileModal } from "@/features/raw-materials/profile-modal";
 import { type AuthConfig, getAuthConfig } from "@/shared/api/auth-config";
 import {
@@ -203,12 +204,6 @@ const PLACEHOLDER_ID_PREFIX = "new";
 
 // A tab reports its own undo/export state on mount; until then the footer
 // shows the neutral disabled state of the freshly mounted tab.
-const EMPTY_UNDO_ACTIONS: KppkUndoActions = {
-    canUndo: false,
-    canRedo: false,
-    onUndo: () => {},
-    onRedo: () => {},
-};
 const EMPTY_EXPORT_STATE: ExportState = { pending: false, rowCount: 0, onExport: async () => {} };
 
 type KppkRow = KppkProductPositionRow | KppkRawRow | KppkOrgRow | KppkUserRow;
@@ -249,14 +244,6 @@ type ClipboardActions = {
     canPaste: boolean;
     onCopy: () => void;
     onPaste: () => void;
-};
-
-/** Undo/redo availability of the mounted tab, reported to the workspace footer. */
-type KppkUndoActions = {
-    canUndo: boolean;
-    canRedo: boolean;
-    onUndo: () => void;
-    onRedo: () => void;
 };
 
 function toGridRow<T extends { id: string }>(row: T): GridRow {
