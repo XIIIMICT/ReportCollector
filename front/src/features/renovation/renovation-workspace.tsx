@@ -25,6 +25,7 @@ import {
     addRenovationRow,
     approveRenovationPlan,
     deleteRenovationRow,
+    getRenovationAggregateRows,
     getRenovationDiff,
     getRenovationMeta,
     getRenovationPlanRows,
@@ -51,6 +52,7 @@ import {
     type RenovationSortColumn,
     type RenovationUndoResult,
 } from "@/shared/api/renovation";
+import type { RenovationAggregateRow } from "@/shared/api/renovation-plan-api";
 import {
     isProjectAdmin,
     ReportCollectorApiError,
@@ -235,18 +237,24 @@ export function RenovationWorkspace({
     );
     // Flat filter list for the rows API; a column with nothing kept selects
     // nothing, which the server treats as "no rows" (never "all").
+    // «Тип строки» is a VIRTUAL column: the server can only see detail rows, so
+    // its filter is applied when aggregate rows are inserted into a chunk (below)
+    // and never sent as a SQL predicate.
+    const rowTypeFilter = useMemo(() => columnFilters["__row_type"] ?? null, [columnFilters]);
     const activeColumnFilters = useMemo(
         () =>
-            Object.entries(columnFilters).map(([column, filter]) => ({
-                column,
-                values: filter.values,
-                includeNulls: filter.includeNulls,
-                ...(filter.valueMode ? { valueMode: filter.valueMode } : {}),
-                // A `timestamptz` column filters by a window, not by values.
-                ...(filter.from != null || filter.to != null
-                    ? { from: filter.from ?? null, to: filter.to ?? null }
-                    : {}),
-            })),
+            Object.entries(columnFilters)
+                .filter(([column]) => column !== "__row_type")
+                .map(([column, filter]) => ({
+                    column,
+                    values: filter.values,
+                    includeNulls: filter.includeNulls,
+                    ...(filter.valueMode ? { valueMode: filter.valueMode } : {}),
+                    // A `timestamptz` column filters by a window, not by values.
+                    ...(filter.from != null || filter.to != null
+                        ? { from: filter.from ?? null, to: filter.to ?? null }
+                        : {}),
+                })),
         [columnFilters],
     );
     // The column whose header-filter popover is open (its label + anchor rect).
@@ -420,6 +428,26 @@ export function RenovationWorkspace({
     const [planTotals, setPlanTotals] = useState<{ total: number; totalAll: number | null } | null>(
         null,
     );
+    const { data: aggregates } = useAsyncData<RenovationAggregateRow[]>(
+        () => getRenovationAggregateRows(viewPlanId ?? undefined),
+        [reloadKey, viewPlanId],
+    );
+    // The server only counts detail rows; the status bar counts what the grid
+    // actually shows. Keep both counters in one place so the row-type filter
+    // cannot disagree with the facet that produced it.
+    const planTotalsFromPage = useCallback(
+        (page: { total: number; totalAll?: number | null }) => {
+            const aggregateCount = aggregates?.length ?? 0;
+            const keepDetails = rowTypeFilter === null || rowTypeFilter.values.includes("Обычная");
+            const keepAggregates =
+                rowTypeFilter === null || rowTypeFilter.values.includes("Агрегирующая");
+            return {
+                total: (keepDetails ? page.total : 0) + (keepAggregates ? aggregateCount : 0),
+                totalAll: (page.totalAll ?? page.total) + aggregateCount,
+            };
+        },
+        [aggregates, rowTypeFilter],
+    );
     // Highest column number in the form («Предприятие» is 1). The strip numbers
     // are FIXED (the workbook ordinal shifted by one), unlike the sequential row
     // numbers, so this is the bound for the «go to column» field.
@@ -508,7 +536,7 @@ export function RenovationWorkspace({
                     anchor,
                 );
                 if (cancelled) return;
-                setPlanTotals({ total: head.total, totalAll: head.totalAll ?? null });
+                setPlanTotals(planTotalsFromPage(head));
                 setBaselineBoundary(head.baselineBoundary ?? null);
                 const nextToken = () => {
                     scrollToPositionTokenRef.current += 1;
@@ -557,6 +585,7 @@ export function RenovationWorkspace({
         discardInvalidPlanColumn,
         discardInvalidPlanQuery,
         isPlanSection,
+        planTotalsFromPage,
     ]);
 
     // No working plan — right after submit, or a cold load with only
@@ -614,10 +643,23 @@ export function RenovationWorkspace({
             renovationGridScopeKey({
                 planId: viewPlanId,
                 asset: assetFilter,
-                filters: activeColumnFilters,
+                filters: [
+                    ...activeColumnFilters,
+                    // The virtual column is filtered in `loadRows`, but it must
+                    // still change the scope so the grid reloads from chunk 0.
+                    ...(rowTypeFilter
+                        ? [
+                              {
+                                  column: "__row_type",
+                                  values: rowTypeFilter.values,
+                                  includeNulls: rowTypeFilter.includeNulls,
+                              },
+                          ]
+                        : []),
+                ],
                 sorting: activeSorting,
             }),
-        [activeColumnFilters, activeSorting, assetFilter, viewPlanId],
+        [activeColumnFilters, activeSorting, assetFilter, rowTypeFilter, viewPlanId],
     );
     const scopeKeyRef = useRef(scopeKey);
     scopeKeyRef.current = scopeKey;
@@ -648,17 +690,58 @@ export function RenovationWorkspace({
             }
             if (scopeKeyRef.current !== requestedScope) return { rows: [], total: 0 };
             const diffByRowId = diffByRowIdRef.current;
-            return {
-                rows: page.rows.map((row) => toRenovationGridRow(row, diffByRowId)),
-                total: page.total,
+            const byGroup = new Map((aggregates ?? []).map((item) => [item.groupKey, item]));
+            const inserted = new Set<string>();
+            const rows: RenovationGridRow[] = [];
+            const keepAggregates =
+                rowTypeFilter === null || rowTypeFilter.values.includes("Агрегирующая");
+            const keepDetails = rowTypeFilter === null || rowTypeFilter.values.includes("Обычная");
+            const addAggregate = (key: string) => {
+                const aggregate = byGroup.get(key);
+                if (!aggregate || inserted.has(key)) return;
+                inserted.add(key);
+                const parentId = `aggregate:${key}`;
+                rows.push({
+                    ...aggregate.values,
+                    id: parentId,
+                    parentId: null,
+                    __id: parentId,
+                    __aggregate: true,
+                    __position: 0,
+                    __assetId: null,
+                    __assetName: String(aggregate.values["col_002"] ?? ""),
+                    __renovationId: null,
+                    __rowState: "unchanged",
+                    __changedFields: [],
+                    __missingComponents: [],
+                    __invalidFields: [],
+                } as RenovationGridRow);
             };
+            if (!keepDetails) {
+                // Filtering to aggregates only: the server still returns detail
+                // windows (it cannot see the virtual column), so show just the
+                // synthesized rows once, not one copy per chunk.
+                if (offset === 0) for (const key of byGroup.keys()) addAggregate(key);
+                return { rows, total: byGroup.size };
+            }
+            for (const row of page.rows) {
+                const key = row.groupKey;
+                if (keepAggregates && key) addAggregate(key);
+                const gridRow = toRenovationGridRow(row, diffByRowId);
+                gridRow.id = row.id;
+                gridRow.parentId = keepAggregates && key ? `aggregate:${key}` : null;
+                rows.push(gridRow);
+            }
+            return { rows, total: page.total };
         },
         [
             activeColumnFilters,
             activeSorting,
+            aggregates,
             assetFilter,
             discardInvalidPlanColumn,
             discardInvalidPlanQuery,
+            rowTypeFilter,
             viewPlanId,
         ],
     );
@@ -1323,7 +1406,7 @@ export function RenovationWorkspace({
                 );
                 if (cancelled) return;
                 setBaselineBoundary(page.baselineBoundary ?? null);
-                setPlanTotals({ total: page.total, totalAll: page.totalAll ?? null });
+                setPlanTotals(planTotalsFromPage(page));
                 applyServerRows(page.rows);
             } catch (reason) {
                 discardInvalidPlanQuery(reason);
@@ -1342,6 +1425,7 @@ export function RenovationWorkspace({
         discardInvalidPlanQuery,
         isArchive,
         applyServerRows,
+        planTotalsFromPage,
     ]);
 
     const selectedRow = useMemo(

@@ -122,6 +122,26 @@ def field_metas() -> tuple[RenovationFieldMeta, ...]:
         for field in _load_form()["fields"]
         if field["dbName"] not in HIDDEN_FIELDS
     ]
+    # A synthetic first column: virtual aggregate rows are marked here. It has
+    # no physical DB column — like col_002 (Предприятие) — and stays read-only.
+    metas.append(
+        RenovationFieldMeta(
+            db_name="__row_type",
+            label="Тип строки",
+            cell_type="text",
+            catalog=None,
+            is_calculated=True,
+            is_read_only=True,
+            decimals=None,
+            position=0,
+            ordinal=1,  # columnNumber() = ordinal − 1 → «Тип строки» is 0
+            responsibility_block=None,
+            formula=None,
+            excel_formula=None,
+            rules=(),
+            allow_null=True,
+        )
+    )
     return tuple(sorted(metas, key=lambda meta: meta.position))
 
 
@@ -217,6 +237,9 @@ def field_header_paths() -> dict[str, str]:
     for field in fields:
         if field.db_name == "col_002":
             result[field.db_name] = "Предприятие"
+            continue
+        if field.db_name == "__row_type":
+            result[field.db_name] = "Тип строки"
             continue
         applicable = [
             cell

@@ -143,6 +143,9 @@ class RenovationPlanRowRead(BaseModel):
     updatedAt: datetime
     updatedBy: str
     values: dict[str, str | float | bool | date | None]
+    # Composite (process position, inventory number, work category) key of the
+    # virtual aggregate row this detail belongs to.
+    groupKey: str | None = None
     renovationId: str | None = None
     missingComponents: list[str] = []
     # Fields whose stored value breaks a form rule (red highlight in the grid).
@@ -187,6 +190,15 @@ class RenovationPlanRowsRead(BaseModel):
     # Rows before the requested `anchor_position` within the filtered scope
     # (the anchor row's 0-based index; `total` when it is past the last row).
     anchorOffset: int | None = None
+
+
+class RenovationAggregateRowRead(BaseModel):
+    """One read-only virtual row aggregating a whole plan group."""
+
+    id: str
+    groupKey: str
+    count: int
+    values: dict[str, str | float | bool]
 
 
 class RenovationPlanSummaryRead(BaseModel):

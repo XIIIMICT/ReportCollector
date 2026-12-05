@@ -15,7 +15,7 @@ from sqlalchemy import cast as sa_cast
 from sqlalchemy import inspect as sa_inspect
 from sqlalchemy import select as sa_select
 from sqlalchemy.sql.elements import ColumnElement
-from sqlmodel import col
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from src.raw_materials.service import CellValidationError
@@ -50,6 +50,7 @@ from src.renovation.service_common import (
 )
 
 from .errors import RenovationPlanNotFoundError
+from .plan_aggregates import read_plan_aggregates
 from .plan_queries import _plan_by_state
 
 
@@ -93,10 +94,15 @@ async def read_plan_facets(
         # rows are matched server-side (see `_audit_filter_conditions`).
         message = f"Столбец «{column}» фильтруется по диапазону, а не по значениям."
         raise CellValidationError(message)
+    # «Тип строки» is virtual: its two options are the detail rows and the
+    # synthesized aggregate rows, not values of a physical column. Keep `meta`
+    # None so the facet search stays textual (the field itself is marked
+    # calculated, which would otherwise ask for a numeric range).
+    is_row_type_column = column == "__row_type"
     is_asset_column = column == _ASSET_COLUMN_PROP
     is_audit_column = _plan_audit_attr(column) is not None
     meta: RenovationFieldMeta | None = None
-    if not is_asset_column and not is_audit_column:
+    if not (is_row_type_column or is_asset_column or is_audit_column):
         resolved = field_meta(column)
         if resolved is None or resolved.db_name in _VIRTUAL_FIELDS:
             message = f"Неизвестный столбец «{column}»."
@@ -115,6 +121,39 @@ async def read_plan_facets(
             raise error
 
     label_map = await _reference_labels(session)
+    if is_row_type_column:
+        preceding = []
+        for item in filters or []:
+            if item.column == column:
+                break
+            preceding.append(item)
+        row_condition = _plan_row_condition(
+            plan,
+            assets,
+            asset_name=asset_name,
+            filters=preceding,
+            label_map=label_map,
+            position_from=None,
+            position_to=None,
+            time_zone=search_timezone,
+        )
+        detail_count = int(
+            (await session.exec(select(func.count()).select_from(RenovationPlanRow).where(row_condition))).one()
+        )
+        aggregate_count = len(await read_plan_aggregates(session, assets, plan_id=plan.id, state=state))
+        options = [("Обычная", detail_count), ("Агрегирующая", aggregate_count)]
+        folded_query = (search_query or "").casefold()
+        selected = [(value, count) for value, count in options if not folded_query or folded_query in value.casefold()]
+        page = selected[offset : offset + limit]
+        return RenovationFacetsRead(
+            column=column,
+            values=[RenovationFacetValueRead(value=value, count=count) for value, count in page],
+            total=len(selected),
+            rowCount=sum(count for _, count in selected),
+            hasNulls=False,
+            nullCount=0,
+        )
+
     # Only preceding filters constrain the option list. The current and later
     # filters must not hide choices when the user edits an earlier step.
     preceding = []

@@ -171,6 +171,13 @@
     background: var(--cell-calculated) !important;
 }
 
+/* Virtual aggregate rows stay bold in every state — including selected,
+   changed or calculated cells — so they read as headings in the plan. */
+.renovation-grid revogr-data .rgCell.report-cell--aggregate,
+.renovation-grid revogr-data .rgCell.report-cell--aggregate * {
+    font-weight: 700 !important;
+}
+
 .renovation-grid revogr-data .rgCell.report-cell--invalid {
     background: var(--cell-invalid) !important;
 }

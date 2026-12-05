@@ -138,7 +138,7 @@ def test_form_normalizes_labels_without_changing_values_or_layout() -> None:
 def test_renovation_comments_keep_full_display_hierarchy() -> None:
     paths = field_header_paths()
     assert set(paths) == {field.db_name for field in field_metas()}
-    assert len(paths) == 217
+    assert len(paths) == 218  # + the synthetic «Тип строки» column
     assert paths["col_002"] == "Предприятие"
     assert paths["estimate_number"] == "2) Дирекция КСиР → Номер сметы"
     assert paths["work_or_repair_code"] == "Идентификационный код работы/ремонта"

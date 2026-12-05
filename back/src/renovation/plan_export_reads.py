@@ -31,6 +31,7 @@ from src.renovation.plan import (
     RenovationPlanRow,
     RPlanState,
 )
+from src.renovation.plan_aggregates import read_plan_aggregates
 from src.renovation.plan_query_filters import (
     _SUMMARY_EXCLUDED_FIELDS,
     _column_filter_condition,
@@ -46,6 +47,7 @@ from src.renovation.schemas import (
 )
 from src.renovation.service_common import (
     _ERR_PLAN_NOT_FOUND,
+    _VIRTUAL_FIELDS,
     EXPORT_BATCH_SIZE,
     _reference_labels,
     _safe_renovation_id,
@@ -327,7 +329,9 @@ async def iter_plan_export_rows(
     """
     label_map = await _reference_labels(session)
     engine = formula_engine()
-    calculated_fields = tuple(meta.db_name for meta in field_metas() if meta.is_calculated)
+    calculated_fields = tuple(
+        meta.db_name for meta in field_metas() if meta.is_calculated and meta.db_name not in _VIRTUAL_FIELDS
+    )
 
     def _prepare(values: dict[str, object], repair_code: str) -> dict[str, object]:
         if any(values.get(field) is None for field in calculated_fields):
@@ -344,7 +348,11 @@ async def iter_plan_export_rows(
         values: dict[str, object] = {
             name: value for name, value in zip(EXPORT_COLUMN_NAMES, row[4:], strict=True) if value is not None
         }
-        return (position, asset_name, repair_code, _prepare(values, repair_code))
+        prepared = _prepare(values, repair_code)
+        # Materialization drops every calculated field; re-add the synthetic
+        # column afterwards so it survives into the workbook.
+        prepared["__row_type"] = "Обычная"
+        return (position, asset_name, repair_code, prepared)
 
     def _prepare_partition(
         partition: Sequence[object],
@@ -369,6 +377,12 @@ async def iter_plan_export_rows(
             by_id = {entry[0]: value for entry, value in zip(entries, prepared, strict=True)}
             yield [by_id[row_id] for row_id in ids if row_id in by_id]
         return
+    # Virtual aggregate rows lead a whole-plan workbook, one per group. An
+    # exact-set export keeps only the requested records, in the caller's order.
+    assets = (await session.exec(select(RAsset).where(col(RAsset.id).in_(asset_ids)))).all()
+    aggregates = await read_plan_aggregates(session, list(assets), plan_id=plan_id)
+    if aggregates:
+        yield [(0, str(item.values.get("col_002", "")), "", dict(item.values)) for item in aggregates]
     query = _plan_export_query(
         plan_id,
         asset_ids,
