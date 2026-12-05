@@ -405,6 +405,10 @@ frames), and route both sites through `_room_section` (make it a module
 function). Pure refactor; guard = existing `tests/test_collab.py` +
 `tests/test_log_privacy.py` sentinels.
 
+**Status: fixed.** Bytes frames use their known length; both room-section
+sites go through the module-level `_room_section` helper (the manager keeps an
+alias). `tests/test_collab.py` and `tests/test_log_privacy.py` stay green.
+
 ---
 
 ## 3. Durable jobs (`common/job_*`, `durable_*`, `export_jobs`, `query_exports`)

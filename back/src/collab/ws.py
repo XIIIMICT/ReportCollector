@@ -108,6 +108,17 @@ class PingMessage(BaseModel):
     type: Literal["ping"]
 
 
+def _room_section(room: str) -> str:
+    """
+    Return the room's section part for metric labels (`rawMaterials`, …).
+
+    The room key is `{project}:{section}:{reportMonth}:{scope}`; the month and
+    the ДЗО scope are dropped so the label set stays small and stable.
+    """
+    parts = room.split(":")
+    return parts[1] if len(parts) > 1 else "unknown"
+
+
 class RoomManager:
     """
     Local per-connection room subscriptions + pub/sub event relay.
@@ -231,17 +242,8 @@ class RoomManager:
         self._force_full.clear()
         self._last_full.clear()
 
-    @staticmethod
-    def _room_section(room: str) -> str:
-        """
-        Return the room's section part for metric labels (`rawMaterials`, `kppkCost`…).
-
-        The room key is `{project}:{section}:{reportMonth}:{scope}`; the month and
-        the ДЗО scope are dropped so the label set stays small and stable — one
-        series per form, not one per month times per asset.
-        """
-        parts = room.split(":")
-        return parts[1] if len(parts) > 1 else "unknown"
+    # Kept as an alias so the manager's own call sites and tests stay unchanged.
+    _room_section = staticmethod(_room_section)
 
     def queue_presence_change(self, room: str, user_id: str, member: dict | None) -> None:
         """Stage a join/update (member) or leave (None) for the next flush."""
@@ -642,6 +644,7 @@ async def _serve_room(
                 if frame.get("type") == "websocket.disconnect":
                     break
                 raw_bytes = frame.get("bytes")
+                message_bytes = len(raw_bytes) if raw_bytes is not None else None
                 if raw_bytes is not None:
                     if len(raw_bytes) > _MAX_MESSAGE_BYTES:
                         await manager.close(websocket, 1009, "message_too_large")
@@ -658,8 +661,9 @@ async def _serve_room(
             now = time.monotonic()
             while message_times and now - message_times[0] > _MESSAGE_RATE_WINDOW:
                 message_times.popleft()
-            message_bytes = len(raw.encode("utf-8"))
-            section = room.split(":")[1] if ":" in room else "unknown"
+            if message_bytes is None:
+                message_bytes = len(raw.encode("utf-8"))
+            section = _room_section(room)
             if message_bytes > _MAX_MESSAGE_BYTES:
                 await manager.close(websocket, 1009, "message_too_large")
                 break
@@ -677,7 +681,7 @@ async def _serve_room(
                 continue
             message_type = message.get("type")
             WS_MESSAGES_TOTAL.labels(
-                room_section=room.split(":")[1] if ":" in room else "unknown",
+                room_section=section,
                 message_type=message_type
                 if isinstance(message_type, str)
                 and message_type in {"ping", "presence", "lease:acquire", "lease:renew", "lease:release"}
