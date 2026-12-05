@@ -114,6 +114,11 @@ B-OBS-1).
    entries get independent buckets, and that the current default behavior is
    unchanged when the header is absent.
 
+**Status: fixed (code/docs/guard).** `TRUSTED_PROXY_HOPS` is documented in
+`.env.example` and `docs/ARCHITECTURE.md` (prod 1 behind nginx, 0 locally) and
+a client-bucket separation test was added. The operator must still set the
+value in the production `.env`.
+
 ### B-CORE-2 (P2) — The auth rate-limit middleware is the only BaseHTTPMiddleware-style middleware left
 
 **Evidence.** `back/src/main.py:125` (`@app.middleware("http")`).

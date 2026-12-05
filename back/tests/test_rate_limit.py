@@ -39,6 +39,15 @@ def test_client_key_uses_the_trusted_hop(monkeypatch) -> None:
     assert main._client_key(_request({"x-forwarded-for": "1.2.3.4"})) == "10.0.0.1"
 
 
+def test_trusted_hop_gives_each_client_its_own_bucket(monkeypatch) -> None:
+    """Behind one proxy different XFF clients must not share a 20/min bucket."""
+    monkeypatch.setattr(main.settings, "trusted_proxy_hops", 1)
+    first = main._client_key(_request({"x-forwarded-for": "1.2.3.4"}))
+    second = main._client_key(_request({"x-forwarded-for": "5.6.7.8"}))
+    assert first != second
+    assert (first, second) == ("1.2.3.4", "5.6.7.8")
+
+
 def test_sweep_drops_stale_buckets_and_respects_the_cap() -> None:
     """The store cannot grow without bound: expired buckets are swept."""
     now = time.monotonic()
