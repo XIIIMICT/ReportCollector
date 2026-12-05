@@ -1,9 +1,11 @@
+import atexit
 import json
 import logging
+import queue
 import re
 import time
 from datetime import UTC, datetime
-from logging.handlers import RotatingFileHandler
+from logging.handlers import QueueHandler, QueueListener, RotatingFileHandler
 from pathlib import Path
 from typing import Any
 
@@ -144,6 +146,10 @@ class JsonFormatter(logging.Formatter):
         return json.dumps(payload, ensure_ascii=False, default=str)
 
 
+_log_queue: queue.Queue[logging.LogRecord] | None = None
+_log_listener: QueueListener | None = None
+
+
 def configure_application_logging(log_file: str) -> None:
     """Configure the single JSON application log in the given file."""
     for name in ("granian.access", "_granian"):
@@ -175,9 +181,26 @@ def configure_application_logging(log_file: str) -> None:
         encoding="utf-8",
     )
     handler.setFormatter(JsonFormatter())
-    logger.addHandler(handler)
+    # Keep the blocking file write (and rotation) OFF the ASGI event loop:
+    # QueueHandler only puts the record in memory; a dedicated listener thread
+    # writes to the rotating file. The formatter and file handler are unchanged.
+    global _log_queue, _log_listener  # noqa: PLW0603 - one process-wide listener
+    _log_queue = queue.Queue()
+    _log_listener = QueueListener(_log_queue, handler, respect_handler_level=False)
+    _log_listener.start()
+    atexit.register(_log_listener.stop)
+    logger.addHandler(QueueHandler(_log_queue))
     logger.setLevel(logging.INFO)
     logger.propagate = False
+
+
+def flush_application_logs() -> None:
+    """Drain queued records and flush the file handler (used in test teardown)."""
+    if _log_queue is not None:
+        _log_queue.join()
+    if _log_listener is not None:
+        for handler in _log_listener.handlers:
+            handler.flush()
 
 
 def log_event(logger: logging.Logger, event: str, message: str, **fields: object) -> None:

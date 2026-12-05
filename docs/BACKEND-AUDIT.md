@@ -565,9 +565,11 @@ and a flush hook or `queue.join()` in teardown). Guard:
 `tests/test_log_privacy.py` (AST sentinels must still pass — the formatter is
 untouched), `tests/test_observability.py`.
 
-**Status: accepted as-is (owner decision).** The owner chose file + Loki over
-a stdout handler, so no QueueHandler/QueueListener was added and stdout volume
-is unchanged. `docs/COLLAB.md` records where application events are read.
+**Status: fixed.** `configure_application_logging` now puts records on a
+bounded queue and writes them from a `QueueListener` thread; `JsonFormatter`
+and the rotating file handler are untouched. `flush_application_logs()` drains
+the queue for tests, and a privacy-test guard pins that queued lines reach the
+file. No stdout handler was added (owner chose file + Loki).
 
 ### B-OBS-3 (P3, recorded) — Child-process metrics stay outside the registry
 
