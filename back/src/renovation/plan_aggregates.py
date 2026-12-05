@@ -35,6 +35,44 @@ _END_DATE = "work_end_date"
 _DURATION_FIELD = "work_duration_days"
 
 
+async def _plan_for_aggregates(
+    session: AsyncSession,
+    plan_id: UUID | None,
+    state: RPlanState,
+) -> RenovationPlan | None:
+    if plan_id is not None:
+        return await session.get(RenovationPlan, plan_id)
+    return await _plan_by_state(session, state)
+
+
+def _plan_asset_condition(plan: RenovationPlan, asset_ids: list[Any]) -> Any:  # noqa: ANN401
+    return (col(RenovationPlanRow.plan_id) == plan.id) & (
+        col(RenovationPlanRow.asset_id).in_(asset_ids)
+        | (col(RenovationPlanRow.asset_id).is_(None) & (len(asset_ids) > 0))
+    )
+
+
+async def count_plan_aggregate_groups(
+    session: AsyncSession,
+    assets: list[RAsset],
+    *,
+    plan_id: UUID | None = None,
+    state: RPlanState = RPlanState.WORKING,
+) -> int:
+    """Count virtual groups without evaluating ~200 aggregate expressions."""
+    plan = await _plan_for_aggregates(session, plan_id, state)
+    if plan is None:
+        return 0
+    grouped = (
+        select(1)
+        .select_from(RenovationPlanRow)
+        .where(_plan_asset_condition(plan, [asset.id for asset in assets]))
+        .group_by(*[getattr(RenovationPlanRow, name) for name in _GROUP_FIELDS])
+        .subquery()
+    )
+    return int((await session.exec(select(func.count()).select_from(grouped))).one())
+
+
 async def read_plan_aggregates(
     session: AsyncSession,
     assets: list[RAsset],
@@ -43,14 +81,9 @@ async def read_plan_aggregates(
     state: RPlanState = RPlanState.WORKING,
 ) -> list[RenovationAggregateRowRead]:
     """One row per (position 10, 11, 16) group over the whole plan version."""
-    if plan_id is not None:
-        plan = await session.get(RenovationPlan, plan_id)
-        if plan is None:
-            return []
-    else:
-        plan = await _plan_by_state(session, state)
-        if plan is None:
-            return []
+    plan = await _plan_for_aggregates(session, plan_id, state)
+    if plan is None:
+        return []
     label_map = await _reference_labels(session)
     asset_ids = [asset.id for asset in assets]
 
@@ -88,11 +121,7 @@ async def read_plan_aggregates(
     query = (
         select(*group_columns, func.count().label("group_count"), *aggregates)
         .outerjoin(RAsset, col(RAsset.id) == col(RenovationPlanRow.asset_id))
-        .where(col(RenovationPlanRow.plan_id) == plan.id)
-        .where(
-            col(RenovationPlanRow.asset_id).in_(asset_ids)
-            | (col(RenovationPlanRow.asset_id).is_(None) & (len(asset_ids) > 0))
-        )
+        .where(_plan_asset_condition(plan, asset_ids))
         .group_by(*group_columns)
         .order_by(*group_columns)
     )

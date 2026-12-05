@@ -50,7 +50,7 @@ from src.renovation.service_common import (
 )
 
 from .errors import RenovationPlanNotFoundError
-from .plan_aggregates import read_plan_aggregates
+from .plan_aggregates import count_plan_aggregate_groups
 from .plan_queries import _plan_by_state
 
 
@@ -140,7 +140,7 @@ async def read_plan_facets(
         detail_count = int(
             (await session.exec(select(func.count()).select_from(RenovationPlanRow).where(row_condition))).one()
         )
-        aggregate_count = len(await read_plan_aggregates(session, assets, plan_id=plan.id, state=state))
+        aggregate_count = await count_plan_aggregate_groups(session, assets, plan_id=plan.id, state=state)
         options = [("Обычная", detail_count), ("Агрегирующая", aggregate_count)]
         folded_query = (search_query or "").casefold()
         selected = [(value, count) for value, count in options if not folded_query or folded_query in value.casefold()]

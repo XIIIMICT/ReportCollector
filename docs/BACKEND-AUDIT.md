@@ -720,6 +720,10 @@ the grid's aggregate rows. Guard: `tests/test_renovation_api.py` facet cases
 for `__row_type` unchanged; add an assertion the counting path issues no
 `string_agg` (SQL text assertion or monkeypatch).
 
+**Status: fixed.** `count_plan_aggregate_groups` runs a bare `GROUP BY` count
+query with the same plan/asset scope; the facet no longer materializes
+aggregate rows. Guarded by a SQL-spy test in `tests/test_renovation_api.py`.
+
 ### B-DOM-2 (P3) — Aggregate `string_agg` output order is unspecified
 
 **Evidence.** `plan_aggregates.py:66, 74-76`:
