@@ -8,9 +8,11 @@ the paged detail window: the chunked reader and its keyset pagination stay
 untouched, and the aggregates do not depend on header filters or sorting.
 """
 
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy import String, func
+from sqlalchemy.dialects.postgresql import aggregate_order_by
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -53,8 +55,15 @@ async def read_plan_aggregates(
     asset_ids = [asset.id for asset in assets]
 
     group_columns = [getattr(RenovationPlanRow, name) for name in _GROUP_FIELDS]
-    # DISTINCT + comma is the «select distinct» contract. Cast to text so UUID,
-    # numeric and text columns all produce one string expression.
+
+    # DISTINCT values joined by comma is the «select distinct» contract. Use
+    # array_agg(DISTINCT x ORDER BY x) rather than string_agg: PostgreSQL gives
+    # string_agg no order guarantee, so comma-joined labels could change between
+    # identical requests. Cast to text so UUID, numeric and text columns all
+    # produce one string expression.
+    def ordered_distinct(expression: Any) -> Any:  # noqa: ANN401
+        return func.array_agg(aggregate_order_by(func.distinct(expression), expression))
+
     aggregates = []
     field_by_key: dict[str, RenovationFieldMeta] = {}
     for meta in field_metas():
@@ -63,7 +72,8 @@ async def read_plan_aggregates(
         if meta.db_name in ("__row_type", _DURATION_FIELD):
             continue
         if meta.db_name == _ASSET_FIELD:
-            expression = func.string_agg(func.distinct(func.coalesce(RAsset.name, "")), ",")
+            asset_name = func.coalesce(RAsset.name, "")
+            expression = ordered_distinct(asset_name)
         elif meta.cell_type == "number":
             expression = func.sum(getattr(RenovationPlanRow, meta.db_name))
         elif meta.db_name == _START_DATE:
@@ -71,9 +81,7 @@ async def read_plan_aggregates(
         elif meta.db_name == _END_DATE:
             expression = func.max(getattr(RenovationPlanRow, meta.db_name))
         else:
-            expression = func.string_agg(
-                func.distinct(func.cast(getattr(RenovationPlanRow, meta.db_name), String)), ","
-            )
+            expression = ordered_distinct(func.cast(getattr(RenovationPlanRow, meta.db_name), String))
         aggregates.append(expression.label(meta.db_name))
         field_by_key[meta.db_name] = meta
 
@@ -88,6 +96,13 @@ async def read_plan_aggregates(
         .group_by(*group_columns)
         .order_by(*group_columns)
     )
+
+    def joined_from_array(raw: object) -> str | None:
+        if not isinstance(raw, (list, tuple)):
+            return None
+        parts = sorted({str(part) for part in raw if part is not None and str(part) != ""})
+        return ",".join(parts) if parts else None
+
     rows = (await session.exec(query)).all()
     result: list[RenovationAggregateRowRead] = []
     for row in rows:
@@ -97,10 +112,13 @@ async def read_plan_aggregates(
             if raw is None:
                 continue
             if db_name == _ASSET_FIELD or meta.cell_type in {"text", "boolean"}:
-                values[db_name] = str(raw)
+                joined = joined_from_array(raw)
+                if joined is not None:
+                    values[db_name] = joined
             elif meta.cell_type == "reference":
                 # Store distinct LABELS, not the UUIDs, exactly like a detail row.
-                labels = {label_map.get(UUID(part)) for part in str(raw).split(",") if part}
+                parts = raw if isinstance(raw, (list, tuple)) else [raw]
+                labels = {label_map.get(UUID(str(part))) for part in parts if part}
                 labels.discard(None)
                 if labels:
                     values[db_name] = ",".join(sorted(str(label) for label in labels))

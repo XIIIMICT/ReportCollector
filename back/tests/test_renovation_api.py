@@ -700,6 +700,24 @@ async def test_aggregate_duration_is_date_span_not_sum(db_session: AsyncSession)
     assert group.values["work_duration_days"] == 19.0
 
 
+async def test_aggregate_text_values_are_deterministically_ordered(db_session: AsyncSession) -> None:
+    """Repeated reads of one group return the same comma-joined labels."""
+    rows = list((await db_session.exec(select(RenovationPlanRow).order_by(col(RenovationPlanRow.position)))).all())
+    assert len(rows) >= 2
+    first, second = rows[0], rows[1]
+    second.process_position = first.process_position
+    second.inventory_number = first.inventory_number
+    second.work_category_id = first.work_category_id
+    first.work_description, second.work_description = "Б", "А"
+    await db_session.commit()
+    plan = (await db_session.exec(select(RenovationPlan).where(col(RenovationPlan.state) == RPlanState.WORKING))).one()
+    assets = list((await db_session.exec(select(RAsset))).all())
+    for _ in range(3):
+        groups = await read_plan_aggregates(db_session, assets, plan_id=plan.id)
+        group = next(item for item in groups if item.count == 2)
+        assert group.values["work_description"] == "А,Б"
+
+
 async def test_plan_rows_position_range(client: AsyncClient) -> None:
     """The row-number («№») range narrows the window and the total."""
     everything = await client.get(

@@ -734,6 +734,11 @@ selectors were just aligned against them (commit `a3e520a`).
 places. Same-row scan cost. Guard: a test asserting stable output across
 repeated reads with a shuffled-seed fixture.
 
+**Status: fixed.** Text, boolean and reference values use
+`array_agg(DISTINCT … ORDER BY …)` and are joined/sorted in Python, so repeated
+reads return identical strings. Guarded by `tests/test_renovation_api.py` and
+documented in `docs/GRID.md`.
+
 ### B-DOM-3 (P3) — Gate-taking style is inconsistent between the two «Сырьё» write paths
 
 **Evidence.** `update_price_cells` uses `@project_write(RAW_MATERIALS_PROJECT_KEY)`
