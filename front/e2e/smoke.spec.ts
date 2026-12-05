@@ -186,7 +186,12 @@ test("renovation single-cell edit persists and Ctrl+A stays disabled", async ({ 
     const target = await page.evaluate(async () => {
         const grid = document.querySelector("revo-grid")!;
         const rows = await grid.getVisibleSource("rgRow");
-        const row = rows.find((candidate) => candidate && candidate.id);
+        // Virtual aggregate rows lead the grid and are read-only; edit a
+        // real detail row so its UUID reaches PATCH.
+        const row = rows.find(
+            (candidate) =>
+                candidate && candidate.id && !String(candidate.id).startsWith("aggregate:"),
+        );
         return { rowId: String(row.id), position: Number(row.__position ?? 1) };
     });
     const rowId = target.rowId;
@@ -196,7 +201,9 @@ test("renovation single-cell edit persists and Ctrl+A stays disabled", async ({ 
         const columnIndex = columns.findIndex((column) => column.prop === "process_position");
         if (columnIndex < 0) throw new Error("Missing process_position");
         const rows = await grid.getVisibleSource("rgRow");
-        const rowIndex = rows.findIndex((row) => row && row.id);
+        const rowIndex = rows.findIndex(
+            (row) => row && row.id && !String(row.id).startsWith("aggregate:"),
+        );
         // `setCellEdit` opens the editor directly — on revo-grid 4.31 the old
         // `setCellsFocus(...)` + `Enter` left focus on the body and never mounted
         // `revogr-edit`. Both calls share ONE evaluate: scrolling re-renders the
@@ -342,7 +349,7 @@ test("production forms load and a price edit survives reload", async ({ page }) 
             response.url().includes("/api/raw-materials/redo?") &&
             response.request().method() === "POST",
     );
-    await page.getByRole("button", { name: "Вернуть действие", exact: true }).click();
+    await page.getByRole("button", { name: "Повторить действие", exact: true }).click();
     expect((await redone).ok()).toBe(true);
     await page.reload();
     await page.getByRole("tab", { name: "Цены" }).click();
