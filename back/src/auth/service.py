@@ -16,6 +16,7 @@ from src.app_logging import log_event
 from src.auth.emails import normalize_email
 from src.auth.models import Project, ProjectRole, Theme, User, UserRole
 from src.auth.passwords import (
+    DUMMY_VERIFIER,
     hash_password_async,
     validate_new_password,
     verify_password_async,
@@ -316,6 +317,8 @@ async def authenticate_local_user(session: AsyncSession, email: str, password: s
         )
     ).one_or_none()
     if user is None:
+        # Equalize the Argon2 cost so the 401 timing cannot enumerate emails.
+        await verify_password_async(password, DUMMY_VERIFIER)
         log_event(
             LOGGER,
             "local_login_failed",

@@ -17,6 +17,8 @@ MIN_PASSWORD_CHARS = 8
 MAX_PASSWORD_BYTES = 1024
 
 _PASSWORD_HASHER = PasswordHasher()
+# Used only to equalize the cost of a failed login for an unknown email.
+DUMMY_VERIFIER = "$argon2id$v=19$m=65536,t=3,p=4$xSMG9kUAdSiAhytX37IzVw$GhydFTkdhY0VzaxASzfV0gvwlsSM/guFaVQ9Or2xC78"
 # Argon2 is intentionally expensive. A small dedicated pool keeps login/reset
 # work off the event loop without allowing an auth burst to consume every
 # worker in asyncio's shared executor.

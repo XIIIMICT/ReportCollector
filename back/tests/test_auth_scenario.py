@@ -10,6 +10,7 @@ The flow fixed in the spec:
    exactly that project (other projects stay closed).
 """
 
+import pytest
 from conftest import signed_identity_headers
 from sqlalchemy import update
 from sqlmodel import col, select
@@ -47,6 +48,23 @@ async def test_email_lookup_uses_normalized_exact_match(db_session, monkeypatch)
     user = await get_user_by_email(db_session, "ADMIN@EXAMPLE.RU")
     assert user is not None
     assert "lower(" not in "\n".join(statements).lower()
+
+
+async def test_unknown_email_pays_the_same_argon2_cost(db_session, monkeypatch) -> None:
+    """A missing user must not skip the deliberately expensive verify step."""
+    from src.auth import service
+    from src.auth.service import InvalidCredentialsError
+
+    calls: list[str] = []
+
+    async def spy(password: str, encoded: str) -> bool:
+        calls.append(encoded)
+        return False
+
+    monkeypatch.setattr(service, "verify_password_async", spy)
+    with pytest.raises(InvalidCredentialsError):
+        await service.authenticate_local_user(db_session, "nobody@example.ru", "some-password")
+    assert len(calls) == 1
 
 
 async def test_root_does_not_provision_unknown_user(client, db_session) -> None:

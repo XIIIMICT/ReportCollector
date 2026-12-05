@@ -677,6 +677,10 @@ required for the limiter to mean anything in prod).
 dummy PHC hash before raising, equalizing the timing. One constant + three
 lines; note it in the same branch as B-CORE-1 (both touch the login path).
 
+**Status: fixed.** Unknown emails run the same Argon2 verify against a fixed
+dummy verifier; `tests/test_auth_scenario.py` pins the call. Rate-limit
+configuration remains a separate finding.
+
 ### B-AUTH-4 (P3, owner question) — Cross-project password reset
 
 **Evidence.** `src/auth/router.py:128`: the admin check is
