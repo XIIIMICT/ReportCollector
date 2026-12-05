@@ -106,6 +106,7 @@ import { GridErrorBoundary } from "@/shared/ui/grid-error-boundary";
 import { GridLoadingSkeleton } from "@/shared/ui/grid-loading-skeleton";
 import { gridWarningHandlers } from "@/shared/ui/grid-warnings";
 import { applyHistoryResult, runHistoryAction } from "@/shared/ui/history-action";
+import { MONTH_OPTIONS } from "@/shared/ui/month-options";
 import { ReplaceRecordDialog, type ReplaceTargetOption } from "@/shared/ui/replace-record-dialog";
 import { SearchAutocomplete } from "@/shared/ui/search-autocomplete";
 import { SmartSelect } from "@/shared/ui/smart-select";
@@ -194,23 +195,6 @@ const REALIZATION_SLICE_OPTIONS = KPPK_REALIZATION_SLICES.map(({ id, label }) =>
     id,
     name: label,
 }));
-
-/** «Январь»…«Декабрь» for the «за <месяц>» selector — 1-based ids, lowercased as a
- * sentence member («за январь 2026»). */
-const REALIZATION_MONTH_OPTIONS = [
-    "январь",
-    "февраль",
-    "март",
-    "апрель",
-    "май",
-    "июнь",
-    "июль",
-    "август",
-    "сентябрь",
-    "октябрь",
-    "ноябрь",
-    "декабрь",
-].map((name, index) => ({ id: String(index + 1), name }));
 
 /** One stable empty list: a fresh `[]` would rebuild the grid columns. */
 const NO_REFERENCES: ReferenceOption[] = [];
@@ -1303,7 +1287,7 @@ export function KppkWorkspace({
         if (realizationPeriodText === null) return;
         const [monthName, year] = realizationPeriodText.split(" ");
         if (!monthName || !year) return;
-        const monthIndex = REALIZATION_MONTH_OPTIONS.findIndex(
+        const monthIndex = MONTH_OPTIONS.findIndex(
             (option) => option.name === monthName.toLocaleLowerCase("ru"),
         );
         setRealizationMonth(
@@ -1398,7 +1382,6 @@ export function KppkWorkspace({
     // look), «Настройка акциза» lists one row per position with its flag.
     const [exciseMode, setExciseMode] = useState(false);
     const isPositionsTab = selectedTab?.id === "kppkPositions";
-    const MONTH_OPTIONS = REALIZATION_MONTH_OPTIONS;
     // Computed once per MOUNT, outside render: `new Date()` is impure, and a year
     // captured inside a `useMemo` would freeze for the life of the tab — a
     // December session would still offer the old year in January.

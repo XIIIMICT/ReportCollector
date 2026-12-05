@@ -48,6 +48,7 @@ import { ExcelExportDialog } from "@/shared/ui/excel-export-dialog";
 import { FormStatus } from "@/shared/ui/form-status";
 import { GridErrorBoundary } from "@/shared/ui/grid-error-boundary";
 import { GridLoadingSkeleton } from "@/shared/ui/grid-loading-skeleton";
+import { MONTH_OPTIONS } from "@/shared/ui/month-options";
 import { SmartSelect } from "@/shared/ui/smart-select";
 import { toGridRow, updateClipboardActions, type ClipboardActions } from "@/shared/ui/text-helpers";
 import { ToolbarFilters } from "@/shared/ui/toolbar-filters";
@@ -155,21 +156,6 @@ const USD_RATE_FORMAT = new Intl.NumberFormat("ru-RU", {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
 });
-
-const RATE_MONTH_OPTIONS = [
-    "январь",
-    "февраль",
-    "март",
-    "апрель",
-    "май",
-    "июнь",
-    "июль",
-    "август",
-    "сентябрь",
-    "октябрь",
-    "ноябрь",
-    "декабрь",
-].map((name, index) => ({ id: String(index + 1), name }));
 
 const RATE_YEAR_OPTIONS = ["2025", "2026", "2027", "2028"].map((year) => ({
     id: year,
@@ -407,7 +393,7 @@ export function LogisticsWorkspace({
         <>
             <span className="toolbar-filters__caption">Период:</span>
             <SmartSelect
-                options={RATE_MONTH_OPTIONS}
+                options={MONTH_OPTIONS}
                 value={rateMonth}
                 placeholder="месяц"
                 compactLabel="мес."
