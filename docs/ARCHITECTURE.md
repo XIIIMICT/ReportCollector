@@ -205,7 +205,7 @@ Nothing else is persisted: the selected version, the report month and the grid's
 
 ## API (back, prefix `/api`)
 
-- `auth`: `POST /auth/login`, `POST /auth/users/{id}/password`, `GET/PATCH /me`, `GET /users/suggest?project=&q=&limit=` (project-admin only: existing app users sorted by full name, active members excluded, inactive links included for reactivation).
+- `auth`: `POST /auth/login`, `POST /auth/users/{id}/password`, `GET/PATCH /me`, `GET /users/suggest?project=&q=&limit=` (project-admin only: existing app users sorted by full name, active members excluded, inactive links included for reactivation). `POST /auth/users/{id}/password` uses account-wide admin authority: any active admin of any project may set or clear the local password of any account, including accounts they have no project link to (the check is `any(ADMIN in project.roles for project in current.access)`, with no shared-project scoping). An empty new password removes the hash so the user sets one on next login. Local-only: with Keycloak enabled the password is ignored and the frontend does not call this endpoint. This power model is intentional (owner decision 2026-12-06).
 - `raw-materials` (all require a signed identity):
   - Reads: `GET /meta`, `/movement?report_month=`, `/movement/meta`, `/movement/snapshot/{id}`, `/prices`, `/raw-materials`, `/assets`, `/delivery-bases`, `/users`.
   - Edits: `PATCH /movement`, `PATCH /prices` (cell batches → `cell:changed` into the room), dictionary CRUD (admin). A «Пользователи» membership is a `role` (`admin` | `asset_worker` | `blocked`); the old `isAdmin`/`isActive` fields still write (and are derived from the role), `blocked` keeps the member out, and an asset worker without a single grant is denied the project outright.

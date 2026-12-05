@@ -746,6 +746,17 @@ configuration remains a separate finding.
 is intended, document it; if not, scope the check to projects the target user
 shares with the caller.
 
+**Status: accepted as-is (owner decision 2026-12-06).** The permission model is
+account-wide: any active admin of any project may set or clear the local
+password of any account, including accounts they have no project link to. The
+check in `router.py:128` is intentionally `any(… ADMIN … in current.access)` —
+there is no scope to shared projects and no additional check that the target
+user shares a project with the caller. This is a deliberate simplification:
+report collectors are internal, and the admin role is treated as trusted
+account-level authority. Local-only: with Keycloak enabled the password is
+ignored and the frontend does not call `POST /auth/users/{id}/password`.
+Documented in `docs/ARCHITECTURE.md` under «API»; no code change.
+
 ### Auth — verified good
 
 Argon2id with a bounded dedicated executor (`passwords.py:23`), signed
@@ -936,6 +947,7 @@ decisions (`docs/TODO.md`, `docs/LIMITS.md`, `docs/ARCHITECTURE.md`):
    deleted locally?
 7. **B-AUTH-4:** is any-project-admin resetting any account's local password
    the intended power model, or should the reset be scoped to shared projects?
+   **Resolved 2026-12-06: keep as-is (account-wide admin authority), documented.**
 8. **B-DEP-1:** is single-worker prod the deliberate target (document it), or
    should `--workers 2` be evaluated (the collab/job mechanisms are already
    multi-worker-safe)?
