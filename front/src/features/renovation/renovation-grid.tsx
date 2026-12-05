@@ -2393,6 +2393,10 @@ function RenovationGridInner(
         (field: RenovationField, row: RenovationGridRow): string | null => {
             // null — allowed; a string is the skip reason.
             if (readOnly) return "таблица открыта только для просмотра";
+            // Programmatic `setCellEdit` bypasses the column's `readonly`
+            // resolver. Guard the edit hooks too, or an aggregate id would
+            // reach PATCH as a UUID and fail validation.
+            if (row.__aggregate === true) return "агрегирующая строка только для чтения";
             if (row.__pinnedCopy === true) return "закреплённая копия только для просмотра";
             if (field.isCalculated) return "расчётное поле";
             if (field.isReadOnly) return "поле доступно только для чтения";

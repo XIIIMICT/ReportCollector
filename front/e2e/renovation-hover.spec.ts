@@ -84,7 +84,28 @@ test("action-bar kbd hint appears in the viewport without a page scrollbar", asy
     await switchToRenovation(page);
 
     // The hint trigger is the web-first boundary for the toolbar layout; no
-    // fixed post-switch sleep before measuring the scrollbar geometry.
+    // fixed post-switch sleep before measuring the scrollbar geometry. Copy is
+    // disabled until a cell is selected (its tooltip then shows the reason), so
+    // select an editable DETAIL cell — virtual aggregate rows are read-only.
+    const detailCell = page
+        .locator(
+            "revogr-viewport-scroll.rgCol revogr-data .rgCell.report-cell:not(.disabled):not(.report-row-header):not(.renovation-grid__summary-cell):not(.report-cell--empty)",
+        )
+        .first();
+    await expect(detailCell).toBeVisible({ timeout: 15000 });
+    await detailCell.click();
+    await page.evaluate(async () => {
+        const grid = document.querySelector("revo-grid")!;
+        const rows = await grid.getVisibleSource("rgRow");
+        const rowIndex = rows.findIndex(
+            (row) => row && row.id && !String(row.id).startsWith("aggregate:"),
+        );
+        const columns = await grid.getColumns();
+        const columnIndex = columns.findIndex((column) => column.prop === "process_position");
+        if (rowIndex < 0 || columnIndex < 0) throw new Error("No editable detail cell");
+        await grid.setCellsFocus({ x: columnIndex, y: rowIndex }, { x: columnIndex, y: rowIndex });
+        await grid.refresh();
+    });
     const copy = page.locator('.action-bar [data-action-tooltip="Копировать"]').first();
     await expect(copy).toBeVisible({ timeout: 15000 });
 
