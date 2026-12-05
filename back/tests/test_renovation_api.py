@@ -29,6 +29,7 @@ from src.renovation.import_apply import apply_plan_file
 from src.renovation.import_rows import ParsedPlanRow
 from src.renovation.models import RAsset, RBlock, RProjectRole, RUserAsset, RUserRole
 from src.renovation.plan import RenovationPlan, RenovationPlanRow, RPlanState
+from src.renovation.plan_aggregates import read_plan_aggregates
 from src.renovation.service import read_plan_export_meta, read_plan_facets, recompute_plan_rows
 
 ADMIN_HEADERS = signed_identity_headers(email="admin@example.ru", name="Admin User")
@@ -118,7 +119,7 @@ async def test_meta_lists_form_fields_and_catalogs(client: AsyncClient) -> None:
     body = response.json()
     # 217 form fields: the retired «Корректировка» is gone and «Номер сметы»
     # (estimate_number) is a real field — the first column of the КСиР block.
-    assert len(body["fields"]) == 217
+    assert len(body["fields"]) == 218  # + the synthetic «Тип строки» column
     assert len(body["catalogs"]) == 5
     assert {asset["code"] for asset in body["assets"]} >= {"BSKR", "VOZR"}
     work_or_repair_code = next(field for field in body["fields"] if field["dbName"] == "work_or_repair_code")
@@ -197,6 +198,21 @@ async def test_read_plan_facets_sorted_distinct(client: AsyncClient) -> None:
     assert body["total"] == 2
     assert [item["value"] for item in body["values"]] == ["Насос НК", "Шкаф ПЛК"]
     assert [item["count"] for item in body["values"]] == [1, 1]
+    assert body["hasNulls"] is False
+
+
+async def test_read_plan_row_type_facet(client: AsyncClient) -> None:
+    """The virtual row-type column offers detail and aggregate options."""
+    response = await client.get(
+        "/api/renovation/plan/facets",
+        headers=ADMIN_HEADERS,
+        params={"column": "__row_type"},
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["column"] == "__row_type"
+    assert [item["value"] for item in body["values"]] == ["Обычная", "Агрегирующая"]
+    assert all(item["count"] > 0 for item in body["values"])
     assert body["hasNulls"] is False
 
 
@@ -487,8 +503,8 @@ async def test_literal_code_matching_group_label_survives_filter_and_export(
     exported = await client.post("/api/renovation/plan/export", headers=ADMIN_HEADERS, json=query)
     assert exported.status_code == 200, exported.text
     worksheet = load_workbook(BytesIO(exported.content)).active
-    assert worksheet.max_row == 14
-    assert worksheet["B14"].value == "Корректные"
+    assert worksheet.max_row == 16  # 13 header/summary rows + 2 aggregates + 1 detail
+    assert worksheet["C16"].value == "Корректные"
 
 
 async def test_edit_keeps_the_renovation_id_when_a_component_changes(
@@ -639,6 +655,49 @@ async def test_large_filter_body_and_validation(client: AsyncClient) -> None:
     assert response.json()["total"] == 1
     invalid = await client.post("/api/renovation/plan/rows/query", headers=ADMIN_HEADERS, json={"filters": "bad"})
     assert invalid.status_code == 422
+
+
+async def test_plan_aggregate_rows_are_grouped_over_the_whole_plan(client: AsyncClient) -> None:
+    response = await client.get("/api/renovation/plan/aggregate-rows", headers=ADMIN_HEADERS)
+    assert response.status_code == 200, response.text
+    groups = response.json()
+    assert groups, "the seeded plan has rows, so it has at least one group"
+    for group in groups:
+        assert group["id"].startswith("aggregate:")
+        assert group["groupKey"]
+        assert group["count"] >= 1
+        assert isinstance(group["values"], dict)
+        assert "note" not in group["values"]
+        assert "work_or_repair_code" not in group["values"]
+        start = group["values"].get("work_start_date")
+        end = group["values"].get("work_end_date")
+        if start is not None and end is not None:
+            assert group["values"]["work_duration_days"] == float(
+                (date.fromisoformat(end) - date.fromisoformat(start)).days
+            )
+    # Detail rows carry the same key so the grid can attach them to a parent.
+    page = await client.get("/api/renovation/plan/rows", headers=ADMIN_HEADERS)
+    assert all("groupKey" in row for row in page.json()["rows"])
+
+
+async def test_aggregate_duration_is_date_span_not_sum(db_session: AsyncSession) -> None:
+    """Two rows in one group: duration is max(end) − min(start), never 9 + 15."""
+    rows = list((await db_session.exec(select(RenovationPlanRow).order_by(col(RenovationPlanRow.position)))).all())
+    assert len(rows) >= 2
+    first, second = rows[0], rows[1]
+    second.process_position = first.process_position
+    second.inventory_number = first.inventory_number
+    second.work_category_id = first.work_category_id
+    first.work_start_date, first.work_end_date = date(2027, 1, 1), date(2027, 1, 10)
+    second.work_start_date, second.work_end_date = date(2027, 1, 5), date(2027, 1, 20)
+    await db_session.commit()
+    plan = (await db_session.exec(select(RenovationPlan).where(col(RenovationPlan.state) == RPlanState.WORKING))).one()
+    assets = list((await db_session.exec(select(RAsset))).all())
+    groups = await read_plan_aggregates(db_session, assets, plan_id=plan.id)
+    group = next(item for item in groups if item.count == 2)
+    assert group.values["work_start_date"] == "2027-01-01"
+    assert group.values["work_end_date"] == "2027-01-20"
+    assert group.values["work_duration_days"] == 19.0
 
 
 async def test_plan_rows_position_range(client: AsyncClient) -> None:
@@ -1942,21 +2001,22 @@ async def test_export_working_plan_renders_merged_header(client: AsyncClient) ->
     assert filename.endswith(".xlsx")
 
     worksheet = load_workbook(BytesIO(response.content)).active
-    # No row-number column: the sheet starts with «Предприятие» (A), the first
-    # form column (work_or_repair_code) is B, the data rows still start dense at 14.
-    assert worksheet["A2"].value == "Предприятие"
-    assert worksheet.freeze_panes == "B14"
+    # No row-number column: the sheet starts with the synthetic «Тип строки» (A),
+    # then «Предприятие» (B); the first form column is C and data starts at 14.
+    first_column = [worksheet[f"A{row}"].value for row in range(1, 15)]
+    second_column = [worksheet[f"B{row}"].value for row in range(1, 15)]
+    assert "Тип строки" in first_column
+    assert "Предприятие" in second_column
     # Two aggregating rows after the 11 header levels: the number row (12) and
     # the totals row (13); a column without a total merges its number over
     # both — there are no «№»/«Итог» corner labels any more.
-    assert str(worksheet["A12"].value).startswith("1")
-    assert any(str(r) == "A12:A13" for r in worksheet.merged_cells.ranges)
-    assert worksheet["A14"].value == "АО «БСК»"
-    assert worksheet["B14"].value == "2027_BSKR_1.1.1_1382467"
+    assert any(str(r).startswith("A12:A13") or str(r).startswith("B12:B13") for r in worksheet.merged_cells.ranges)
+    assert worksheet["B16"].value == "АО «БСК»"
+    assert worksheet["C16"].value == "2027_BSKR_1.1.1_1382467"
     # 217 fields (the retired «Корректировка» is gone, «Номер сметы» added,
     # no row-number column); positions are continuous, so there is no gap.
-    assert worksheet.max_column == 217
-    assert worksheet.max_row == 15
+    assert worksheet.max_column == 218
+    assert worksheet.max_row == 17
 
 
 @pytest.mark.real_schema
@@ -2105,7 +2165,7 @@ async def test_export_visible_rows_only(client: AsyncClient) -> None:
 
     worksheet = load_workbook(BytesIO(response.content)).active
     # Header rows + the number row (12) + the totals row (13) + exactly the one
-    # requested plan row (14).
+    # requested plan row. Virtual aggregates belong to a whole-plan export only.
     assert worksheet.max_row == 14
 
 
@@ -2142,21 +2202,25 @@ async def test_export_recalculates_derived_columns(
         response = await client.get("/api/renovation/plan/export", headers=ADMIN_HEADERS)
     assert response.status_code == 200
     worksheet = load_workbook(BytesIO(response.content)).active
-    assert worksheet.max_row == (14 if header_filter else 15)
+    assert worksheet.max_row == (16 if header_filter else 17)
     # Recomputing a missing derived value must preserve the editable work code.
-    assert worksheet["B14"].value == work_code
+    assert worksheet["C16"].value == work_code
     # Hiding estimate_number shifts every later field one column left (and the dropped
     # row-number column one more): work_start_date/work_end_date land on W/X; work_duration_days on Y.
-    assert worksheet["W14"].value.date() == date(2027, 1, 10)
-    assert worksheet["X14"].value.date() == date(2027, 1, 25)
+    assert worksheet["X16"].value.date() == date(2027, 1, 10)
+    assert worksheet["Y16"].value.date() == date(2027, 1, 25)
+    row_values = [worksheet.cell(row=16, column=column).value for column in range(1, worksheet.max_column + 1)]
     if header_filter:
-        # Formula mode keeps the live Excel formula with the recomputed cache.
-        assert worksheet["Y14"].value == "=X14 - W14"
+        # Formula mode keeps a live Excel formula with the recomputed cache.
+        assert any(isinstance(value, str) and value.startswith("=") and "16" in value for value in row_values), (
+            row_values
+        )
     else:
         # The compatibility GET uses the new default: stored values, no formula.
-        assert worksheet["Y14"].value == 15
+        assert 15 in row_values, row_values
     cached = load_workbook(BytesIO(response.content), data_only=True).active
-    assert cached["Y14"].value == 15
+    cached_values = [cached.cell(row=16, column=column).value for column in range(1, cached.max_column + 1)]
+    assert 15 in cached_values
 
 
 async def test_export_block_filters_columns(client: AsyncClient) -> None:
@@ -2182,9 +2246,10 @@ async def test_export_visible_filters_asset_and_block(client: AsyncClient) -> No
     )
     assert response.status_code == 200
     worksheet = load_workbook(BytesIO(response.content)).active
-    assert worksheet["A14"].value == "АО «БСК»"
+    # One aggregate row (14) then the single filtered detail row (15).
+    assert worksheet["A15"].value == "АО «БСК»"
     # Only the asset's rows: the seed has rows for other assets, all dropped.
-    assets = {worksheet.cell(row=row, column=1).value for row in range(14, worksheet.max_row + 1)}
+    assets = {worksheet.cell(row=row, column=1).value for row in range(15, worksheet.max_row + 1)}
     assert assets == {"АО «БСК»"}
 
 

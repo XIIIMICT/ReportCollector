@@ -672,7 +672,8 @@
 /* TreeDataPlugin renders a text › inside a ghost button. Replace it with the
    same 16px chevron HeroUI uses for Select/ComboBox (IconChevronRight), at its
    original size and with the same 150ms rotate transition. No hover surface. */
-.data-grid .rv-tree-cell {
+/* Shared by EVERY grid with TreeDataPlugin («Мэппинги» and «Ремонт»). */
+.rv-tree-cell {
     /* A child indents by the parent's toggle WIDTH and then by the GAP between
        that icon and its text — so nested labels align exactly under parents. */
     --rg-tree-toggle-gap: 4px;
@@ -683,23 +684,33 @@
 /* The plugin adds a 16px icon plus its own margin on top of the cell's 9px
    padding; without this the tree text starts ~2x further left than a plain
    cell. Keep the icon at its original size and reclaim the surrounding space. */
-.data-grid revogr-data .rgCell.report-cell:has(.rv-tree-cell) {
+revogr-data .rgCell.report-cell:has(.rv-tree-cell) {
     padding-left: 2px !important;
 }
 
-.data-grid .tree-toggle {
+/* `revo-grid .tree-toggle` in the library CSS carries `font-size: 18px` and
+   `width: 18px` — a bare `.tree-toggle` selector loses on specificity, which
+   renders the plugin's native › alongside our chevron. Scope every override
+   to the grid so both icons never show at once. */
+revo-grid .rv-tree-cell .tree-toggle {
     background: none !important;
     box-shadow: none !important;
     border: 0 !important;
     padding: 0 !important;
     width: 16px;
     height: 16px;
+    min-height: 16px;
     margin: 0 var(--rg-tree-toggle-gap) 0 0 !important;
-    font-size: 0;
+    /* The library rotates the BUTTON when expanded; our chevron is on ::before
+       and rotates there. Without this reset the two rotations compose to 180°
+       and the expanded chevron points left instead of down. */
+    transform: none !important;
+    font-size: 0 !important;
+    line-height: 1;
     color: var(--muted);
 }
 
-.data-grid .tree-toggle::before {
+revo-grid .rv-tree-cell .tree-toggle::before {
     content: "";
     display: block;
     width: 16px;
@@ -712,7 +723,7 @@
     transition: transform 150ms var(--ease-smooth);
 }
 
-.data-grid .tree-toggle[aria-expanded="true"]::before {
+revo-grid .rv-tree-cell .tree-toggle[aria-expanded="true"]::before {
     transform: rotate(90deg);
 }
 

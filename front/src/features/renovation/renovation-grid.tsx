@@ -14,7 +14,7 @@ import {
     type RowHeaders,
     type VNode,
 } from "@revolist/react-datagrid";
-import { InfinityScrollPlugin } from "@revolist/rv-pro-trial";
+import { InfinityScrollPlugin, TreeDataPlugin, type TreeConfig } from "@revolist/rv-pro-trial";
 import {
     forwardRef,
     Fragment,
@@ -58,10 +58,7 @@ import {
     dateTimeTemplate,
     numberTemplate,
 } from "@/features/renovation/renovation-grid-format";
-import {
-    computeLevelOffsets,
-    measureColumnOffsets,
-} from "@/features/renovation/renovation-grid-geometry";
+import { computeLevelOffsets } from "@/features/renovation/renovation-grid-geometry";
 import {
     clampLevelHeight,
     clampWidth,
@@ -147,12 +144,24 @@ import { renovationRowStats } from "./renovation-stats";
 
 export const RENOVATION_PLAN_ROWS_TABLE = "r_plan_rows";
 
+const PLAN_TREE_CONFIG: TreeConfig = {
+    idField: "id",
+    parentIdField: "parentId",
+    rootParentId: null,
+    expandAll: true,
+};
+
 /** Stable empty pinned strip — a fresh `[]` per render makes revo-grid reprocess the pinned row. */
 const EMPTY_PINNED_SOURCE: RenovationGridRow[] = [];
 
 export type RenovationGridRow = {
     /** Canonical row id (UUID). */
     __id: string;
+    /** Tree ids used by TreeDataPlugin: synthetic for aggregate rows. */
+    id?: string;
+    parentId?: string | null;
+    /** True for the read-only virtual aggregate rows. */
+    __aggregate?: boolean;
     /** View-only copy of a pinned row in the pinned strip. */
     __pinnedCopy?: boolean;
     /** The original row id a pinned copy mirrors. */
@@ -321,6 +330,8 @@ export type RenovationGridHandle = {
      * ones back through `rowPatches` — no full source reset, no flicker.
      */
     getLoadedRows: () => Promise<RenovationGridRow[]>;
+    /** Re-run tree projection after InfinityScrollPlugin replaces a chunk. */
+    refreshTree: () => Promise<void>;
     /** Scroll to a row by its sequential number in the filtered scope (1-based). */
     scrollToPosition: (position: number) => Promise<void>;
     /**
@@ -648,23 +659,71 @@ function RenovationGridInner(
         [overlayWidths, widths],
     );
 
-    // Left edge of every visible field (grid-relative x, the 52px row header
-    // and the synthetic asset column included) and the total content width —
-    // live during a resize drag.
-    const geometry = useMemo(
-        () => measureColumnOffsets(displayFields, fieldWidth, ROW_HEADER_WIDTH + assetWidth),
-        [assetWidth, displayFields, fieldWidth],
+    const rowTypeField = useMemo(
+        () => displayFields.find((field) => field.dbName === "__row_type") ?? null,
+        [displayFields],
+    );
+    const rowTypeWidth = rowTypeField ? fieldWidth(rowTypeField) : 0;
+    // Both synthetic columns are ordinary pinned columns: pinned by default,
+    // but the user can unpin them from the header menu like any other column.
+    const rowTypePinned = rowTypeField ? isColumnPinned("__row_type", pinnedColumns, true) : false;
+    const assetPinned = isColumnPinned(ASSET_COLUMN_PROP, pinnedColumns, true);
+    const specialPinnedKeys = useMemo(
+        () =>
+            new Set([
+                ...(rowTypePinned ? ["__row_type"] : []),
+                ...(assetPinned ? [ASSET_COLUMN_PROP] : []),
+            ]),
+        [assetPinned, rowTypePinned],
+    );
+    const menuPinnedKeys = useMemo(
+        () => new Set([...pinnedFieldKeys, ...specialPinnedKeys]),
+        [pinnedFieldKeys, specialPinnedKeys],
     );
 
-    /** Width of the always-pinned asset plus the user-pinned form fields. */
-    const pinnedHeaderWidth = useMemo(
-        () =>
-            assetWidth +
-            visibleFields
-                .filter((field) => pinnedFieldKeys.has(field.dbName))
-                .reduce((sum, field) => sum + fieldWidth(field), 0),
-        [assetWidth, fieldWidth, pinnedFieldKeys, visibleFields],
-    );
+    // Content coordinates of every column — row-type and asset included — in
+    // the same order RevoGrid renders them (pinned first, then the rest). The
+    // number strip, resize handles and header overlay all read this one map.
+    const geometry = useMemo(() => {
+        const formFields = displayFields.filter((field) => field.dbName !== "__row_type");
+        const items: Array<{ key: string; width: number; pinned: boolean }> = [];
+        const specialItem = (key: string, width: number, pinned: boolean) => {
+            items.push({ key, width, pinned });
+        };
+        if (rowTypePinned && rowTypeField) specialItem("__row_type", rowTypeWidth, true);
+        if (assetPinned) specialItem(ASSET_COLUMN_PROP, assetWidth, true);
+        for (const field of formFields) {
+            if (pinnedFieldKeys.has(field.dbName)) {
+                items.push({ key: field.dbName, width: fieldWidth(field), pinned: true });
+            }
+        }
+        if (!rowTypePinned && rowTypeField) specialItem("__row_type", rowTypeWidth, false);
+        if (!assetPinned) specialItem(ASSET_COLUMN_PROP, assetWidth, false);
+        for (const field of formFields) {
+            if (!pinnedFieldKeys.has(field.dbName)) {
+                items.push({ key: field.dbName, width: fieldWidth(field), pinned: false });
+            }
+        }
+        let left = ROW_HEADER_WIDTH;
+        const offsets = new Map<string, number>();
+        let pinnedWidth = 0;
+        for (const item of items) {
+            offsets.set(item.key, left);
+            if (item.pinned) pinnedWidth += item.width;
+            left += item.width;
+        }
+        return { offsets, totalWidth: left, pinnedWidth };
+    }, [
+        assetPinned,
+        assetWidth,
+        displayFields,
+        fieldWidth,
+        pinnedFieldKeys,
+        rowTypeField,
+        rowTypePinned,
+        rowTypeWidth,
+    ]);
+    const pinnedHeaderWidth = geometry.pinnedWidth;
 
     // The column-number strip of the overlay: every visible column shows its
     // number in the form (the workbook ordinal shifted so «Предприятие» = 1 —
@@ -699,18 +758,33 @@ function RenovationGridInner(
             label?: string;
             pinned: boolean;
         }> = [
+            ...(rowTypeField
+                ? [
+                      {
+                          key: "__row_type",
+                          text: String(columnNumber(rowTypeField)),
+                          left: geometry.offsets.get("__row_type") ?? ROW_HEADER_WIDTH,
+                          width: rowTypeWidth,
+                          height: heightOf("__row_type"),
+                          label: rowTypeField.label,
+                          pinned: rowTypePinned,
+                      },
+                  ]
+                : []),
             {
                 key: ASSET_COLUMN_PROP,
                 text: assetColumnNumber === null ? "" : String(assetColumnNumber),
-                left: ROW_HEADER_WIDTH,
+                left: geometry.offsets.get(ASSET_COLUMN_PROP) ?? ROW_HEADER_WIDTH,
                 width: assetWidth,
                 height: heightOf(ASSET_COLUMN_PROP),
                 filterColumn: ASSET_COLUMN_PROP,
                 label: "Предприятие",
-                pinned: true,
+                pinned: assetPinned,
             },
         ];
         for (const field of displayFields) {
+            // The synthetic row-type column has its own pinned number cell.
+            if (field.dbName === "__row_type") continue;
             const left = geometry.offsets.get(field.dbName);
             if (left === undefined) continue;
             // Every column carries a strip number now, the audit trio included.
@@ -728,8 +802,12 @@ function RenovationGridInner(
         return cells;
     }, [
         assetColumnNumber,
+        assetPinned,
         assetWidth,
         displayFields,
+        rowTypeField,
+        rowTypePinned,
+        rowTypeWidth,
         fieldWidth,
         geometry.offsets,
         pinnedFieldKeys,
@@ -840,10 +918,28 @@ function RenovationGridInner(
             }
         }
         cells.sort((a, b) => a.top - b.top || a.left - b.left);
+        const rowTypeField = visibleFields.find((field) => field.dbName === "__row_type");
+        const rowTypeWidth = rowTypeField ? widthOf(rowTypeField) : 0;
+        if (rowTypeField) {
+            cells.push({
+                id: "row-type",
+                text: rowTypeField.label,
+                left: geometry.offsets.get("__row_type") ?? ROW_HEADER_WIDTH,
+                top: 0,
+                width: rowTypeWidth,
+                height: headerHeight,
+                isTop: true,
+                level: 0,
+                fromPosition: 0,
+                toPosition: 1,
+                filterColumn: "__row_type",
+                pinned: rowTypePinned,
+            });
+        }
         cells.push({
             id: `asset:${ASSET_COLUMN_PROP}`,
             text: "Предприятие",
-            left: ROW_HEADER_WIDTH,
+            left: geometry.offsets.get(ASSET_COLUMN_PROP) ?? ROW_HEADER_WIDTH,
             top: 0,
             width: assetWidth,
             height: headerHeight,
@@ -854,7 +950,7 @@ function RenovationGridInner(
             fromPosition: assetPosition ?? 1,
             toPosition: (assetPosition ?? 1) + 1,
             filterColumn: ASSET_COLUMN_PROP,
-            pinned: true,
+            pinned: assetPinned,
         });
         if (showServiceColumns) {
             for (const column of SERVICE_COLUMNS) {
@@ -881,6 +977,7 @@ function RenovationGridInner(
         return cells;
     }, [
         assetPosition,
+        assetPinned,
         assetWidth,
         geometry.offsets,
         headerCells,
@@ -890,6 +987,9 @@ function RenovationGridInner(
         showServiceColumns,
         visibleFields,
         pinnedFieldKeys,
+        rowTypeField,
+        rowTypePinned,
+        rowTypeWidth,
         widthOf,
     ]);
 
@@ -959,7 +1059,7 @@ function RenovationGridInner(
             // until its chunk arrives — it has no row id and is not editable.
             if (row.__id === undefined) return false;
             // A pinned copy is a view-only snapshot of a row still in the plan.
-            if (row.__pinnedCopy === true) return false;
+            if (row.__pinnedCopy === true || row.__aggregate === true) return false;
             if (field.isCalculated || field.isReadOnly) return false;
             if (!editableFieldKeys.has(field.dbName)) return false;
             if (row.__rowState === "deleted") return false;
@@ -987,11 +1087,12 @@ function RenovationGridInner(
             size: assetWidth,
             minSize: MIN_COLUMN_WIDTH,
             maxSize: MAX_COLUMN_WIDTH,
-            // The asset identifies the row; it is always pinned to the left.
-            pin: "colPinStart",
+            // Pinned by default like every identity column, but unpin-able.
+            ...(assetPinned ? { pin: "colPinStart" as const } : {}),
             // The asset is fixed per row — rows are added through the fixed
             // add-row strip below the table, not through this column.
             readonly: true,
+            tree: true,
             cellProperties: ({ model }) => {
                 const row = model as RenovationGridRow;
                 const isSummary = row.__id === SUMMARY_ROW_ID;
@@ -1002,6 +1103,8 @@ function RenovationGridInner(
                         "report-cell--baseline-boundary":
                             baselineBoundary !== null && row.__position === baselineBoundary,
                         "renovation-grid__summary-cell": isSummary,
+                        "report-cell--calculated": row.__aggregate === true,
+                        "report-cell--aggregate": row.__aggregate === true,
                         "data-grid__pinned-copy": row.__pinnedCopy === true,
                     },
                     "data-row-id": row.__pinnedCopy ? row.__pinSourceId : undefined,
@@ -1009,170 +1112,184 @@ function RenovationGridInner(
                 };
             },
         };
-        return [
-            assetColumn,
-            ...displayFields.map((field, index) => {
-                const column: ColumnRegular = {
-                    prop: field.dbName,
-                    name: field.label,
-                    size: fieldWidth(field),
-                    minSize: MIN_COLUMN_WIDTH,
-                    maxSize: MAX_COLUMN_WIDTH,
-                    ...(pinnedFieldKeys.has(field.dbName) && { pin: "colPinStart" }),
-                    readonly: ({ model }) =>
-                        SERVICE_DB_NAMES.has(field.dbName)
-                            ? true
-                            : !editableCell(field, model as RenovationGridRow),
-                    cellProperties: ({ model }) => {
-                        const row = model as RenovationGridRow;
-                        const isSummary = row.__id === SUMMARY_ROW_ID;
-                        const canonicalKey = canonicalRenovationKey(row.__id, field.dbName);
-                        const remoteUser = remoteCellInfo.get(canonicalKey);
-                        const changed =
-                            row.__rowState === "changed" &&
-                            row.__changedFields.includes(field.dbName);
-                        const value = row[field.dbName];
-                        const empty =
-                            value === null ||
-                            value === undefined ||
-                            value === "" ||
-                            (Array.isArray(value) && value.length === 0);
-                        const calculated =
-                            field.isCalculated &&
-                            row.__rowState !== "deleted" &&
-                            !row.isPlaceholder;
-                        // The «Идентификационный код ремонта» (work_or_repair_code) is red when it's
-                        // incomplete — a component is missing (replaced with
-                        // <NULL>) or the code was never computed. Any other
-                        // field whose current value breaks a form rule (e.g. a
-                        // negative «Продолжительность, дни» = work_end_date − work_start_date)
-                        // is red too. The rule is re-evaluated against the value
-                        // being rendered NOW, so a recalculated cell turns red in
-                        // the same render as its new number instead of waiting
-                        // for the next server read; the backend's list adds what
-                        // this side cannot tell on its own.
-                        const invalid =
-                            calculated &&
-                            (field.dbName === "work_or_repair_code"
-                                ? (row.__missingComponents?.length ?? 0) > 0 ||
-                                  String(row.work_or_repair_code ?? "").includes(MISSING_COMPONENT)
-                                : breaksValueRules(field, value) ||
-                                  (row.__invalidFields?.includes(field.dbName) ?? false));
-                        return {
-                            className: {
-                                "report-cell": true,
-                                "report-cell--number": field.cellType === "number",
-                                "report-cell--readonly": SERVICE_DB_NAMES.has(field.dbName)
-                                    ? true
-                                    : !editableCell(field, row),
-                                "report-cell--remote-locked": Boolean(remoteUser),
-                                "report-cell--last-column": index === displayFields.length - 1,
-                                "report-cell--deleted": row.__rowState === "deleted",
-                                "report-cell--new": row.__rowState === "new" && !field.isCalculated,
-                                "report-cell--changed": changed && !field.isCalculated,
-                                "report-cell--calculated": calculated && !invalid,
-                                "report-cell--invalid": invalid,
-                                "report-cell--baseline-boundary":
-                                    baselineBoundary !== null &&
-                                    row.__position === baselineBoundary,
-                                "report-cell--selected": selectedRowIdSet.has(row.__id),
-                                "report-cell--empty":
-                                    row.__rowState !== "deleted" &&
-                                    row.__rowState !== "new" &&
-                                    !changed &&
-                                    !field.isCalculated &&
-                                    empty,
-                                "renovation-grid__summary-cell": isSummary,
-                                "renovation-grid__summary-cell--filled":
-                                    isSummary && typeof row[field.dbName] === "number",
-                                "data-grid__pinned-copy": row.__pinnedCopy === true,
-                            },
-                            "data-row-id": row.__pinnedCopy ? row.__pinSourceId : undefined,
-                            "data-pinned-copy": row.__pinnedCopy === true ? "true" : undefined,
-                            "data-remote-lock": remoteUser
-                                ? JSON.stringify({
-                                      name: remoteUser.name,
-                                      label: remoteUser.label ?? null,
-                                  })
-                                : undefined,
-                        };
-                    },
-                };
-                if (field.cellType === "number") {
-                    column.cellTemplate = numberTemplate(field.decimals);
-                }
-                if (field.cellType === "date") {
-                    column.cellTemplate = dateTemplate;
-                    column.editor = "date";
-                }
-                // The service «Время добавления»/«Время редактирования» columns
-                // carry full timestamps.
-                if (field.dbName === "updatedAt" || field.dbName === "createdAt") {
-                    column.cellTemplate = dateTimeTemplate;
-                }
-                if (field.cellType === "boolean") {
-                    // The same native checkbox as every other grid. The plan's
-                    // boolean fields are nullable (the form schema marks
-                    // `allowNull`): a NULL is an EMPTY cell — no box at all —
-                    // and the click cycle is пусто → Да → Нет → пусто, with a
-                    // click on the unchecked box clearing the value (the same
-                    // as Delete). No indeterminate state: only true/false show
-                    // a checkbox.
-                    column.cellTemplate = (h, props) => {
-                        const row = props.model as RenovationGridRow;
-                        const disabled = !editableCell(field, row);
-                        const allowsNull = field.allowNull !== false;
-                        const value =
-                            props.value === true ? true : props.value === false ? false : null;
-                        const next: boolean | null = allowsNull
-                            ? value === true
-                                ? false
-                                : value === false
-                                  ? null
-                                  : true
-                            : value !== true;
-                        if (allowsNull && value === null) {
-                            return h("label", {
-                                class: "report-cell__checkbox report-cell__checkbox--empty",
-                                "aria-label": field.label,
-                                onPointerDown: (event: PointerEvent) => event.stopPropagation(),
-                                onClick: (event: MouseEvent) => {
-                                    event.stopPropagation();
-                                    if (disabled) return;
-                                    commitBoolean(row.__id, field.dbName, true);
-                                },
-                            });
-                        }
-                        return h(
-                            "label",
-                            { class: "report-cell__checkbox" },
-                            h("input", {
-                                type: "checkbox",
-                                checked: value === true,
-                                disabled,
-                                ariaLabel: field.label,
-                                onPointerDown: (event: PointerEvent) => event.stopPropagation(),
-                                onClick: (event: MouseEvent) => {
-                                    event.stopPropagation();
-                                    if (disabled) return;
-                                    // Commit on CLICK with the native toggle
-                                    // cancelled: otherwise the browser flips the
-                                    // box first and a clearing click (false →
-                                    // пусто) flashes a checked box before the
-                                    // server round-trip empties the cell.
-                                    event.preventDefault();
-                                    commitBoolean(row.__id, field.dbName, next);
-                                },
-                            }),
-                        );
+        const fieldColumns = displayFields.map((field, index) => {
+            const column: ColumnRegular = {
+                prop: field.dbName,
+                name: field.label,
+                size: fieldWidth(field),
+                minSize: MIN_COLUMN_WIDTH,
+                maxSize: MAX_COLUMN_WIDTH,
+                ...(pinnedFieldKeys.has(field.dbName) && { pin: "colPinStart" }),
+                readonly: ({ model }) =>
+                    SERVICE_DB_NAMES.has(field.dbName)
+                        ? true
+                        : !editableCell(field, model as RenovationGridRow),
+                cellProperties: ({ model }) => {
+                    const row = model as RenovationGridRow;
+                    const isSummary = row.__id === SUMMARY_ROW_ID;
+                    const canonicalKey = canonicalRenovationKey(row.__id, field.dbName);
+                    const remoteUser = remoteCellInfo.get(canonicalKey);
+                    const changed =
+                        row.__rowState === "changed" && row.__changedFields.includes(field.dbName);
+                    const value = row[field.dbName];
+                    const empty =
+                        value === null ||
+                        value === undefined ||
+                        value === "" ||
+                        (Array.isArray(value) && value.length === 0);
+                    const calculated =
+                        field.isCalculated && row.__rowState !== "deleted" && !row.isPlaceholder;
+                    // The «Идентификационный код ремонта» (work_or_repair_code) is red when it's
+                    // incomplete — a component is missing (replaced with
+                    // <NULL>) or the code was never computed. Any other
+                    // field whose current value breaks a form rule (e.g. a
+                    // negative «Продолжительность, дни» = work_end_date − work_start_date)
+                    // is red too. The rule is re-evaluated against the value
+                    // being rendered NOW, so a recalculated cell turns red in
+                    // the same render as its new number instead of waiting
+                    // for the next server read; the backend's list adds what
+                    // this side cannot tell on its own.
+                    const invalid =
+                        calculated &&
+                        (field.dbName === "work_or_repair_code"
+                            ? (row.__missingComponents?.length ?? 0) > 0 ||
+                              String(row.work_or_repair_code ?? "").includes(MISSING_COMPONENT)
+                            : breaksValueRules(field, value) ||
+                              (row.__invalidFields?.includes(field.dbName) ?? false));
+                    return {
+                        className: {
+                            "report-cell": true,
+                            "report-cell--number": field.cellType === "number",
+                            "report-cell--readonly": SERVICE_DB_NAMES.has(field.dbName)
+                                ? true
+                                : !editableCell(field, row),
+                            "report-cell--remote-locked": Boolean(remoteUser),
+                            "report-cell--last-column": index === displayFields.length - 1,
+                            "report-cell--deleted": row.__rowState === "deleted",
+                            "report-cell--new": row.__rowState === "new" && !field.isCalculated,
+                            "report-cell--changed": changed && !field.isCalculated,
+                            "report-cell--calculated": calculated && !invalid,
+                            "report-cell--aggregate": row.__aggregate === true,
+                            "report-cell--invalid": invalid,
+                            "report-cell--baseline-boundary":
+                                baselineBoundary !== null && row.__position === baselineBoundary,
+                            "report-cell--selected": selectedRowIdSet.has(row.__id),
+                            "report-cell--empty":
+                                row.__rowState !== "deleted" &&
+                                row.__rowState !== "new" &&
+                                !changed &&
+                                !field.isCalculated &&
+                                empty,
+                            "renovation-grid__summary-cell": isSummary,
+                            "renovation-grid__summary-cell--filled":
+                                isSummary && typeof row[field.dbName] === "number",
+                            "data-grid__pinned-copy": row.__pinnedCopy === true,
+                        },
+                        "data-row-id": row.__pinnedCopy ? row.__pinSourceId : undefined,
+                        "data-pinned-copy": row.__pinnedCopy === true ? "true" : undefined,
+                        "data-remote-lock": remoteUser
+                            ? JSON.stringify({
+                                  name: remoteUser.name,
+                                  label: remoteUser.label ?? null,
+                              })
+                            : undefined,
                     };
-                }
-                if (field.cellType === "reference") {
-                    column.editor = "reference";
-                    column.source = catalogLabelsByField.get(field.dbName) ?? [""];
-                }
-                return column;
-            }),
+                },
+            };
+            if (field.cellType === "number") {
+                column.cellTemplate = numberTemplate(field.decimals);
+            }
+            if (field.cellType === "date") {
+                column.cellTemplate = dateTemplate;
+                column.editor = "date";
+            }
+            // The service «Время добавления»/«Время редактирования» columns
+            // carry full timestamps.
+            if (field.dbName === "updatedAt" || field.dbName === "createdAt") {
+                column.cellTemplate = dateTimeTemplate;
+            }
+            // The virtual row-type column owns the second collapse control.
+            // Its pin follows the user overrides, like every other column.
+            if (field.dbName === "__row_type") column.tree = true;
+            if (field.cellType === "boolean") {
+                // The same native checkbox as every other grid. The plan's
+                // boolean fields are nullable (the form schema marks
+                // `allowNull`): a NULL is an EMPTY cell — no box at all —
+                // and the click cycle is пусто → Да → Нет → пусто, with a
+                // click on the unchecked box clearing the value (the same
+                // as Delete). No indeterminate state: only true/false show
+                // a checkbox.
+                column.cellTemplate = (h, props) => {
+                    const row = props.model as RenovationGridRow;
+                    const disabled = !editableCell(field, row);
+                    const allowsNull = field.allowNull !== false;
+                    const value =
+                        props.value === true ? true : props.value === false ? false : null;
+                    const next: boolean | null = allowsNull
+                        ? value === true
+                            ? false
+                            : value === false
+                              ? null
+                              : true
+                        : value !== true;
+                    if (allowsNull && value === null) {
+                        return h("label", {
+                            class: "report-cell__checkbox report-cell__checkbox--empty",
+                            "aria-label": field.label,
+                            onPointerDown: (event: PointerEvent) => event.stopPropagation(),
+                            onClick: (event: MouseEvent) => {
+                                event.stopPropagation();
+                                if (disabled) return;
+                                commitBoolean(row.__id, field.dbName, true);
+                            },
+                        });
+                    }
+                    return h(
+                        "label",
+                        { class: "report-cell__checkbox" },
+                        h("input", {
+                            type: "checkbox",
+                            checked: value === true,
+                            disabled,
+                            ariaLabel: field.label,
+                            onPointerDown: (event: PointerEvent) => event.stopPropagation(),
+                            onClick: (event: MouseEvent) => {
+                                event.stopPropagation();
+                                if (disabled) return;
+                                // Commit on CLICK with the native toggle
+                                // cancelled: otherwise the browser flips the
+                                // box first and a clearing click (false →
+                                // пусто) flashes a checked box before the
+                                // server round-trip empties the cell.
+                                event.preventDefault();
+                                commitBoolean(row.__id, field.dbName, next);
+                            },
+                        }),
+                    );
+                };
+            }
+            if (field.cellType === "reference") {
+                column.editor = "reference";
+                column.source = catalogLabelsByField.get(field.dbName) ?? [""];
+            }
+            return column;
+        });
+        // «Тип строки» (form position 0) and «Предприятие» (1) lead the grid,
+        // following the same pin overrides as every other column.
+        const rowTypeColumn = fieldColumns.find((column) => column.prop === "__row_type");
+        if (rowTypePinned && rowTypeColumn) rowTypeColumn.pin = "colPinStart";
+        const formColumns = fieldColumns.filter((column) => column.prop !== "__row_type");
+        const rowTypeLead = rowTypeColumn && rowTypePinned ? [rowTypeColumn] : [];
+        const assetLead = assetPinned ? [assetColumn] : [];
+        const rowTypeTail = rowTypeColumn && !rowTypePinned ? [rowTypeColumn] : [];
+        const assetTail = assetPinned ? [] : [assetColumn];
+        return [
+            ...rowTypeLead,
+            ...assetLead,
+            ...formColumns.filter((column) => pinnedFieldKeys.has(String(column.prop ?? ""))),
+            ...rowTypeTail,
+            ...assetTail,
+            ...formColumns.filter((column) => !pinnedFieldKeys.has(String(column.prop ?? ""))),
         ];
         // `selectionEpoch` is deliberate: Ctrl+A bumps it only to force this
         // rebuild, since the selection overlay does not repaint from a store
@@ -1180,6 +1297,7 @@ function RenovationGridInner(
         // rebuild, even though the memo does not read it.
         // oxlint-disable-next-line react-hooks/exhaustive-deps
     }, [
+        assetPinned,
         assetWidth,
         baselineBoundary,
         catalogLabelsByField,
@@ -1190,6 +1308,7 @@ function RenovationGridInner(
         onCommitFailed,
         pinnedFieldKeys,
         remoteCellInfo,
+        rowTypePinned,
         selectedRowIdSet,
         // `selectionEpoch` is not read here — Ctrl+A bumps it purely to force
         // this rebuild (the selection overlay does not repaint otherwise).
@@ -1287,14 +1406,14 @@ function RenovationGridInner(
             columnMenuItems({
                 targets,
                 level,
-                pinnedKeys: pinnedFieldKeys,
+                pinnedKeys: menuPinnedKeys,
                 service,
                 onHide: hideFieldTargets,
                 onPin: (fields) => setFieldsPinned(fields, true),
                 onUnpin: (fields) => setFieldsPinned(fields, false),
                 onHideService: () => onShowServiceColumnsChange?.(false),
             }),
-        [hideFieldTargets, onShowServiceColumnsChange, pinnedFieldKeys, setFieldsPinned],
+        [hideFieldTargets, menuPinnedKeys, onShowServiceColumnsChange, setFieldsPinned],
     );
 
     /** Right-click on a header cell: a leaf acts on one field, a band on all. */
@@ -1309,7 +1428,6 @@ function RenovationGridInner(
                 filterColumn?: string | undefined;
             },
         ) => {
-            if (cell.id.startsWith("asset:")) return;
             event.preventDefault();
             event.stopPropagation();
             if (cell.id.startsWith("service:")) {
@@ -1347,6 +1465,13 @@ function RenovationGridInner(
             if (SERVICE_DB_NAMES.has(column)) {
                 if (!onShowServiceColumnsChange) return;
                 const items = columnMenu([], 0, true);
+                if (items.length === 0) return;
+                setGridMenuOpen(true);
+                setGridMenu({ x: event.clientX, y: event.clientY, items });
+                return;
+            }
+            if (column === ASSET_COLUMN_PROP || column === "__row_type") {
+                const items = columnMenu([column], 0);
                 if (items.length === 0) return;
                 setGridMenuOpen(true);
                 setGridMenu({ x: event.clientX, y: event.clientY, items });
@@ -1708,6 +1833,9 @@ function RenovationGridInner(
     loadRowsRef.current = loadRows;
     const onLoadedRowsChangeRef = useRef(onLoadedRowsChange);
     onLoadedRowsChangeRef.current = onLoadedRowsChange;
+    const refreshTreeRef = useRef<(() => Promise<void>) | null>(null);
+    const treeRefreshedRef = useRef("");
+    const treeExpandedRef = useRef(false);
     const onCenterPositionChangeRef = useRef(onCenterPositionChange);
     onCenterPositionChangeRef.current = onCenterPositionChange;
     /**
@@ -2181,6 +2309,14 @@ function RenovationGridInner(
             rows.push(row);
         }
         onLoadedRowsChangeRef.current?.(rows);
+        // InfinityScrollPlugin owns `source`, so the tree plugin's source
+        // watcher never sees a replacement chunk. Project explicitly once per
+        // distinct window; the guard stops the resulting re-render looping.
+        const firstId = rows[0]?.__id ?? "";
+        if (treeRefreshedRef.current !== firstId) {
+            treeRefreshedRef.current = firstId;
+            void refreshTreeRef.current?.();
+        }
         return rows.length;
     }, [gridAdapter]);
 
@@ -3065,6 +3201,25 @@ function RenovationGridInner(
         };
     }, [endLevelResize, endResize]);
 
+    const refreshTree = useCallback(async () => {
+        const grid = gridRef.current;
+        if (!grid) return;
+        const plugins = await grid.getPlugins();
+        const tree = plugins.find(
+            (plugin): plugin is TreeDataPlugin => plugin instanceof TreeDataPlugin,
+        );
+        if (!tree) return;
+        // The manual projection (InfinityScrollPlugin owns `source`) does not
+        // apply `expandAll` from the config; do it once, then preserve the
+        // user's collapsed groups across later chunk refreshes.
+        if (!treeExpandedRef.current) {
+            treeExpandedRef.current = true;
+            tree.expandAll();
+        }
+        await tree.updateTree("rgRow");
+    }, []);
+    refreshTreeRef.current = refreshTree;
+
     useImperativeHandle(
         forwardedRef,
         () => ({
@@ -3073,6 +3228,7 @@ function RenovationGridInner(
             pasteIntoSelection: () => void pasteIntoSelection(),
             getVisibleRowIds,
             getLoadedRows,
+            refreshTree,
             scrollToPosition: scrollToPlanPosition,
             scrollToColumn: scrollToPlanColumn,
             resetColumnWidths: resetWidths,
@@ -3083,6 +3239,7 @@ function RenovationGridInner(
             getLoadedRows,
             getVisibleRowIds,
             pasteIntoSelection,
+            refreshTree,
             resetWidths,
             scrollToPlanColumn,
             scrollToPlanPosition,
@@ -3129,11 +3286,23 @@ function RenovationGridInner(
                 pinned,
             });
         };
-        push(ASSET_COLUMN_PROP, ROW_HEADER_WIDTH + assetWidth, true);
-        for (let i = 0; i < displayFields.length - 1; i += 1) {
-            const field = displayFields[i];
-            if (!field) continue;
-            if (SERVICE_DB_NAMES.has(field.dbName)) continue;
+        if (rowTypeField) {
+            push(
+                "__row_type",
+                (geometry.offsets.get("__row_type") ?? 0) + rowTypeWidth,
+                rowTypePinned,
+            );
+        }
+        push(
+            ASSET_COLUMN_PROP,
+            (geometry.offsets.get(ASSET_COLUMN_PROP) ?? 0) + assetWidth,
+            assetPinned,
+        );
+        const formFields = displayFields.filter(
+            (field) => field.dbName !== "__row_type" && !SERVICE_DB_NAMES.has(field.dbName),
+        );
+        for (let i = 0; i < formFields.length - 1; i += 1) {
+            const field = formFields[i]!;
             push(
                 field.dbName,
                 (geometry.offsets.get(field.dbName) ?? 0) + fieldWidth(field),
@@ -3142,6 +3311,7 @@ function RenovationGridInner(
         }
         return result;
     }, [
+        assetPinned,
         assetWidth,
         displayFields,
         fieldWidth,
@@ -3150,6 +3320,9 @@ function RenovationGridInner(
         overlayCells,
         overlayHeight,
         pinnedFieldKeys,
+        rowTypeField,
+        rowTypePinned,
+        rowTypeWidth,
         summaryHeight,
     ]);
 
@@ -3862,7 +4035,8 @@ function RenovationGridInner(
                     columns={columns}
                     // The plugin owns `source` (a sparse array of `total` slots
                     // filled chunk by chunk); `infinityScroll` is its config.
-                    plugins={[InfinityScrollPlugin]}
+                    plugins={[InfinityScrollPlugin, TreeDataPlugin]}
+                    tree={PLAN_TREE_CONFIG}
                     infinityScroll={infinityScroll}
                     // Commit a typed value when focus leaves the cell, not just
                     // on Enter/Tab — same contract as the shared DataGrid.

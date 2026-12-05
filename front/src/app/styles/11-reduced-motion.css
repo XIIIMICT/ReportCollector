@@ -26,7 +26,7 @@
     .report-header__title,
     .grid-header-menu__popover[data-entering],
     .grid-header-menu__popover[data-exiting],
-    .data-grid .tree-toggle::before,
+    revo-grid .rv-tree-cell .tree-toggle::before,
     .data-grid revogr-header .header-rgRow,
     .data-grid revogr-header .group-rgRow,
     .data-grid revogr-header .rgHeaderCell {

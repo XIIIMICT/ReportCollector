@@ -41,6 +41,22 @@ export type RenovationPlanRows = {
     anchorOffset: number | null;
 };
 
+/** Read-only virtual row aggregating a whole plan group. */
+export type RenovationAggregateRow = {
+    id: string;
+    groupKey: string;
+    count: number;
+    values: Record<string, string | number | boolean>;
+};
+
+/** Aggregates are computed over the whole plan, independent of filters. */
+export async function getRenovationAggregateRows(
+    planId?: string,
+): Promise<RenovationAggregateRow[]> {
+    const query = planId ? `?plan_id=${encodeURIComponent(planId)}` : "";
+    return requestJson(`/api/renovation/plan/aggregate-rows${query}`);
+}
+
 export async function getRenovationMeta(): Promise<RenovationMeta> {
     return requestJson("/api/renovation/meta");
 }

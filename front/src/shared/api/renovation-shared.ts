@@ -357,6 +357,8 @@ export type RenovationPlanRow = {
     updatedAt: string;
     updatedBy: string;
     values: Record<string, string | number | boolean | null>;
+    /** Composite key of the virtual aggregate row this detail belongs to. */
+    groupKey?: string | null;
     renovationId: string | null;
     missingComponents: string[];
     /** Fields whose stored value breaks a form rule (red highlight). */

@@ -338,9 +338,10 @@ def _row_xml(
     formulas = layout.formulas
     column_by_field = layout.column_by_field
     row_text = str(row_number)
+    asset_column = layout.column_by_field.get(_ASSET_FIELD, 1)
     xml = [
         f'<row r="{row_number}">',
-        xlsx_stream.text_cell_xml(f"{letters[1]}{row_number}", asset_name),
+        xlsx_stream.text_cell_xml(f"{letters[asset_column]}{row_number}", asset_name),
     ]
     # Every kept field gets a cell when it has a value, so a reader sees the
     # full column set even when a value (often a derived field whose inputs are
@@ -352,7 +353,12 @@ def _row_xml(
         if value is None:
             continue
         if meta.cell_type == "reference":
-            display_value = reference_labels.get(UUID(str(value)))
+            # Detail rows carry a UUID; virtual aggregate rows carry an already
+            # resolved, comma-joined label. Both must render as text.
+            try:
+                display_value = reference_labels.get(UUID(str(value)))
+            except ValueError:
+                display_value = str(value)
             if display_value is None:
                 continue
             value = display_value
@@ -535,6 +541,10 @@ def _header_matrix(
                 continue
             first_column, _ = clipped
             matrix[start_row - 1][first_column - 1] = cell.text
+    # Synthetic columns have no workbook header cell: label them directly.
+    for meta in fields:
+        if meta.db_name == "__row_type":
+            matrix[0][column_by_field[meta.db_name] - 1] = meta.label
     return matrix
 
 

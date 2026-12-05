@@ -20,10 +20,12 @@ from src.renovation.constants import RENOVATION_PROJECT_KEY
 from src.renovation.plan import (
     RPlanState,
 )
+from src.renovation.plan_aggregates import read_plan_aggregates
 from src.renovation.plan_reads import PlanFullReadTooLargeError
 from src.renovation.schemas import (
     PLAN_FULL_READ_ERROR_MESSAGE,
     PlanFullReadTooLargeDetail,
+    RenovationAggregateRowRead,
     RenovationDiffRead,
     RenovationFacetsRead,
     RenovationMetaRead,
@@ -186,6 +188,27 @@ async def get_renovation_plan_rows(
     # same JSON in one pass (~36% faster on a 100-row window). `response_model`
     # still drives the OpenAPI schema and still validates the return value.
     return Response(content=PLAN_ROWS_JSON.dump_json(page), media_type="application/json")
+
+
+@router.get("/plan/aggregate-rows", response_model=list[RenovationAggregateRowRead])
+async def get_renovation_aggregate_rows(
+    session: SessionDependency,
+    access: AccessDependency,
+    plan_id: Annotated[UUID | None, Query()] = None,
+    state: Annotated[RPlanState | None, Query()] = None,
+) -> list[RenovationAggregateRowRead]:
+    """
+    Virtual aggregate rows over the WHOLE plan, independent of filters/sorting.
+
+    Grouped by form columns 10 (process position), 11 (inventory number) and
+    16 (work category). Read-only: never journaled, edited or leased.
+    """
+    return await read_plan_aggregates(
+        session,
+        access.assets,
+        plan_id=plan_id,
+        state=state if state is not None else RPlanState.WORKING,
+    )
 
 
 @router.get(

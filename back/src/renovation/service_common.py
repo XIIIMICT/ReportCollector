@@ -59,7 +59,7 @@ class RenovationPlanStateError(ValueError):
 # Typical error messages (module constants + factories — project style).
 # col_002 (asset) has no row column: the asset comes from the row's
 # asset_id (a virtual field; read-only).
-_VIRTUAL_FIELDS = frozenset({"col_002"})
+_VIRTUAL_FIELDS = frozenset({"col_002", "__row_type"})
 
 # The audit trio the plan grid shows when «Показать служебные столбцы» is on.
 # They are NOT form fields (no `col_*` column, no cell type in the workbook), but
@@ -200,6 +200,15 @@ async def _baseline_boundary(session: AsyncSession) -> int | None:
     return int(max_position) if max_position is not None else None
 
 
+def plan_row_group_key(
+    process_position: str | None,
+    inventory_number: str | None,
+    work_category_id: str | None,
+) -> str:
+    """Stable composite key of the virtual aggregate row for a plan detail."""
+    return "\u0001".join((process_position or "", inventory_number or "", work_category_id or ""))
+
+
 def _plan_row_read(
     row: RenovationPlanRow,
     asset: RAsset | None,
@@ -208,8 +217,15 @@ def _plan_row_read(
     values: dict[str, str | float | bool | date | None] = {}
     for meta in field_metas():
         if meta.db_name in _VIRTUAL_FIELDS:
-            # The synthetic «Предприятие» column is blank until an asset is chosen.
-            values[meta.db_name] = asset.name if asset is not None else ""
+            # The synthetic «Предприятие» column is blank until an asset is chosen;
+            # every real row is an ordinary row (aggregates are built separately).
+            values[meta.db_name] = (
+                asset.name
+                if asset is not None and meta.db_name == "col_002"
+                else "Обычная"
+                if meta.db_name == "__row_type"
+                else ""
+            )
             continue
         value = getattr(row, meta.db_name)
         if value is None:
@@ -241,6 +257,11 @@ def _plan_row_read(
         updatedAt=row.updated_at,
         updatedBy=row.updated_by,
         values=values,
+        groupKey=plan_row_group_key(
+            row.process_position,
+            row.inventory_number,
+            str(row.work_category_id) if row.work_category_id is not None else None,
+        ),
         renovationId=renovation_id,
         missingComponents=list(missing),
         invalidFields=_row_rule_violations(row, label_map),

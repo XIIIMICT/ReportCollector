@@ -40,7 +40,9 @@ from src.renovation.service_common import (
 
 from .plan_queries import _plan_by_state
 
-_CALCULATED_METAS: tuple[RenovationFieldMeta, ...] = tuple(meta for meta in field_metas() if meta.is_calculated)
+_CALCULATED_METAS: tuple[RenovationFieldMeta, ...] = tuple(
+    meta for meta in field_metas() if meta.is_calculated and meta.db_name not in _VIRTUAL_FIELDS
+)
 # work_or_repair_code (the renovation ID) is derived by `_renovation_id_input`, not by the
 # formula engine; `_materialize_row` leaves it to the caller.
 _FORMULA_METAS: tuple[RenovationFieldMeta, ...] = tuple(

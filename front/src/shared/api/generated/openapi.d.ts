@@ -2191,6 +2191,21 @@ export interface RawMaterialsMetaRead {
 }
 
 /**
+ * RenovationAggregateRowRead
+ * One read-only virtual row aggregating a whole plan group.
+ */
+export interface RenovationAggregateRowRead {
+    /** Count */
+    count: number;
+    /** Groupkey */
+    groupKey: string;
+    /** Id */
+    id: string;
+    /** Values */
+    values: Record<string, string | number | boolean>;
+}
+
+/**
  * RenovationApproveRead
  * Approve result: the archived plan and the new working copy.
  */
@@ -2954,6 +2969,8 @@ export interface RenovationPlanRowRead {
      * @format date-time
      */
     createdAt: string;
+    /** Groupkey */
+    groupKey?: string | null;
     /**
      * Id
      * @format uuid
