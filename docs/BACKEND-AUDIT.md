@@ -201,6 +201,10 @@ is the only source, or (b) add a second stream handler at INFO (respecting
 `JsonFormatter`) so `docker logs` works — owner's choice, §11. Option (a) is a
 docs-only change; option (b) doubles log volume on stdout.
 
+**Status: fixed (option a, owner decision).** `docs/COLLAB.md` now points
+diagnostics at `LOG_FILE`/Loki and explains why `docker logs rc-back` has no
+application events. No stream handler was added; stdout volume is unchanged.
+
 ---
 
 ## 2. Collaboration (`collab/ws.py`, `store.py`, `undo.py`, `access.py`, `journal.py`, `outbox.py`)
@@ -560,6 +564,10 @@ content flush the queue (`QueueListener` with `respect_handler_level=False`,
 and a flush hook or `queue.join()` in teardown). Guard:
 `tests/test_log_privacy.py` (AST sentinels must still pass — the formatter is
 untouched), `tests/test_observability.py`.
+
+**Status: accepted as-is (owner decision).** The owner chose file + Loki over
+a stdout handler, so no QueueHandler/QueueListener was added and stdout volume
+is unchanged. `docs/COLLAB.md` records where application events are read.
 
 ### B-OBS-3 (P3, recorded) — Child-process metrics stay outside the registry
 

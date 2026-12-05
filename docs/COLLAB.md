@@ -162,7 +162,7 @@ The client maintains `ownedLeases` (Set) and **must remove keys on release** —
   - `collab.ws_identity_rejected` → broken signature/expired ticket (usually after a rebuild with a different `AUTH_SECRET`).
   - `collab.ws_access_rejected` → the user has no access to the project.
   - `ERR_CONNECTION_REFUSED` → nginx doesn't proxy `/api/ws/` or back isn't listening; `ERR_SSL_PROTOCOL_ERROR` → WS goes to the wrong port (not through nginx TLS).
-- Diagnostics: `docker logs rc-back --since 30m 2>&1 | grep "collab.ws"`.
+- Diagnostics: structured `collab.ws_*` events go to `LOG_FILE` on the persistent volume and to Loki via Alloy, **not** to container stdout. Query Grafana/Loki with `{app="reportcollector", env="<LOG_ENV>"} |= "collab.ws"` (locally: grep the mounted log file, e.g. `docker exec rc-back sh -c 'grep "collab.ws" "$LOG_FILE" | tail -100'`). `docker logs rc-back` carries only container/runtime output, so the old grep there returns nothing.
 
 `101 Switching Protocols` in the browser Network panel is the successful
 WebSocket handshake. The meaningful failure is the later close code. The
