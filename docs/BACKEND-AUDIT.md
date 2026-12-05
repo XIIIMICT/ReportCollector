@@ -447,6 +447,12 @@ audit confirms the consumers are absent.
 **Guard.** `tests/test_durable_exports.py`, `tests/test_export.py`,
 `tests/test_export_jobs.py`; full suite.
 
+**Status: fixed.** The in-memory manager, table spec, generic table generator
+and `export_table_or_job` are gone; the legacy test file was removed and the
+remaining importers use `job_contracts`. `docs/TODO.md` and
+`docs/ARCHITECTURE.md` now state that every export is inline or a durable
+query job. Guard: durable/export/log-privacy tests (41 passed).
+
 ### B-JOBS-2 (P2) — Growing-download streamer reopens the artifact file per chunk
 
 **Evidence.** `src/common/durable_exports.py:306-311`

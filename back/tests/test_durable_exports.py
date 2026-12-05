@@ -11,7 +11,8 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from src.auth.models import utc_now
 from src.common.durable_exports import DurableExportManager
-from src.common.export_jobs import ExportQueueFullError, final_path, part_path
+from src.common.export_jobs import final_path, part_path
+from src.common.job_contracts import ExportQueueFullError
 from src.common.job_models import DataJob
 from src.common.job_repository import JobRepository
 from src.renovation.export_jobs import ExportJobSpec
