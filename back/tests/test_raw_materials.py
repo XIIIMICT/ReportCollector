@@ -167,8 +167,11 @@ async def test_admin_reads_delivery_bases_dictionary(client) -> None:
 
 
 async def test_admin_reads_users_dictionary(client) -> None:
-    # The login (upsert) stamps last_authenticated_at; the admin row then carries it.
-    login = await client.get("/api/me", headers=signed_identity_headers(**admin_headers()))
+    # A real authentication event (first project access) stamps login time;
+    # GET /me alone is read-only and must not change it.
+    login = await client.post(
+        "/api/me/projects/raw_materials/request-access", headers=signed_identity_headers(**admin_headers())
+    )
     assert login.status_code == 200
 
     response = await client.get("/api/raw-materials/users", headers=signed_identity_headers(**admin_headers()))

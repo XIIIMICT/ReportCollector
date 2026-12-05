@@ -46,6 +46,20 @@ async def test_local_login_sets_first_password(client, db_session) -> None:
     assert verify_password(PASSWORD, user.password_hash)
 
 
+async def test_local_login_stamps_last_authenticated_at(client, db_session) -> None:
+    """A real authentication event still stamps the login time (B-AUTH-1)."""
+    user = (await db_session.exec(select(User).where(col(User.email) == ADMIN_EMAIL))).one()
+    user.password_hash = hash_password(PASSWORD)
+    await db_session.commit()
+    assert user.last_authenticated_at is None
+
+    response = await client.post(LOGIN_URL, json={"email": ADMIN_EMAIL, "password": PASSWORD})
+
+    assert response.status_code == 200
+    await db_session.refresh(user)
+    assert user.last_authenticated_at is not None
+
+
 async def test_local_login_wrong_password(client, db_session) -> None:
     user = (await db_session.exec(select(User).where(col(User.email) == ADMIN_EMAIL))).one()
     user.password_hash = hash_password(PASSWORD)

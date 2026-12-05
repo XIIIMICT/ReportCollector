@@ -685,6 +685,21 @@ writes (assert via the session's connection event counter or by checking
 `updated_at`/`last_authenticated_at` stay unchanged); all `test_auth_scenario.py`
 cases stay green.
 
+**Status: fixed.** `upsert_current_user` now computes `needs_write` and, on a
+`create=False` read with unchanged identity claims, returns the fetched user
+without `session.add`/`flush`/`commit` — no `UPDATE app_users` on repeated
+`/me`. Claims are still refreshed when they genuinely change (blocked-user
+detection preserved), and `last_authenticated_at` is stamped only on real
+authentication events (`create=True`: local login, first project access);
+the Keycloak callback itself performs no DB write. `GET /me` still emits SQL
+SELECTs for identity/access, but no write. Guards:
+`tests/test_auth_scenario.py::test_me_is_read_only_for_existing_users`
+spies on `before_cursor_execute` and fails on any DML against `app_users`
+while two consecutive `/me` calls run; `tests/test_local_login.py::test_local_login_stamps_last_authenticated_at`
+pins that the real login path still stamps the time. The stale
+`test_admin_reads_users_dictionary` assumption was updated to trigger a real
+auth event before asserting the timestamp.
+
 ### B-AUTH-2 (P3) — Case-insensitive lookups against a case-sensitive index
 
 **Evidence.** `src/auth/service.py:312` and `:589` filter
