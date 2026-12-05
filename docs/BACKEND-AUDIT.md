@@ -178,6 +178,10 @@ bug this validator exists to prevent; the comma path silently reintroduces it.
 afterward. Guard: a unit case in `tests/test_config.py` for
 `"https://a/, https://b"` → `["https://a", "https://b"]`.
 
+**Status: fixed.** One validator parses JSON/comma input and then strips
+slashes from every origin; `tests/test_config.py` covers both env forms and
+`docs/ARCHITECTURE.md` records the contract.
+
 ### B-CORE-5 (P3) — Structured app events never reach container stdout
 
 **Evidence.** `configure_application_logging` (`src/app_logging.py:147-180`)

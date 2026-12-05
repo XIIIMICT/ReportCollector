@@ -69,25 +69,6 @@ class Settings(BaseSettings):
         default_factory=lambda: ["http://localhost:5000", "http://127.0.0.1:5000"]
     )
 
-    @field_validator("backend_cors_origins", mode="before")
-    @classmethod
-    def _normalize_cors_origins(cls, value: object) -> object:
-        """
-        Strip the trailing slash from origins.
-
-        The browser never sends a slash in Origin, while the user may write
-        AUTH_APP_ORIGIN (which compose derives the list from) with a slash —
-        otherwise the WS/HTTP handshake is wrongly rejected.
-        """
-        if isinstance(value, str):
-            try:
-                value = json.loads(value)
-            except json.JSONDecodeError:
-                return value
-        if isinstance(value, list):
-            return [str(origin).rstrip("/") for origin in value]
-        return value
-
     @model_validator(mode="after")
     def validate_settings(self) -> Settings:
         if self.database_url is None:
@@ -117,14 +98,24 @@ class Settings(BaseSettings):
     @field_validator("backend_cors_origins", mode="before")
     @classmethod
     def parse_backend_cors_origins(cls, value: object) -> object:
-        if not isinstance(value, str):
-            return value
+        """
+        Parse env/list input, then strip trailing slashes from every origin.
 
-        stripped_value = value.strip()
-        if stripped_value.startswith("["):
-            return json.loads(stripped_value)
-
-        return [origin.strip() for origin in stripped_value.split(",") if origin.strip()]
+        The browser never sends a slash in Origin. Parsing first and normalizing
+        afterwards keeps the comma-separated form consistent with the JSON form.
+        """
+        if isinstance(value, str):
+            stripped = value.strip()
+            if stripped.startswith("["):
+                try:
+                    value = json.loads(stripped)
+                except json.JSONDecodeError:
+                    return value
+            else:
+                value = [origin.strip() for origin in stripped.split(",") if origin.strip()]
+        if isinstance(value, (list, tuple)):
+            return [str(origin).rstrip("/") for origin in value if str(origin).strip()]
+        return value
 
     @property
     def sqlalchemy_database_url(self) -> str:
