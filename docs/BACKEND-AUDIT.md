@@ -363,6 +363,10 @@ AS k ORDER BY key) SELECT pg_advisory_xact_lock(key) FROM ordered`.
 Behavioral no-op; guard is `tests/test_backend_guarantees.py` concurrency
 cases plus a comment in `docs/COLLAB.md` «lock semantics».
 
+**Status: fixed.** `lock_rows` uses an `ORDER BY`-sorted `MATERIALIZED` CTE; a
+SQL-text guard in `tests/test_backend_guarantees.py` pins the shape and
+`docs/COLLAB.md` records it.
+
 ### B-COLLAB-7 (P3) — Dead Valkey-side undo/cell-state API retained next to the PostgreSQL journal
 
 **Evidence.** Production code paths use `JournalStore` (PostgreSQL) for

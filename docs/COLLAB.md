@@ -184,8 +184,10 @@ is recorded by the collaboration logs/metrics for investigation.
   taken by normal cell edits, form-scoped Undo/redo, lease acquisition and the
   renovation/import writer; shared locks are compatible with each other, so the
   import gate does **not** serialize against edits. Edits additionally take
-  ordered exclusive row locks; dictionary mutations and lifecycle transitions
-  take an exclusive project gate. Lease ownership includes browser session.
+  ordered exclusive row locks (`lock_rows` uses an `ORDER BY`-sorted
+  `MATERIALIZED` CTE so the planner cannot reorder lock acquisition);
+  dictionary mutations and lifecycle transitions take an exclusive project
+  gate. Lease ownership includes browser session.
   A closed movement period rejects direct PATCH. Import-vs-edit conflicts are
   handled by the approved Gate A policy (form blocking), not by this gate —
   see docs/TODO.md and docs/ARCHITECTURE.md.

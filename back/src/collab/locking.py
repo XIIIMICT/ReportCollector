@@ -32,8 +32,9 @@ async def lock_rows(session: AsyncSession, keys: list[str]) -> None:
         with observe_phase("database_lock", "rows"):
             await (await session.connection()).execute(
                 text(
-                    "SELECT pg_advisory_xact_lock(key) FROM "
-                    "(SELECT key FROM unnest(CAST(:keys AS bigint[])) AS locks(key) ORDER BY key) AS ordered"
+                    "WITH ordered AS MATERIALIZED ("
+                    "SELECT key FROM unnest(CAST(:keys AS bigint[])) AS locks(key) ORDER BY key"
+                    ") SELECT pg_advisory_xact_lock(key) FROM ordered"
                 ),
                 {"keys": values},
             )
