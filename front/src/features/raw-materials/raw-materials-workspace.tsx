@@ -71,6 +71,7 @@ import {
 } from "@/shared/grid/grid-config";
 import { buildGridResetState } from "@/shared/grid/grid-reset-state";
 import type { GridViewStats } from "@/shared/grid/grid-types";
+import { sameGridViewStats } from "@/shared/grid/grid-view-stats";
 import {
     collaborationAvailableFor,
     undoAvailableFor,
@@ -1373,6 +1374,12 @@ export function RawMaterialsWorkspace({
         revealClass,
     } = useFullscreenPanels();
     const [gridStats, setGridStats] = useState<GridViewStats | null>(null);
+    // A fresh stats object is published on every grid event; keeping the old
+    // identity when the content is unchanged avoids re-rendering the whole
+    // workspace (see sameGridViewStats).
+    const handleGridStats = useCallback((state: GridViewStats) => {
+        setGridStats((current) => (sameGridViewStats(current, state) ? current : state));
+    }, []);
     // Completed cell/row selection of the current user, in the same format as
     // in the «На форме» tooltip (e.g. «Потребность / План, т», строки 3–5).
     // Reported by the grid itself (onSelectionChange), not via the presence
@@ -1845,7 +1852,7 @@ export function RawMaterialsWorkspace({
                     onApproveState={handleApproveState}
                     onArchiveState={handleArchiveState}
                     onFixed={handleFixed}
-                    onGridStatsChange={setGridStats}
+                    onGridStatsChange={handleGridStats}
                     onClipboardStateChange={handleClipboardActions}
                     onSelectionLabelChange={setSelectionLabel}
                     onSelectionDetailChange={setSelectionDetail}

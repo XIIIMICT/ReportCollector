@@ -63,6 +63,7 @@ import { useRemoteCellMaps } from "@/shared/collab/use-remote-cell-maps";
 import type { CollabCellChanged } from "@/shared/collab/ws-client";
 import { fieldFacetOrder } from "@/shared/grid/grid-config";
 import type { GridViewStats } from "@/shared/grid/grid-types";
+import { sameGridViewStats } from "@/shared/grid/grid-view-stats";
 import { useGridHiddenColumns } from "@/shared/grid/hidden-columns";
 import { useGridPinnedColumns } from "@/shared/grid/pinned-columns";
 import { collaborationAvailableFor, undoAvailableFor } from "@/shared/grid/section-policy";
@@ -768,6 +769,15 @@ export function RenovationWorkspace({
     // The dictionaries report their own stats: the plan's chunk-loaded numbers
     // must not stick in the footer after switching tabs.
     const [dictGridStats, setDictGridStats] = useState<GridViewStats | null>(null);
+    // A fresh stats object is published on every grid event; keeping the old
+    // identity when the content is unchanged avoids re-rendering the whole
+    // workspace (see sameGridViewStats).
+    const handleGridStats = useCallback((state: GridViewStats) => {
+        setGridStats((current) => (sameGridViewStats(current, state) ? current : state));
+    }, []);
+    const handleDictGridStats = useCallback((state: GridViewStats) => {
+        setDictGridStats((current) => (sameGridViewStats(current, state) ? current : state));
+    }, []);
     const [selection, setSelection] = useState<{
         label: string | null;
         detail: string | null;
@@ -2046,7 +2056,7 @@ export function RenovationWorkspace({
                                         onValidationError={gridWarnings.onValidationError}
                                         onPasteSkipped={gridWarnings.onPasteSkipped}
                                         onSelectionChange={handleSelectionChange}
-                                        onViewStatsChange={setGridStats}
+                                        onViewStatsChange={handleGridStats}
                                         onClipboardStateChange={handleClipboardState}
                                         onLoadedRowsChange={handleLoadedRowsChange}
                                         onCenterPositionChange={handleCenterPositionChange}
@@ -2143,7 +2153,7 @@ export function RenovationWorkspace({
                             }}
                             onAssetsChanged={refreshMeta}
                             onSelectionLabelChange={setDictSelectionLabel}
-                            onGridStatsChange={setDictGridStats}
+                            onGridStatsChange={handleDictGridStats}
                         />
                     )}
                 </div>
