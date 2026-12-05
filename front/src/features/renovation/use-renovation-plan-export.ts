@@ -3,6 +3,7 @@
 import { toast } from "@heroui/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { pollJobUntilTerminal } from "@/shared/api/job-polling";
 import {
     cancelRenovationExportJob,
     getRenovationExportJob,
@@ -29,11 +30,8 @@ export function useRenovationPlanExport(onError?: (reason: unknown) => boolean):
     const [activeId, setActiveId] = useState<string | null>(null);
     const activeRef = useRef<string | null>(null);
     const pollRef = useRef<AbortController | null>(null);
-    const timerRef = useRef<number | null>(null);
 
     const end = useCallback(() => {
-        if (timerRef.current !== null) window.clearTimeout(timerRef.current);
-        timerRef.current = null;
         pollRef.current = null;
         activeRef.current = null;
         setActiveId(null);
@@ -60,43 +58,37 @@ export function useRenovationPlanExport(onError?: (reason: unknown) => boolean):
                         throw new Error(job.error ?? "Не удалось сформировать файл.");
                     activeRef.current = job.id;
                     setActiveId(job.id);
-                    pollRef.current = new AbortController();
-                    const poll = async (): Promise<void> => {
-                        try {
-                            const status = await getRenovationExportJob(job.id);
-                            if (status.status === "done") {
-                                triggerNativeDownload(
-                                    renovationExportJobFileUrl(job.id),
-                                    status.fileName,
-                                );
-                                toast.success("Файл выгружен", { description: status.fileName });
-                                end();
-                                return;
-                            }
-                            if (status.status === "failed") {
+                    const controller = new AbortController();
+                    pollRef.current = controller;
+                    void pollJobUntilTerminal(
+                        () => getRenovationExportJob(job.id),
+                        (status) => status.status === "done" || status.status === "failed",
+                        controller.signal,
+                        POLL_INTERVAL_MS,
+                    ).then((result) => {
+                        if (pollRef.current !== controller || result.kind === "aborted") return;
+                        if (result.kind === "error") {
+                            if (onError?.(result.reason) !== true) {
                                 toast.danger("Не удалось выгрузить файл", {
-                                    description: status.error ?? undefined,
+                                    description: errorMessage(result.reason),
                                 });
-                                end();
-                                return;
                             }
-                            timerRef.current = window.setTimeout(
-                                () => void poll(),
-                                POLL_INTERVAL_MS,
-                            );
-                        } catch (reason) {
-                            if (pollRef.current?.signal.aborted === true) return;
-                            if (onError?.(reason) === true) {
-                                end();
-                                return;
-                            }
-                            toast.danger("Не удалось выгрузить файл", {
-                                description: errorMessage(reason),
-                            });
                             end();
+                            return;
                         }
-                    };
-                    void poll();
+                        if (result.job.status === "done") {
+                            triggerNativeDownload(
+                                renovationExportJobFileUrl(job.id),
+                                result.job.fileName,
+                            );
+                            toast.success("Файл выгружен", { description: result.job.fileName });
+                        } else {
+                            toast.danger("Не удалось выгрузить файл", {
+                                description: result.job.error ?? undefined,
+                            });
+                        }
+                        end();
+                    });
                 } catch (reason) {
                     if (onError?.(reason) === true) {
                         end();
@@ -115,7 +107,6 @@ export function useRenovationPlanExport(onError?: (reason: unknown) => boolean):
     useEffect(
         () => () => {
             pollRef.current?.abort();
-            if (timerRef.current !== null) window.clearTimeout(timerRef.current);
         },
         [],
     );

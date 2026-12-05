@@ -11,6 +11,7 @@ import {
     requestJson,
     requestWrite,
 } from "@/shared/api/api-error";
+import { parseContentDispositionFileName } from "@/shared/api/download-filename";
 
 import type { RenovationColumnFilter, RenovationSortColumn } from "./renovation-shared";
 
@@ -56,24 +57,12 @@ export async function exportRenovationPlan(
     if (!response.ok) {
         throw await apiErrorFromResponse(response, `Запрос завершился ошибкой ${response.status}.`);
     }
-    const disposition = response.headers.get("Content-Disposition") ?? "";
-    // Prefer the RFC 5987 UTF-8 form — the plan name is Cyrillic and the bare
-    // `filename` carries only a percent-encoded copy the browser would save raw.
-    const star = /filename\*\s*=UTF-8''([^;]+)/i.exec(disposition);
-    const plain = /filename="?([^";]+)"?/.exec(disposition);
-    let fileName = "";
-    if (star?.[1]) {
-        try {
-            fileName = decodeURIComponent(star[1]);
-        } catch {
-            fileName = star[1];
-        }
-    } else if (plain?.[1]) {
-        fileName = plain[1];
-    }
     return {
         blob: await response.blob(),
-        fileName: fileName || "Пообъектный план — рабочая версия.xlsx",
+        fileName: parseContentDispositionFileName(
+            response,
+            "Пообъектный план — рабочая версия.xlsx",
+        ),
     };
 }
 
@@ -148,21 +137,8 @@ export async function downloadRenovationExportJob(jobId: string): Promise<Renova
     if (!response.ok) {
         throw await apiErrorFromResponse(response, `Запрос завершился ошибкой ${response.status}.`);
     }
-    const disposition = response.headers.get("Content-Disposition") ?? "";
-    const star = /filename\*\s*=UTF-8''([^;]+)/i.exec(disposition);
-    const plain = /filename="?([^";]+)"?/.exec(disposition);
-    let fileName = "";
-    if (star?.[1]) {
-        try {
-            fileName = decodeURIComponent(star[1]);
-        } catch {
-            fileName = star[1];
-        }
-    } else if (plain?.[1]) {
-        fileName = plain[1];
-    }
     return {
         blob: await response.blob(),
-        fileName: fileName || "Пообъектный план.xlsx",
+        fileName: parseContentDispositionFileName(response, "Пообъектный план.xlsx"),
     };
 }

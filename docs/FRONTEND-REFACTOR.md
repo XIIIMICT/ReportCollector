@@ -156,6 +156,42 @@ deferred: test-harness findings, DOM intrinsic attributes and compiler-generated
 cache guards. The only narrow exception is the extended `no-underscore-dangle`
 allow list in `front/oxlint.config.ts`; lint policy was not weakened.
 
+### `try`/`finally` bailout inventory (source of truth)
+
+React Compiler 1.0.0 does not lower `try`/`finally`; every component/hook
+containing one bails out as a whole, so its `react-perf` warnings are debt.
+The four files below are the complete set. The compiler verdict is static
+instrumentation (`CompileSuccess`/`CompileError` + skip ranges), not a
+benchmark; removing these does not by itself prove a speed-up.
+
+| File | Hook / function | What the `try` guards |
+|---|---|---|
+| `front/src/features/renovation/renovation-workspace.tsx` | `useCallback` that opens a scope (`~528`) | head read / scope probe, release of the held lease |
+| same | scope `loadRows` `useCallback` (`~684`) | paged row fetch, release of the requested scope lease |
+| same | `doCommit` `useCallback` (`~1275`) | `updateRenovationCells`, `setIsMutationPending(false)` in `finally` |
+| same | commit `useCallback` (`~1299`) | serialize on `pendingCommitRef`, clear it in `finally` |
+| same | reload effect async IIFE (`~1386`) | `getLoadedRows`, `cancelled` guard |
+| same | `deleteSelectedRow` (`~1463`), `addRow` (`~1479`), `runSubmit` (`~1495`), `runApprove` (`~1522`) | mutations, `setIsMutationPending(false)` in `finally` |
+| `front/src/features/raw-materials/raw-materials-workspace.tsx` | commit `async function` (`~742`) | serialize on `pendingCommitRef`, clear it in `finally` |
+| same | `doCommit` (`~751`), placeholder create (`~791`), `deleteRecords` (`~872`), `replaceRecord` (`~893`), `runApprove` (`~1027`), `loadSnapshotView` (`~1092`) | mutations / snapshot load, pending-flag reset in `finally` |
+| `front/src/shared/grid/data-grid.tsx` | commit-listener async IIFE (`~1664`) | placeholder patch commit, release of acquired cell leases in `finally` |
+| `front/src/features/renovation/renovation-grid.tsx` | `pinPlanRow` `useCallback` (`~1509`) | source-store read, release keys |
+| same | row-patch effect IIFE (`~1929`), two scroll-retry IIFEs (`~2031`, `~2162`) | source-store / scroll operations, release keys |
+| same | commit-listener async IIFE (`~2562`) | `onCommit`, release of acquired cell leases in `finally` |
+| same | remote-lock tooltip IIFE (`~3918`) | DOM attribute read, lock state reset |
+
+A future refactor must keep the `finally` release semantics (leases, pending
+flags, `pendingCommitRef` chaining). Keeping the guarded body in a hook or a
+nested function of the component does **not** restore compilation: the `try`
+still lives in the React function. Moving `try`/`finally` into a plain async
+helper in a non-React module and `await`ing it from the hook does restore
+compilation — a Babel probe with `babel-plugin-react-compiler@1.0.0` compiled a
+component with such a helper while leaving the same `try` inside a `useCallback`
+body untouched. That shape changes callback identity/ordering, so it needs
+RevoGrid-invariant tests. The table is a point-in-time `rg` snapshot, not a
+generated lint rule; re-run `rg -n 'try \{|finally \{'` over the four files
+before relying on the line numbers.
+
 ## Cross-project conventions (RC vs DocMasker)
 
 Shared: Next 16.4.6 / React 19.3.1 / HeroUI 3.2.8 / Tailwind 4.3.5 /

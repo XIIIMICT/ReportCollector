@@ -300,6 +300,28 @@ in that repo. The target-host drill, off-host backup destination and live
 - [ ] Replace repeated full-row snapshots/facet scans with revisioned/indexed
   structures; replace remote-map JSON fingerprints with stable collaboration
   revisions. Benchmark realistic row counts and 1k/10k remote cell markers.
+  - [ ] **Frontend audit 2026-12-05 — two findings left open deliberately.**
+    Both are RevoGrid collaboration hot paths. They were NOT changed in this
+    audit pass: the fixes need a prepared running stack (`KEYCLOAK_ENABLED=false`)
+    plus RevoGrid-invariant tests/fixtures, and no performance gain may be
+    claimed without the reproducible paired profiling in
+    `docs/FRONTEND-AUDIT.md` §11. Leave them deferred until that harness is
+    available.
+    - **Scoped-load fingerprint:** `renovationGridScopeKey`
+      (`front/src/features/renovation/renovation-workspace-view.ts`) serialises
+      the plan/asset/filters/sorting into a JSON string; `loadRows` in
+      `renovation-workspace.tsx` compares it by identity via `scopeKeyRef` to
+      discard stale chunks. A stable collaboration revision would replace the
+      fingerprint, but the latter requires a backend revision signal that does
+      not exist yet. Existing coverage: `renovation-workspace-view.test.ts`
+      asserts only that the key changes with each scope dimension — it does not
+      cover stale-chunk discarding. Any change must preserve chunk-0 reload on
+      scope switches and in-flight response rejection.
+    - **Live echo-guard / room identity:** the collaboration path that decides
+      whether an incoming cell change is this client's own echo. This is a keyed
+      RevoGrid hot path under the maintainer landmine
+      (`front/AGENTS.md` «Keyed hot paths stay keyed»); it must not be touched
+      without RevoGrid-invariant tests/fixtures and the browser harness.
   - [x] **Phase 2.2/2.4 — two verified grid hot paths indexed (2026-11-27).**
     Row-header copy no longer does `rows.find` per selected id (O(S·N) →
     O(N+S)), and the plan's `cell:changed` apply no longer scans every loaded

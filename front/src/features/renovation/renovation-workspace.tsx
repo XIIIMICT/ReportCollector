@@ -2,7 +2,6 @@
 
 import { toast } from "@heroui/react";
 import { CheckCircle, Send, Upload } from "iconoir-react";
-import { useTheme } from "next-themes";
 import {
     createElement,
     useCallback,
@@ -63,6 +62,7 @@ import { useRemoteCellMaps } from "@/shared/collab/use-remote-cell-maps";
 import type { CollabCellChanged } from "@/shared/collab/ws-client";
 import { fieldFacetOrder } from "@/shared/grid/grid-config";
 import type { GridViewStats } from "@/shared/grid/grid-types";
+import { sameGridViewStats } from "@/shared/grid/grid-view-stats";
 import { useGridHiddenColumns } from "@/shared/grid/hidden-columns";
 import { useGridPinnedColumns } from "@/shared/grid/pinned-columns";
 import { collaborationAvailableFor, undoAvailableFor } from "@/shared/grid/section-policy";
@@ -76,6 +76,7 @@ import {
     type StoredSortColumn,
     writeStoredFilters,
 } from "@/shared/grid/use-grid-column-filters";
+import { useApplySavedThemeOnMount } from "@/shared/hooks/use-apply-saved-theme";
 import { useAsyncData } from "@/shared/hooks/use-async-data";
 import { useRestoredState } from "@/shared/hooks/use-restored-state";
 import { ActionBar, type ActionItem } from "@/shared/ui/action-bar";
@@ -121,7 +122,12 @@ import { ViewStrip } from "@/shared/ui/view-strip";
 import { WorkspaceLoadError } from "@/shared/ui/workspace-feedback";
 import { WorkspaceContent, WorkspaceFullscreenPanels } from "@/shared/ui/workspace-layout";
 import { useDeleteShortcut, useUndoRedoShortcuts } from "@/shared/ui/workspace-shortcuts";
-import type { ArchiveItem, ArchiveState, UndoState } from "@/shared/ui/workspace-state";
+import {
+    EMPTY_UNDO_STATE,
+    type ArchiveItem,
+    type ArchiveState,
+    type UndoState,
+} from "@/shared/ui/workspace-state";
 
 import { PlanExcelImportModal } from "./plan-excel-import-modal";
 import { RenovationColumnFilterPopover } from "./renovation-column-filter";
@@ -768,6 +774,15 @@ export function RenovationWorkspace({
     // The dictionaries report their own stats: the plan's chunk-loaded numbers
     // must not stick in the footer after switching tabs.
     const [dictGridStats, setDictGridStats] = useState<GridViewStats | null>(null);
+    // A fresh stats object is published on every grid event; keeping the old
+    // identity when the content is unchanged avoids re-rendering the whole
+    // workspace (see sameGridViewStats).
+    const handleGridStats = useCallback((state: GridViewStats) => {
+        setGridStats((current) => (sameGridViewStats(current, state) ? current : state));
+    }, []);
+    const handleDictGridStats = useCallback((state: GridViewStats) => {
+        setDictGridStats((current) => (sameGridViewStats(current, state) ? current : state));
+    }, []);
     const [selection, setSelection] = useState<{
         label: string | null;
         detail: string | null;
@@ -780,14 +795,7 @@ export function RenovationWorkspace({
         onCopy: () => {},
         onPaste: () => {},
     });
-    const [undoState, setUndoState] = useState<UndoState>({
-        enabled: false,
-        offline: false,
-        canUndo: false,
-        canRedo: false,
-        onUndo: () => {},
-        onRedo: () => {},
-    });
+    const [undoState, setUndoState] = useState<UndoState>(EMPTY_UNDO_STATE);
     const [profileOpen, setProfileOpen] = useState(false);
     const [deleteOpen, setDeleteOpen] = useState(false);
     const [submitOpen, setSubmitOpen] = useState(false);
@@ -864,16 +872,7 @@ export function RenovationWorkspace({
     // swallowed (the server entry belongs to the other tab).
     const suppressSelectionSendRef = useRef(false);
     const [remoteCellValues, setRemoteCellValues] = useState<Map<string, unknown>>(new Map());
-    const { setTheme } = useTheme();
-
-    // Apply the saved user theme once on mount (see the raw-materials
-    // workspace for why the effect must not depend on setTheme). Both values
-    // are captured at mount instead of suppressing the dependency rule.
-    const savedThemeAtMountRef = useRef(user.theme);
-    const setThemeAtMountRef = useRef(setTheme);
-    useEffect(() => {
-        setThemeAtMountRef.current(savedThemeAtMountRef.current);
-    }, []);
+    useApplySavedThemeOnMount(user.theme);
 
     const activeProject = user.access?.find((project) => project.key === activeProjectKey);
     const roles = activeProject?.roles ?? [];
@@ -2046,7 +2045,7 @@ export function RenovationWorkspace({
                                         onValidationError={gridWarnings.onValidationError}
                                         onPasteSkipped={gridWarnings.onPasteSkipped}
                                         onSelectionChange={handleSelectionChange}
-                                        onViewStatsChange={setGridStats}
+                                        onViewStatsChange={handleGridStats}
                                         onClipboardStateChange={handleClipboardState}
                                         onLoadedRowsChange={handleLoadedRowsChange}
                                         onCenterPositionChange={handleCenterPositionChange}
@@ -2143,7 +2142,7 @@ export function RenovationWorkspace({
                             }}
                             onAssetsChanged={refreshMeta}
                             onSelectionLabelChange={setDictSelectionLabel}
-                            onGridStatsChange={setDictGridStats}
+                            onGridStatsChange={handleDictGridStats}
                         />
                     )}
                 </div>

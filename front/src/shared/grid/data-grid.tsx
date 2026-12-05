@@ -1435,7 +1435,7 @@ function DataGridInner(
                     className: {
                         "report-row-header": true,
                         "report-row-header--selected":
-                            !row.__pinnedCopy && selectedRowIds.includes(row.id),
+                            !row.__pinnedCopy && selectedRowIdSet.has(row.id),
                         "report-row-header--summary": row.id === SUMMARY_ROW_ID,
                         "report-row-header--pinned-copy": row.__pinnedCopy === true,
                     },
@@ -1456,7 +1456,7 @@ function DataGridInner(
                 // The go-to popover clamps to the running row number. A pinned
                 // copy is not part of the main source and must not move it.
                 if (!row.isPlaceholder && !isCopy) visibleRowCountRef.current = rowIndex + 1;
-                const selected = !isCopy && selectedRowIds.includes(row.id);
+                const selected = !isCopy && selectedRowIdSet.has(row.id);
                 // A tree grid trims collapsed descendants out of the visible
                 // source. Numbers there belong to the ORIGINAL row, so the row
                 // below a collapsed branch keeps its number instead of shifting.
@@ -1494,7 +1494,7 @@ function DataGridInner(
                 );
             },
         }),
-        [selectedRowIds, handleRowNumberClick],
+        [selectedRowIdSet, handleRowNumberClick],
     );
 
     // RevoGrid draws its own header (the plan replaces it with an overlay), so
