@@ -876,6 +876,20 @@ single-worker decision and the multi-worker checklist in
 `docs/ARCHITECTURE.md` («Deployment»), and keep the fallback-limiter warning
 alert so a future worker-count raise is observable.
 
+**Status: no change — keep one worker (owner decision 2026-12-06).** Researched
+whether more prod workers help. Granian's own guidance prefers 1 worker per
+container in containerized deployments (scale containers instead of workers);
+the workload is I/O-bound, so under the GIL extra worker processes add no
+throughput for pure asyncio I/O. The only multi-core saturation signal (2
+workers ≈5 cores) came from the scaled-down k6 stand at N=200 presence clients
+(`docs/LOAD-BASELINE.md`), not prod — there is no prod telemetry and all load
+targets remain ASSUMPTIONS (`docs/LOAD-PROFILES.md`). Raising `--workers`
+would duplicate the ~1 GiB per-worker RSS and the per-process fallback rate
+limiter with no evidenced prod benefit, so no new measurement was warranted.
+Decision and the multi-worker checklist are documented in `docs/ARCHITECTURE.md`
+«Deployment»; CI keeps its 2-worker readiness test; the fallback-limiter alert
+stays so a future raise is observable.
+
 **B-CORE-6 (P3) — Python 3.15 lazy imports as a startup experiment.**
 Verified against the 3.15 release notes: PEP 810 `lazy` imports (explicit
 `lazy` keyword / `-X lazy_imports=all`), `frozendict`, `sentinel`, UTF-8 by
@@ -950,7 +964,8 @@ decisions (`docs/TODO.md`, `docs/LIMITS.md`, `docs/ARCHITECTURE.md`):
    **Resolved 2026-12-06: keep as-is (account-wide admin authority), documented.**
 8. **B-DEP-1:** is single-worker prod the deliberate target (document it), or
    should `--workers 2` be evaluated (the collab/job mechanisms are already
-   multi-worker-safe)?
+   multi-worker-safe)? **Resolved 2026-12-06: keep one worker; researched and
+   documented in ARCHITECTURE.md «Deployment».**
 
 ---
 

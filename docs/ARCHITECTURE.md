@@ -254,6 +254,33 @@ Logs answer "what exactly happened"; metrics answer "how many and how often". **
 
 ## Deployment (prod)
 
+**Backend worker count — one Granian worker per container (owner decision
+2026-12-06).** `back/Dockerfile` (prod target) runs
+`granian --interface asgi src.main:app` with no `--workers`, i.e. one worker.
+This is deliberate, not an oversight. Granian's own deployment guidance says
+to match worker count to CPU cores as a starting point but that *in
+containerized environments it is best to have 1 worker per container and scale
+containers with the orchestrator* (`github.com/emmett-framework/granian`,
+README «Workers and threads»). Our load is I/O-bound (asyncpg, Valkey pub/sub,
+WS fan-out, PostgreSQL advisory locks), not CPU-bound: under the GIL, extra
+processes do not add throughput for pure asyncio I/O. The only observed
+multi-core saturation (2 workers peaked near 5 cores) came from the
+**scaled-down** k6 stand at N=200 presence clients (`docs/LOAD-BASELINE.md`),
+not from prod; there is no prod telemetry and all target profiles are still
+ASSUMPTIONS (`docs/LOAD-PROFILES.md`). Raising `--workers` here would instead
+duplicate the ~1 GiB per-worker RSS and the per-process fallback rate limiter
+(`AUTH_RATE_LIMIT_EVENTS{storage="fallback"}` — B-CORE-3), with no evidence of
+prod benefit. Keep one worker; to gain capacity, run more backend containers
+behind nginx. Revisit only if retained `/metrics` show the single worker's
+event loop or CPU saturated in prod — at that point either add containers or
+set `--workers 2`, and first confirm the shared Valkey rate limiter (not the
+per-process fallback) is active, and keep the degraded-limiter alert. CI still
+exercises 2 workers on purpose (`infra/compose.ci.yaml`) to prove cross-worker
+fan-out; that is a readiness test, not the prod target. Multi-worker readiness
+of the in-process mechanisms is otherwise good: outbox dispatcher and job
+leases serialize via PostgreSQL advisory locks, room fan-out goes through
+Valkey pub/sub, the read cache keys on data tokens.
+
 The reverse proxy is part of the central DWH infra stack now (`infra/compose.proxy.yaml`, image `fholzer/nginx-brotli`): its template does `location /` → `NGINX_UPSTREAM_HOST:NGINX_UPSTREAM_PORT` (front, defaults `host.docker.internal:5000`) and `location /api/ws/` → `NGINX_BACKEND_HOST:NGINX_BACKEND_PORT` (back, defaults `host.docker.internal:8000`, the old static `back` default never resolved from the central stack's own project). Upstream hostnames are resolved per request (resolver `127.0.0.11` + `set` variables), so nginx also starts before the app containers do. HTTPS/WSS is terminated in nginx (host certs via `NGINX_TLS_CERT_PATH`/`NGINX_TLS_KEY_PATH`, an empty pair falls back to a generated self-signed certificate). The standalone build of the same proxy lives in `ReportCollector/infra/nginx` (`just proxy-stand`); the two `infra/nginx` trees must stay identical — `infra/check-drift.py` (DWH checkout) fails on drift. TLS is already configured in that proxy (`infra/nginx/default.conf.template` + `05-prepare-tls.sh`): HTTP redirects to HTTPS, and `/api/ws/` is forwarded with Upgrade headers, so no additional proxy service is needed. It is the intended browser entry point — `just proxy-stand` must run before the app. The current compose also publishes the front HTTP port on all interfaces (owner decision, whitelisted in `infra/check_host_binds.py`) and the backend on loopback only; nginx remains the ONLY supported WS entry. Opening the app directly at `http://<host>:5000` leaves `COLLAB_WS_PUBLIC_URL` empty and sends `/api/ws/` to Next instead of nginx — collaboration then dies on every project while the site still loads. Prod address: `https://m2v-form-1.h2-group.ru`. Details and WS diagnostics — `docs/COLLAB.md`, section "Deployment and WS diagnostics". The host-nginx configuration below remains for hosts where the proxy is deliberately NOT containerized.
 
 **Bind-folder ownership on Linux.** `./logs` (written by both app containers)
