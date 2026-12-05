@@ -2,7 +2,7 @@
 
 import { Input } from "@heroui/react";
 import { CellMergePlugin } from "@revolist/rv-pro-trial";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { transportTypeMerges, countryMarketMerges } from "@/features/logistics/logistics-merge";
 import { LogisticsRatesSection } from "@/features/logistics/logistics-rates-section";
@@ -23,17 +23,12 @@ import {
 } from "@/shared/api/logistics";
 import { isProjectAdmin, type CurrentUser } from "@/shared/api/report-collector";
 import type { CollabRoom } from "@/shared/collab/use-collab-room";
-import { DataGrid, type DataGridHandle } from "@/shared/grid/data-grid";
-import { exportFileName, type ReferenceOption } from "@/shared/grid/grid-config";
-import { buildGridResetState } from "@/shared/grid/grid-reset-state";
 import type { GridViewStats } from "@/shared/grid/grid-types";
 import { sameGridViewStats } from "@/shared/grid/grid-view-stats";
 import { SectionTabs, type WorkspaceTab } from "@/shared/grid/section-tabs";
-import { useGridColumnFilters } from "@/shared/grid/use-grid-column-filters";
 import { useApplySavedThemeOnMount } from "@/shared/hooks/use-apply-saved-theme";
 import { useAsyncData } from "@/shared/hooks/use-async-data";
 import { useMediaQuery } from "@/shared/hooks/use-media-query";
-import { useScopedAsyncData } from "@/shared/hooks/use-scoped-async-data";
 import { ActionBar, type ActionItem } from "@/shared/ui/action-bar";
 import {
     NO_ROW_SELECTED_REASON,
@@ -46,29 +41,23 @@ import {
 import { AppHeader } from "@/shared/ui/app-header";
 import { ExcelExportDialog } from "@/shared/ui/excel-export-dialog";
 import { FormStatus } from "@/shared/ui/form-status";
-import { GridErrorBoundary } from "@/shared/ui/grid-error-boundary";
-import { GridLoadingSkeleton } from "@/shared/ui/grid-loading-skeleton";
 import { MONTH_OPTIONS } from "@/shared/ui/month-options";
+import {
+    ReadonlyDictionarySection,
+    type ReadonlyDictionaryExportState,
+    type ReadonlyDictionaryExportView,
+} from "@/shared/ui/readonly-dictionary-section";
 import { SmartSelect } from "@/shared/ui/smart-select";
-import { toGridRow, updateClipboardActions, type ClipboardActions } from "@/shared/ui/text-helpers";
+import { updateClipboardActions, type ClipboardActions } from "@/shared/ui/text-helpers";
 import { ToolbarFilters } from "@/shared/ui/toolbar-filters";
 import { useFullscreenPanels } from "@/shared/ui/use-fullscreen-panels";
-import { useGridClipboardActions } from "@/shared/ui/use-grid-clipboard-actions";
-import { useTableExport, type ExportMode } from "@/shared/ui/use-table-export";
 import { readToolbarFilters, useToolbarFilters } from "@/shared/ui/use-toolbar-filters";
 import { useViewState } from "@/shared/ui/use-view-state";
 import { ViewStrip } from "@/shared/ui/view-strip";
-import { GridLoadError } from "@/shared/ui/workspace-feedback";
 import { WorkspaceContent, WorkspaceFullscreenPanels } from "@/shared/ui/workspace-layout";
 import { useDeleteShortcut } from "@/shared/ui/workspace-shortcuts";
 
-/** What a section reports so the workspace can render the export action. */
-type LogisticsExportState = {
-    pending: boolean;
-    rowCount: number;
-    onExport: (mode: ExportMode, valuesOnly?: boolean) => void;
-    cancel?: (() => void) | undefined;
-};
+type LogisticsExportState = ReadonlyDictionaryExportState;
 
 const EMPTY_EXPORT_STATE: LogisticsExportState = {
     pending: false,
@@ -148,8 +137,8 @@ const LOGISTICS_TABS: readonly LogisticsTab[] = [
     },
 ];
 
-/** One stable empty list: a fresh `[]` would rebuild the grid columns. */
-const NO_REFERENCES: ReferenceOption[] = [];
+/** Stable identity: RevoGrid re-registers plugins when this array changes. */
+const MERGE_PLUGINS = [CellMergePlugin];
 
 /** The toolbar prints the rate as a Russian decimal («83,90»). */
 const USD_RATE_FORMAT = new Intl.NumberFormat("ru-RU", {
@@ -633,25 +622,35 @@ function LogisticsDictionarySection({
     }) => void;
     onExportState: (state: LogisticsExportState) => void;
 }) {
-    const gridRef = useRef<DataGridHandle>(null);
-    const [sorted, setSorted] = useState(false);
-    const { filters, setFilters, clearFilters } = useGridColumnFilters(
-        LOGISTICS_PROJECT_KEY,
-        section,
+    // The countries and transport views merge the FIRST column over its run:
+    // market → countries, transport type → vehicle types. The backend returns
+    // the rows already grouped (key, then the sorted label). A user sorting or
+    // any active column filter makes the merge impossible (the ranges are
+    // computed over the data array, while the grid may hide/reorder rows), so
+    // it is switched off in both cases.
+    const buildCellMerge = useCallback(
+        ({
+            rows,
+            filters,
+            sortingActive,
+        }: {
+            rows: readonly LogisticsRow[];
+            filters: Record<string, unknown>;
+            sortingActive: boolean;
+        }) => {
+            if (sortingActive || Object.keys(filters).length > 0) return [];
+            if (section === "logisticsCountries") {
+                return countryMarketMerges(rows as LogisticsCountryRow[], false);
+            }
+            if (section === "logisticsTransportTypes") {
+                return transportTypeMerges(rows as LogisticsTransportRow[], false);
+            }
+            return [];
+        },
+        [section],
     );
-    const { data, error, loading, loadedScope } = useScopedAsyncData(section, load, [
-        load,
-        section,
-    ]);
-    const handleClipboardState = useGridClipboardActions(gridRef, onClipboardStateChange);
-    const {
-        pending: exportPending,
-        exportTable,
-        cancel: cancelExport,
-    } = useTableExport({
-        gridRef,
-        fileName: () => exportFileName(section, null),
-        request: (view, fileName) =>
+    const requestExport = useCallback(
+        (view: ReadonlyDictionaryExportView, fileName: string) =>
             exportLogisticsTable({
                 section,
                 headerPinned,
@@ -659,95 +658,25 @@ function LogisticsDictionarySection({
                 rowIds: view.rowIds,
                 fileName,
             }),
-    });
-
-    const rows = useMemo(() => data?.rows ?? [], [data]);
-    const gridRows = useMemo(() => rows.map((row) => toGridRow(row)), [rows]);
-    const source = data?.source ?? "external";
-    const scopeStale = loading || loadedScope !== section;
-
-    // The countries and transport views merge the FIRST column over its run:
-    // market → countries, transport type → vehicle types. The backend returns
-    // the rows already grouped (key, then the sorted label). A user sorting or
-    // any active column filter makes the merge impossible (the ranges are
-    // computed over the data array, while the grid may hide/reorder rows), so
-    // it is switched off in both cases.
-    const mergeDisabled = sorted || Object.keys(filters).length > 0;
-    const cellMerge = useMemo(() => {
-        if (mergeDisabled) return [];
-        if (section === "logisticsCountries") {
-            return countryMarketMerges(rows as LogisticsCountryRow[], false);
-        }
-        if (section === "logisticsTransportTypes") {
-            return transportTypeMerges(rows as LogisticsTransportRow[], false);
-        }
-        return [];
-    }, [mergeDisabled, rows, section]);
-
-    useEffect(() => {
-        onExportState({
-            pending: exportPending,
-            rowCount: rows.length,
-            onExport: exportTable,
-            cancel: cancelExport,
-        });
-    }, [exportPending, exportTable, cancelExport, onExportState, rows.length]);
-
-    useEffect(() => {
-        onResetState(buildGridResetState(gridRef, clearFilters));
-    }, [clearFilters, onResetState]);
-
-    if (error) {
-        return <GridLoadError error={error} />;
-    }
-    if (scopeStale) {
-        return <GridLoadingSkeleton />;
-    }
+        [section, headerPinned],
+    );
 
     return (
-        <>
-            {source === "fallback" ? (
-                <div className="grid-source-warning" role="status">
-                    Внешний справочник недоступен — показаны демонстрационные значения.
-                </div>
-            ) : null}
-            <div className="grid-viewport">
-                <GridErrorBoundary>
-                    <DataGrid
-                        ref={gridRef}
-                        section={section}
-                        rows={gridRows}
-                        isAdmin
-                        showAssetColumn={false}
-                        readOnly
-                        hasBaseline={false}
-                        headerPinned={headerPinned}
-                        showServiceColumns={false}
-                        rowHeight={rowHeight}
-                        scrollPosition={{ form: `${LOGISTICS_PROJECT_KEY}:${section}` }}
-                        assets={NO_REFERENCES}
-                        deliveryBases={NO_REFERENCES}
-                        onCommit={async () => false}
-                        onPlaceholderCommit={async () => false}
-                        onSelectedRowsChange={() => {}}
-                        onValidationError={() => {}}
-                        onViewStatsChange={onGridStatsChange}
-                        onClipboardStateChange={handleClipboardState}
-                        onSelectionChange={(selection) => {
-                            onSelectionLabelChange(selection.label ?? null);
-                            onSelectionDetailChange(selection.detail ?? null);
-                        }}
-                        filters={filters}
-                        onFiltersChange={setFilters}
-                        plugins={cellMerge.length > 0 ? [CellMergePlugin] : []}
-                        cellMerge={cellMerge}
-                        onSortingChange={setSorted}
-                    />
-                </GridErrorBoundary>
-                {gridRows.length === 0 ? (
-                    <div className="grid-empty">В этом справочнике пока нет строк.</div>
-                ) : null}
-            </div>
-        </>
+        <ReadonlyDictionarySection
+            projectKey={LOGISTICS_PROJECT_KEY}
+            section={section}
+            load={load}
+            headerPinned={headerPinned}
+            rowHeight={rowHeight}
+            mergePlugins={MERGE_PLUGINS}
+            buildCellMerge={buildCellMerge}
+            onGridStatsChange={onGridStatsChange}
+            onSelectionLabelChange={onSelectionLabelChange}
+            onSelectionDetailChange={onSelectionDetailChange}
+            onClipboardStateChange={onClipboardStateChange}
+            onResetState={onResetState}
+            onExportState={onExportState}
+            requestExport={requestExport}
+        />
     );
 }

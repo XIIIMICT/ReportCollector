@@ -1,7 +1,7 @@
 "use client";
 
 import { TreeDataPlugin, type TreeConfig } from "@revolist/rv-pro-trial";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { ProfileModal } from "@/features/raw-materials/profile-modal";
 import {
@@ -11,6 +11,10 @@ import {
     getMappingsUom,
     type MappingsDictionary,
 } from "@/shared/api/mappings";
+import {
+    ReadonlyDictionarySection,
+    type ReadonlyDictionaryExportView,
+} from "@/shared/ui/readonly-dictionary-section";
 
 async function loadDictionary<T extends object>(
     load: () => Promise<MappingsDictionary<T>>,
@@ -23,15 +27,10 @@ async function loadDictionary<T extends object>(
 }
 import { isProjectAdmin, type CurrentUser } from "@/shared/api/report-collector";
 import type { CollabRoom } from "@/shared/collab/use-collab-room";
-import { DataGrid, type DataGridHandle } from "@/shared/grid/data-grid";
-import { exportFileName, type ReferenceOption } from "@/shared/grid/grid-config";
-import { buildGridResetState } from "@/shared/grid/grid-reset-state";
 import type { GridViewStats } from "@/shared/grid/grid-types";
 import { sameGridViewStats } from "@/shared/grid/grid-view-stats";
 import { SectionTabs, type WorkspaceTab } from "@/shared/grid/section-tabs";
-import { useGridColumnFilters } from "@/shared/grid/use-grid-column-filters";
 import { useApplySavedThemeOnMount } from "@/shared/hooks/use-apply-saved-theme";
-import { useScopedAsyncData } from "@/shared/hooks/use-scoped-async-data";
 import { ActionBar, type ActionItem } from "@/shared/ui/action-bar";
 import {
     NO_ROW_SELECTED_REASON,
@@ -44,15 +43,11 @@ import {
 import { AppHeader } from "@/shared/ui/app-header";
 import { ExcelExportDialog } from "@/shared/ui/excel-export-dialog";
 import { FormStatus } from "@/shared/ui/form-status";
-import { GridErrorBoundary } from "@/shared/ui/grid-error-boundary";
-import { GridLoadingSkeleton } from "@/shared/ui/grid-loading-skeleton";
 import { toGridRow, updateClipboardActions, type ClipboardActions } from "@/shared/ui/text-helpers";
 import { useFullscreenPanels } from "@/shared/ui/use-fullscreen-panels";
-import { useGridClipboardActions } from "@/shared/ui/use-grid-clipboard-actions";
-import { useTableExport, type ExportMode } from "@/shared/ui/use-table-export";
+import type { ExportMode } from "@/shared/ui/use-table-export";
 import { useViewState } from "@/shared/ui/use-view-state";
 import { ViewStrip } from "@/shared/ui/view-strip";
-import { GridLoadError } from "@/shared/ui/workspace-feedback";
 import { WorkspaceContent, WorkspaceFullscreenPanels } from "@/shared/ui/workspace-layout";
 import { useDeleteShortcut } from "@/shared/ui/workspace-shortcuts";
 
@@ -61,7 +56,6 @@ import { MappingsRowsSection } from "./mappings-rows-section";
 import { MappingsUsersSection } from "./mappings-users-section";
 
 const PROJECT_KEY = "mappings";
-const NO_REFERENCES: ReferenceOption[] = [];
 
 // The «Номенклатура» tab is one flat list whose parent links build the tree.
 // Groups keep `parentId` from dict.product_groups; products point at their
@@ -74,6 +68,13 @@ const NOMENCLATURE_TREE_CONFIG: TreeConfig = {
 };
 // Stable identity: RevoGrid re-registers plugins when this array changes.
 const NOMENCLATURE_PLUGINS = [TreeDataPlugin];
+// The tree plugin trims collapsed descendants; RevoGrid would then renumber
+// the visible rows. Keep the original source number on each row so the
+// «№» column still identifies the same record after a collapse.
+const withSourceRowNumber = (row: DictionaryRow, index: number) => ({
+    ...toGridRow(row),
+    __sourceRowNumber: index + 1,
+});
 
 type DictionaryRow = { id: string; [key: string]: unknown };
 type DictionarySection = "mappingsProductGroups" | "mappingsUom" | "mappingsOrgs";
@@ -511,22 +512,8 @@ function MappingsDictionarySection({
     }) => void;
     onExportState: (state: ExportState) => void;
 }) {
-    const gridRef = useRef<DataGridHandle>(null);
-    const [sorted, setSorted] = useState(false);
-    const { filters, setFilters, clearFilters } = useGridColumnFilters(PROJECT_KEY, section);
-    const { data, error, loading, loadedScope } = useScopedAsyncData(section, load, [
-        load,
-        section,
-    ]);
-    const handleClipboard = useGridClipboardActions(gridRef, onClipboardStateChange);
-    const {
-        pending: exportPending,
-        exportTable,
-        cancel: cancelExport,
-    } = useTableExport({
-        gridRef,
-        fileName: () => exportFileName(section, null),
-        request: (view, fileName) =>
+    const requestExport = useCallback(
+        (view: ReadonlyDictionaryExportView, fileName: string) =>
             exportMappingsTable({
                 section,
                 headerPinned,
@@ -534,85 +521,26 @@ function MappingsDictionarySection({
                 rowIds: view.rowIds,
                 fileName,
             }),
-    });
-
-    const rows = useMemo(() => data?.rows ?? [], [data]);
-    // The tree plugin trims collapsed descendants; RevoGrid would then renumber
-    // the visible rows. Keep the original source number on each row so the
-    // «№» column still identifies the same record after a collapse.
-    const gridRows = useMemo(
-        () => rows.map((row, index) => ({ ...toGridRow(row), __sourceRowNumber: index + 1 })),
-        [rows],
+        [section, headerPinned],
     );
-    const source = data?.source ?? "external";
-    const scopeStale = loading || loadedScope !== section;
-    void sorted; // the dictionaries have no merges; sorting still changes the view
-
-    useEffect(() => {
-        onExportState({
-            pending: exportPending,
-            rowCount: rows.length,
-            onExport: exportTable,
-            cancel: cancelExport,
-        });
-    }, [cancelExport, exportPending, exportTable, onExportState, rows.length]);
-    useEffect(() => {
-        onResetState(buildGridResetState(gridRef, clearFilters));
-    }, [clearFilters, onResetState]);
-
-    if (error) return <GridLoadError error={error} />;
-    if (scopeStale) return <GridLoadingSkeleton />;
 
     return (
-        <>
-            {source === "fallback" ? (
-                <div className="grid-source-warning" role="status">
-                    Внешний справочник недоступен — показаны демонстрационные значения.
-                </div>
-            ) : null}
-            <div className="grid-viewport">
-                <GridErrorBoundary>
-                    <DataGrid
-                        ref={gridRef}
-                        section={section}
-                        rows={gridRows}
-                        isAdmin
-                        showAssetColumn={false}
-                        readOnly
-                        hasBaseline={false}
-                        headerPinned={headerPinned}
-                        showServiceColumns={false}
-                        rowHeight={rowHeight}
-                        scrollPosition={{ form: `${PROJECT_KEY}:${section}` }}
-                        assets={NO_REFERENCES}
-                        deliveryBases={NO_REFERENCES}
-                        plugins={
-                            section === "mappingsProductGroups" ? NOMENCLATURE_PLUGINS : undefined
-                        }
-                        treeConfig={
-                            section === "mappingsProductGroups"
-                                ? NOMENCLATURE_TREE_CONFIG
-                                : undefined
-                        }
-                        onCommit={async () => false}
-                        onPlaceholderCommit={async () => false}
-                        onSelectedRowsChange={() => {}}
-                        onValidationError={() => {}}
-                        onViewStatsChange={onGridStatsChange}
-                        onClipboardStateChange={handleClipboard}
-                        onSelectionChange={(selection) => {
-                            onSelectionLabelChange(selection.label ?? null);
-                            onSelectionDetailChange(selection.detail ?? null);
-                        }}
-                        filters={filters}
-                        onFiltersChange={setFilters}
-                        onSortingChange={setSorted}
-                    />
-                </GridErrorBoundary>
-                {gridRows.length === 0 ? (
-                    <div className="grid-empty">В этом справочнике пока нет строк.</div>
-                ) : null}
-            </div>
-        </>
+        <ReadonlyDictionarySection
+            projectKey={PROJECT_KEY}
+            section={section}
+            load={load}
+            headerPinned={headerPinned}
+            rowHeight={rowHeight}
+            toGridRow={withSourceRowNumber}
+            plugins={section === "mappingsProductGroups" ? NOMENCLATURE_PLUGINS : undefined}
+            treeConfig={section === "mappingsProductGroups" ? NOMENCLATURE_TREE_CONFIG : undefined}
+            onGridStatsChange={onGridStatsChange}
+            onSelectionLabelChange={onSelectionLabelChange}
+            onSelectionDetailChange={onSelectionDetailChange}
+            onClipboardStateChange={onClipboardStateChange}
+            onResetState={onResetState}
+            onExportState={onExportState}
+            requestExport={requestExport}
+        />
     );
 }
