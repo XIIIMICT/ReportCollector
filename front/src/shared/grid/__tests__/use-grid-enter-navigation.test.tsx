@@ -14,6 +14,7 @@ type Harness = {
     selectionRangeRef: { current: RangeArea | null };
     applied: Array<{ start: { x: number; y: number }; end: { x: number; y: number } }>;
     updates: Array<RangeArea | null>;
+    arrowDowns: number;
     focusedColType: string;
     rows: GridRow[];
     sourceRows: GridRow[];
@@ -40,6 +41,7 @@ function mountHarness(
         selectionRangeRef: { current: { x: 2, y: 3, x1: 2, y1: 3 } },
         applied: [],
         updates: [],
+        arrowDowns: 0,
         focusedColType: options.colType ?? "rgCol",
         rows: [
             { id: "a", rowState: "unchanged", changedFields: [], isDeleted: false },
@@ -56,6 +58,9 @@ function mountHarness(
         moveRight: options.moveRight ?? true,
         pickMovesRight: options.pickMovesRight,
     };
+    grid.addEventListener("keydown", (event) => {
+        if ((event as KeyboardEvent).key === "ArrowDown") harness.arrowDowns += 1;
+    });
     const pinned = options.pinned ?? 0;
     const view = renderHook(() => {
         const gridRef = useRef<HTMLDivElement>(grid);
@@ -157,7 +162,7 @@ test("a pinned viewport column is normalized through the grid's colType before a
     expect(harness.applied).toEqual([{ start: { x: 3, y: 3 }, end: { x: 3, y: 3 } }]);
 });
 
-test("the last column keeps the selection in place", async () => {
+test("the last column restores the native move so the editor closes", async () => {
     const { harness } = mountHarness();
     pressEnter(harness.grid);
     const detail: SaveDetail = { rgRow: 3, rgCol: 4, type: "rgRow", val: "x" };
@@ -165,17 +170,48 @@ test("the last column keeps the selection in place", async () => {
     await Bun.sleep(0);
     expect(harness.applied).toEqual([]);
     expect(harness.updates).toEqual([]);
-    // The edit is still committed — only the follow-up move is skipped.
-    expect(detail.preventFocus).toBe(true);
+    // No next column: replay ARROW_DOWN so RevoGrid closes the editor and
+    // keeps its native selection behaviour.
+    expect(harness.arrowDowns).toBe(1);
 });
 
-test("when shouldMoveRight is false no range is applied", async () => {
+test("when shouldMoveRight is false the native move is restored", async () => {
     const { harness } = mountHarness({ moveRight: false });
     pressEnter(harness.grid);
     save(harness.grid, { rgRow: 3, rgCol: 2, type: "rgRow", val: "x" });
     await Bun.sleep(0);
     expect(harness.applied).toEqual([]);
     expect(harness.updates).toEqual([]);
+    expect(harness.arrowDowns).toBe(1);
+});
+
+test("Enter in vertical mode leaves RevoGrid's own focus behaviour intact", async () => {
+    const { harness } = mountHarness({ pickMovesRight: false });
+    pressEnter(harness.grid);
+    const detail: SaveDetail = { rgRow: 3, rgCol: 2, type: "rgRow", val: "x" };
+    save(harness.grid, detail);
+    await Bun.sleep(0);
+    expect(detail.preventFocus).toBeUndefined();
+    expect(harness.applied).toEqual([]);
+    expect(harness.updates).toEqual([]);
+    expect(harness.arrowDowns).toBe(0);
+});
+
+test("a Tab commit is never taken over", async () => {
+    const { harness } = mountHarness({ pickMovesRight: true });
+    pressEnter(harness.grid);
+    const detail: SaveDetail = {
+        rgRow: 3,
+        rgCol: 2,
+        type: "rgRow",
+        val: "x",
+        preventFocus: true,
+    };
+    save(harness.grid, detail);
+    await Bun.sleep(0);
+    expect(harness.applied).toEqual([]);
+    expect(harness.updates).toEqual([]);
+    expect(harness.arrowDowns).toBe(0);
 });
 
 test("a mouse pick in horizontal mode advances right without an Enter keydown", async () => {
