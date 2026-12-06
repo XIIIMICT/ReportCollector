@@ -1,0 +1,171 @@
+"use client";
+
+/**
+ * Directional completion of a cell edit: suppress RevoGrid's hardcoded
+ * downward move and move the selection to the right instead.
+ *
+ * RevoGrid commits an edit from `beforecellsave` and then calls `focusNext()`,
+ * which synthesizes ARROW_DOWN. That event is not cancellable here (the save
+ * detail is a CustomEvent, not a GridEvent), so set `detail.preventFocus` on
+ * the save detail instead: `onEditCell` checks it before calling `focusNext`.
+ *
+ * The saved event is emitted by the inner overlay-selection component and
+ * bubbles/composes to the RevoGrid host, but it is not typed as a host prop in
+ * this RevoGrid version — listen on the host with `addEventListener`.
+ *
+ * Two kinds of commit are handled:
+ *  - Enter while a cell is selected: the next save advances right (or stays on
+ *    the last row) according to `shouldMoveRight`.
+ *  - A mouse pick in a SmartSelect/reference editor: there is no Enter keydown
+ *    to mark the save, but the user still expects the selection to advance.
+ *    For these commits we advance right only when `shouldMoveRightForPick` says
+ *    so (horizontal fill mode or an add-new/last row); ordinary vertical picks
+ *    keep RevoGrid's default downward move.
+ *
+ * The direction is decided at save time from fresh fillDirection/row data, so
+ * toggling the fill mode takes effect immediately.
+ */
+import type { RangeArea } from "@revolist/react-datagrid";
+import { useEffect, useRef, type MutableRefObject, type RefObject } from "react";
+
+import type { RevoGridAdapter } from "./revo-grid-adapter";
+
+export type GridEnterNavigationInput<TRow> = {
+    gridRef: RefObject<HTMLRevoGridElement | null>;
+    /** Only the scope check is needed — keep the type independent of the row type. */
+    gridAdapter: Pick<RevoGridAdapter, "isTarget">;
+    selectionRangeRef: MutableRefObject<RangeArea | null>;
+    applyGridRange: (
+        start: { x: number; y: number },
+        end: { x: number; y: number },
+    ) => Promise<void>;
+    updateSelectionRange: (range: RangeArea | null) => void;
+    getVisibleRows: () => Promise<TRow[]>;
+    /** True for every save that must advance right rather than down. */
+    shouldMoveRight: (row: TRow | undefined, rowIndex: number) => boolean;
+    /**
+     * Synchronous check for a mouse-picked editor commit: RevoGrid reads
+     * `preventFocus` immediately after `beforecellsave`, so there is no time to
+     * await row data. Callers decide from their own current fillDirection/rows.
+     * When omitted, mouse picks keep RevoGrid's native downward move.
+     */
+    shouldMoveRightForPick?: ((rowIndex: number) => boolean) | undefined;
+    /** RevoGrid reports viewport x; convert to the full column index. */
+    globalRange: (range: RangeArea, viewportType?: string) => RangeArea;
+    /** Every column, including the pinned ones. */
+    columnCount: number;
+    /** Use when the grid keeps only a sparse loaded set of rows. */
+    getSourceRows?: () => Promise<TRow[]>;
+};
+
+export function useGridEnterNavigation<TRow>({
+    gridRef,
+    gridAdapter,
+    selectionRangeRef,
+    applyGridRange,
+    updateSelectionRange,
+    getVisibleRows,
+    shouldMoveRight,
+    shouldMoveRightForPick,
+    globalRange,
+    columnCount,
+    getSourceRows,
+}: GridEnterNavigationInput<TRow>) {
+    const enterMarkRef = useRef(false);
+    const inputRef = useRef({
+        selectionRangeRef,
+        applyGridRange,
+        updateSelectionRange,
+        getVisibleRows,
+        shouldMoveRight,
+        shouldMoveRightForPick,
+        globalRange,
+        columnCount,
+        getSourceRows,
+    });
+    inputRef.current = {
+        selectionRangeRef,
+        applyGridRange,
+        updateSelectionRange,
+        getVisibleRows,
+        shouldMoveRight,
+        shouldMoveRightForPick,
+        globalRange,
+        columnCount,
+        getSourceRows,
+    };
+
+    useEffect(() => {
+        const markEnter = (event: KeyboardEvent) => {
+            if (event.key !== "Enter" || event.repeat || event.defaultPrevented) return;
+            if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+            const grid = gridRef.current;
+            // An Enter that commits a cell edit comes either from the selected
+            // cell or from the editor input itself (RevoGrid's TextEditor and
+            // the React editors both save on the input's Enter). Both are
+            // inside the grid, so `isTarget` is the only scope check needed.
+            if (!grid || !gridAdapter.isTarget(event)) return;
+            if (inputRef.current.selectionRangeRef.current === null) return;
+            enterMarkRef.current = true;
+            window.setTimeout(() => {
+                enterMarkRef.current = false;
+            }, 0);
+        };
+
+        const captureBeforeSave = (event: Event) => {
+            const detail = (event as CustomEvent<Record<string, unknown>>).detail;
+            if (!detail || typeof detail !== "object") return;
+            const fromEnter = enterMarkRef.current;
+            enterMarkRef.current = false;
+            const input = inputRef.current;
+            const rowIndex = Number(detail.rgRow ?? 0);
+            // RevoGrid reads `preventFocus` from the SAME detail object after
+            // emitting `beforecellsave`, so the decision to take over the move
+            // must be synchronous. For Enter we already know the user asked to
+            // advance; for a mouse pick only callers in horizontal mode (or on
+            // an add-new/last row) opt in through `shouldMoveRightForPick`.
+            const advance = fromEnter || (input.shouldMoveRightForPick?.(rowIndex) ?? false);
+            if (!advance) return;
+            detail.preventFocus = true;
+
+            const viewportRange: RangeArea = {
+                x: Number(detail.rgCol ?? 0),
+                y: rowIndex,
+                x1: Number(detail.rgCol ?? 0),
+                y1: rowIndex,
+            };
+            void (async () => {
+                // `beforecellsave.type` is the ROW dimension, not the column
+                // dimension, so it cannot tell us whether rgCol is a pinned
+                // viewport index. Ask the grid for the focused cell: its
+                // colType is `colPinStart` for pinned columns and `rgCol`
+                // otherwise — exactly what `globalRange` expects.
+                const focused = await gridRef.current?.getFocused();
+                const range = input.globalRange(viewportRange, focused?.colType);
+                const rows = await input.getVisibleRows();
+                const index = range.y;
+                const row = rows[index];
+                const loaded =
+                    row === undefined && input.getSourceRows
+                        ? (await input.getSourceRows()).find(
+                              (candidate) => (candidate as { __id?: string }).__id === undefined,
+                          )
+                        : row;
+                if (!input.shouldMoveRight(loaded ?? row, index)) return;
+                const nextX = Math.min(range.x + 1, input.columnCount - 1);
+                if (nextX <= range.x) return;
+                const next = { x: nextX, y: range.y };
+                await input.applyGridRange(next, next);
+                input.updateSelectionRange({ x: next.x, y: next.y, x1: next.x, y1: next.y });
+            })();
+        };
+
+        document.addEventListener("keydown", markEnter, true);
+        const grid = gridRef.current;
+        grid?.addEventListener("beforecellsave", captureBeforeSave, true);
+        return () => {
+            document.removeEventListener("keydown", markEnter, true);
+            grid?.removeEventListener("beforecellsave", captureBeforeSave, true);
+        };
+    }, [gridAdapter, gridRef]);
+}

@@ -66,6 +66,7 @@ import {
 } from "@/shared/ui/text-helpers";
 import { useGridClipboardActions } from "@/shared/ui/use-grid-clipboard-actions";
 import { useTableExport, type ExportMode } from "@/shared/ui/use-table-export";
+import type { FillDirection } from "@/shared/ui/use-view-state";
 import { GridLoadError, ScopeStaleNotice } from "@/shared/ui/workspace-feedback";
 
 const gridWarnings = gridWarningHandlers({ lockedVerb: "редактирует" });
@@ -310,6 +311,7 @@ export function LogisticsRatesSection({
     role,
     headerPinned,
     rowHeight,
+    fillDirection,
     showServiceColumns,
     onServiceColumnsChange,
     onGridStatsChange,
@@ -329,6 +331,7 @@ export function LogisticsRatesSection({
     role: LogisticsRole;
     headerPinned: boolean;
     rowHeight: number;
+    fillDirection?: FillDirection | undefined;
     showServiceColumns: boolean;
     onServiceColumnsChange: (visible: boolean) => void;
     onGridStatsChange: (stats: GridViewStats) => void;
@@ -982,6 +985,7 @@ export function LogisticsRatesSection({
                     showServiceColumns={showServiceColumns}
                     onServiceColumnsChange={onServiceColumnsChange}
                     rowHeight={rowHeight}
+                    fillDirection={fillDirection}
                     scrollPosition={{ form: "logistics:logisticsRates" }}
                     assets={NO_REFERENCES}
                     deliveryBases={NO_REFERENCES}

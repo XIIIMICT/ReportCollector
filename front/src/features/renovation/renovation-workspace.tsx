@@ -852,9 +852,11 @@ export function RenovationWorkspace({
     const {
         headerPinned,
         showServiceColumns,
+        fillDirection,
         rowHeight,
         setHeaderPinned,
         setShowServiceColumns,
+        setFillDirection,
         setRowHeight,
         resetRowHeight,
     } = useViewState(activeProjectKey);
@@ -1789,6 +1791,8 @@ export function RenovationWorkspace({
             <ViewStrip
                 headerPinned={headerPinned}
                 onHeaderPinnedChange={setHeaderPinned}
+                fillDirection={fillDirection}
+                onFillDirectionChange={setFillDirection}
                 rowHeight={rowHeight}
                 onRowHeightChange={setRowHeight}
                 onResetRowHeight={resetRowHeight}
@@ -2062,6 +2066,7 @@ export function RenovationWorkspace({
                                         onPinColumns={setPlanColumnsPinned}
                                         onShowServiceColumnsChange={setShowServiceColumns}
                                         rowHeight={rowHeight}
+                                        fillDirection={fillDirection}
                                         summaryValues={summaryValues}
                                         rowPatches={rowPatches}
                                         scrollToPosition={scrollToPosition}
@@ -2135,6 +2140,7 @@ export function RenovationWorkspace({
                             showServiceColumns={showServiceColumns}
                             onShowServiceColumnsChange={setShowServiceColumns}
                             rowHeight={rowHeight}
+                            fillDirection={fillDirection}
                             onClipboardStateChange={handleDictClipboardState}
                             onUndoHistoryChanged={() => {
                                 setUndoCount((count) => count + 1);

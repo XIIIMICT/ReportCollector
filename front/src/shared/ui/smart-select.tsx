@@ -23,9 +23,10 @@ import { ExpandableButtonGroup } from "@/shared/ui/expandable-button-group";
  * Short lists hide the search field until there is a reason to show it: either
  * there are more than `threshold` options (5 by default), the caller forces it
  * (`forceSearchable`) or the caller supplies an `initialQuery` (typing into a
- * selected grid cell seeds the field). `initialQuery` also auto-selects the
- * option when the query leaves exactly one match. The field is never unmounted
- * while it holds text, so a half-typed query is not lost on re-render.
+ * selected grid cell seeds the field). Only a seeded query auto-selects the
+ * option when it leaves exactly one match — typing in the search field of an
+ * editor opened by double-click never commits on its own. The field is never
+ * unmounted while it holds text, so a half-typed query is not lost on re-render.
  *
  * `multiple`, `value`, `onChange` and the disabled state are shared with the
  * previous `Select` implementation through the same react-aria model.
@@ -93,7 +94,8 @@ export type SmartSelectProps = {
     /**
      * Seed for the search field and a short-list search field reveal. When a
      * grid cell is edited by typing, the typed characters arrive here; an
-     * exact single match is committed immediately.
+     * exact single match is committed immediately. A query the user types
+     * afterwards in the search field never auto-commits.
      */
     initialQuery?: string | undefined;
     /** A single selection — the id; a multi selection — the ids. */
@@ -301,8 +303,13 @@ export function SmartSelect({
     // a half-typed query across re-renders from hover/popover measurement.
     const [query, setQuery] = useState(initialQuery ?? "");
     const autoSelectedRef = useRef(false);
+    // Only a query seeded by typing into a cell may auto-commit. An editor
+    // opened by double-click starts with no seed, so anything the user types
+    // in its search field is an explicit search and never commits on its own.
+    const seededQueryRef = useRef(initialQuery !== undefined);
     useEffect(() => {
         if (initialQuery === undefined) return;
+        seededQueryRef.current = true;
         setQuery(initialQuery);
         autoSelectedRef.current = false;
     }, [initialQuery]);
@@ -512,13 +519,21 @@ export function SmartSelect({
             query.length === 0 ? options : options.filter((option) => contains(option.name, query)),
         [contains, options, query],
     );
-    // A single remaining match is the user's intent: commit it at once. This
-    // only applies to a seeded/typed query (never to the unfiltered list), to
-    // single-select controls, and at most once per query so changing `value`
-    // cannot retrigger it. Multi-selects keep the list so more rows can be
-    // picked; an explicit `initialQuery` that matches nothing just filters.
+    // A single remaining match is the user's intent, but only when the query
+    // was seeded by typing into a grid cell. A query typed in the search field
+    // of an editor opened by double-click is an explicit search: it filters the
+    // list and the user must still pick a row. Single-select only, at most once
+    // per seed so changing `value` cannot retrigger it; a seed that matches
+    // nothing just filters.
     useEffect(() => {
-        if (!query || multiple || filteredOptions.length !== 1 || autoSelectedRef.current) return;
+        if (
+            !seededQueryRef.current ||
+            !query ||
+            multiple ||
+            filteredOptions.length !== 1 ||
+            autoSelectedRef.current
+        )
+            return;
         autoSelectedRef.current = true;
         emitSingle(filteredOptions[0]!.id);
     }, [emitSingle, filteredOptions, multiple, query]);

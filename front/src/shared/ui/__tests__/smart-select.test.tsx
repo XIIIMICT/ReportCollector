@@ -409,3 +409,18 @@ test("initialQuery with a single match commits it once", async () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(calls).toEqual(["a"]);
 });
+
+test("typing into the search field without a seed never auto-commits", async () => {
+    // An editor opened by double-click has no `initialQuery`: the user typing
+    // «Аль» in the search field leaves a single match but must still pick it.
+    const { calls } = renderSelect({ forceSearchable: true, defaultOpen: true });
+    const search = await screen.findByPlaceholderText("Найти…");
+    fireEvent.change(search, { target: { value: "Аль" } });
+    await waitFor(() => expect(screen.getByRole("option", { name: "Альфа" })).toBeTruthy());
+    expect(screen.queryByRole("option", { name: "Бета" })).toBeNull();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(calls).toEqual([]);
+    // Explicitly picking the sole option still commits.
+    fireEvent.click(screen.getByRole("option", { name: "Альфа" }));
+    await waitFor(() => expect(calls).toEqual(["a"]));
+});

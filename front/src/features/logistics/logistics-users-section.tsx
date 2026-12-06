@@ -50,6 +50,7 @@ import {
 } from "@/shared/ui/text-helpers";
 import { useGridClipboardActions } from "@/shared/ui/use-grid-clipboard-actions";
 import { useTableExport, type ExportMode } from "@/shared/ui/use-table-export";
+import type { FillDirection } from "@/shared/ui/use-view-state";
 import { GridLoadError } from "@/shared/ui/workspace-feedback";
 
 const gridWarnings = gridWarningHandlers({ lockedVerb: "редактирует" });
@@ -123,6 +124,7 @@ export function LogisticsUsersSection({
     showServiceColumns,
     onServiceColumnsChange,
     rowHeight,
+    fillDirection,
     onGridStatsChange,
     onSelectionLabelChange,
     onSelectionDetailChange,
@@ -139,6 +141,7 @@ export function LogisticsUsersSection({
     showServiceColumns: boolean;
     onServiceColumnsChange: (visible: boolean) => void;
     rowHeight: number;
+    fillDirection?: FillDirection | undefined;
     onGridStatsChange: (stats: GridViewStats) => void;
     onSelectionLabelChange: (label: string | null) => void;
     onSelectionDetailChange: (detail: string | null) => void;
@@ -425,6 +428,7 @@ export function LogisticsUsersSection({
                         showServiceColumns={showServiceColumns}
                         onServiceColumnsChange={onServiceColumnsChange}
                         rowHeight={rowHeight}
+                        fillDirection={fillDirection}
                         scrollPosition={{ form: "logistics:logisticsUsers" }}
                         assets={assetReference}
                         deliveryBases={NO_REFERENCES}

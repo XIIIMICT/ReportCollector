@@ -2,6 +2,8 @@
 
 import { Dropdown, Label } from "@heroui/react";
 import {
+    ArrowDownTag,
+    ArrowRightTag,
     Collapse,
     CompressLines,
     Expand,
@@ -15,7 +17,7 @@ import { type Key, type ReactNode } from "react";
 
 import { ExpandableButton } from "@/shared/ui/expandable-button";
 import { HoverDropdown } from "@/shared/ui/hover-dropdown";
-import { DEFAULT_ROW_HEIGHT, MIN_ROW_HEIGHT } from "@/shared/ui/use-view-state";
+import { DEFAULT_ROW_HEIGHT, MIN_ROW_HEIGHT, type FillDirection } from "@/shared/ui/use-view-state";
 
 /**
  * The right-aligned control cluster of the toolbar: the «Вид таблицы» button
@@ -29,6 +31,8 @@ import { DEFAULT_ROW_HEIGHT, MIN_ROW_HEIGHT } from "@/shared/ui/use-view-state";
 export function ViewStrip({
     headerPinned,
     onHeaderPinnedChange,
+    fillDirection = "vertical",
+    onFillDirectionChange,
     rowHeight,
     onRowHeightChange,
     onResetRowHeight,
@@ -41,6 +45,9 @@ export function ViewStrip({
 }: {
     headerPinned?: boolean;
     onHeaderPinnedChange?: (value: boolean) => void;
+    /** Current Enter fill direction; defaults to vertical when omitted. */
+    fillDirection?: FillDirection;
+    onFillDirectionChange?: (value: FillDirection) => void;
     rowHeight?: number;
     onRowHeightChange?: (value: number) => void;
     onResetRowHeight?: () => void;
@@ -55,6 +62,7 @@ export function ViewStrip({
     columnResetLabel?: string;
 }) {
     const hasToggles = headerPinned !== undefined && onHeaderPinnedChange !== undefined;
+    const hasFillDirection = onFillDirectionChange !== undefined;
     const hasRowHeight = onRowHeightChange !== undefined;
 
     const viewButton = (
@@ -104,6 +112,20 @@ export function ViewStrip({
                                       <PinSlash aria-hidden="true" />
                                   ) : (
                                       <Pin aria-hidden="true" />
+                                  ),
+                              )
+                            : null}
+                        {hasFillDirection
+                            ? menuItem(
+                                  "fill-direction",
+                                  fillDirection === "vertical"
+                                      ? "Заполнять ячейки слева направо"
+                                      : "Заполнять ячейки сверху вниз",
+                                  false,
+                                  fillDirection === "vertical" ? (
+                                      <ArrowRightTag aria-hidden="true" />
+                                  ) : (
+                                      <ArrowDownTag aria-hidden="true" />
                                   ),
                               )
                             : null}
@@ -172,6 +194,9 @@ export function ViewStrip({
         switch (String(key)) {
             case "pin-header":
                 onHeaderPinnedChange?.(!headerPinned);
+                break;
+            case "fill-direction":
+                onFillDirectionChange?.(fillDirection === "vertical" ? "horizontal" : "vertical");
                 break;
             case "row-density":
                 onRowHeightChange?.(

@@ -18,9 +18,12 @@ import { readWorkspaceQuery, writeWorkspaceQuery } from "./query-state";
  * single pair inside their project (they used to hold two separate ones).
  */
 
+export type FillDirection = "vertical" | "horizontal";
+
 export type ViewState = {
     headerPinned: boolean;
     showServiceColumns: boolean;
+    fillDirection: FillDirection;
 };
 
 const STORAGE_PREFIX = "reportcollector:view:";
@@ -29,6 +32,7 @@ const STORAGE_PREFIX = "reportcollector:view:";
 export const DEFAULT_VIEW_STATE: ViewState = {
     headerPinned: true,
     showServiceColumns: false,
+    fillDirection: "vertical",
 };
 
 export const DEFAULT_ROW_HEIGHT = 36;
@@ -41,6 +45,10 @@ function validRowHeight(value: unknown): value is number {
 
 function isBoolean(value: unknown): value is boolean {
     return typeof value === "boolean";
+}
+
+function isFillDirection(value: unknown): value is FillDirection {
+    return value === "vertical" || value === "horizontal";
 }
 
 /**
@@ -73,6 +81,9 @@ export function readStoredViewState(projectKey: string): ViewState {
                       : isBoolean(record.showServiceColumns)
                         ? record.showServiceColumns
                         : DEFAULT_VIEW_STATE.showServiceColumns,
+            fillDirection: isFillDirection(record.fillDirection)
+                ? record.fillDirection
+                : DEFAULT_VIEW_STATE.fillDirection,
         };
     } catch {
         // Private mode / corrupted value: the defaults are still usable.
@@ -103,6 +114,7 @@ export type ViewStateControls = ViewState & {
     rowHeight: number;
     setHeaderPinned: (value: boolean) => void;
     setShowServiceColumns: (value: boolean) => void;
+    setFillDirection: (value: FillDirection) => void;
     setRowHeight: (value: number) => void;
     resetRowHeight: () => void;
 };
@@ -169,6 +181,18 @@ export function useViewState(projectKey: string): ViewStateControls {
         [projectKey, setState],
     );
 
+    const setFillDirection = useCallback(
+        (value: FillDirection) => {
+            setState((current) => {
+                if (current.fillDirection === value) return current;
+                const next = { ...current, fillDirection: value };
+                writeStoredViewState(projectKey, next);
+                return next;
+            });
+        },
+        [projectKey, setState],
+    );
+
     const setRowHeight = useCallback(
         (value: number) => {
             if (!validRowHeight(value)) return;
@@ -187,6 +211,7 @@ export function useViewState(projectKey: string): ViewStateControls {
         rowHeight,
         setHeaderPinned,
         setShowServiceColumns,
+        setFillDirection,
         setRowHeight,
         resetRowHeight,
     };

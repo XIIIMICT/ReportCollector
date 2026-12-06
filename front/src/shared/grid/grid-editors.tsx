@@ -28,7 +28,7 @@ function EditorShell({ children, close }: { children: React.ReactNode; close: ()
     );
 }
 
-export function SelectEditor({ column, save, close }: EditorType) {
+export function SelectEditor({ column, save, close, val }: EditorType) {
     const optionsForRow = (
         column.column as {
             optionsForRow?: (row: Record<string, unknown>) => SelectOption[];
@@ -40,6 +40,7 @@ export function SelectEditor({ column, save, close }: EditorType) {
         return Array.isArray(column.column.source) ? (column.column.source as SelectOption[]) : [];
     }, [column.column.source, column.model, optionsForRow]);
     const current = String(column.value ?? column.model[String(column.prop)] ?? "");
+    const typed = typedSeed(val, column);
 
     return (
         <EditorShell close={close}>
@@ -55,6 +56,7 @@ export function SelectEditor({ column, save, close }: EditorType) {
                 onChange={(value) => save(typeof value === "string" ? value : "")}
                 embedded
                 onDismiss={close}
+                initialQuery={typed}
             />
         </EditorShell>
     );
@@ -103,10 +105,7 @@ export function ReferenceEditor({ column, save, close, val }: EditorType) {
     const allowsEmpty = values.includes("");
     const options = values.filter(Boolean);
     const current = String(column.value ?? column.model[String(column.prop)] ?? "");
-    // RevoGrid puts the first printable character into `editCell.val` when an
-    // editor opens from typing on a selected cell. Seed SmartSelect's search
-    // with it so the text lands in the field instead of being lost.
-    const typed = typeof val === "string" && val.length > 0 ? val : undefined;
+    const typed = typedSeed(val, column);
 
     return (
         <EditorShell close={close}>
@@ -205,6 +204,23 @@ function parseDateCellValue(value: unknown): CalendarDate | null {
     } catch {
         return null;
     }
+}
+
+/**
+ * The printable character that opened a select editor from a selected cell.
+ *
+ * RevoGrid's `renderEditor()` passes `editCell.val` to the editor, but when no
+ * key was typed it substitutes the cell's CURRENT stored value for `val`
+ * (`getSaveData()` falls back to `getCellData(data.value)`). For a dictionary
+ * cell that stored value is a UUID — passing it to `SmartSelect.initialQuery`
+ * would put the raw UUID in the search field, which must never be visible.
+ * A genuine typed seed is a single string that differs from the stored value.
+ */
+function typedSeed(val: unknown, column: EditorType["column"]): string | undefined {
+    if (typeof val !== "string" || val.length === 0) return undefined;
+    const stored = column.value ?? column.model[String(column.prop)];
+    if (val === stored || val === String(stored ?? "")) return undefined;
+    return val;
 }
 
 function normalizeStringArray(value: unknown): string[] {

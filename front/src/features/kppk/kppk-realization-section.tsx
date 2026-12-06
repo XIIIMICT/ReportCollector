@@ -46,6 +46,7 @@ import { applyHistoryResult, runHistoryAction } from "@/shared/ui/history-action
 import { errorMessage, publishSelection, type GridSelectionInfo } from "@/shared/ui/text-helpers";
 import { useGridClipboardActions } from "@/shared/ui/use-grid-clipboard-actions";
 import { useTableExport } from "@/shared/ui/use-table-export";
+import type { FillDirection } from "@/shared/ui/use-view-state";
 import { ScopeStaleNotice } from "@/shared/ui/workspace-feedback";
 import { useUndoRedoShortcuts } from "@/shared/ui/workspace-shortcuts";
 
@@ -244,6 +245,7 @@ type KppkRealizationSectionProps = {
     /** Show/hide the project-wide service columns (the header + button). */
     onShowServiceColumnsChange: (visible: boolean) => void;
     rowHeight: number;
+    fillDirection?: FillDirection | undefined;
     onGridStatsChange: (stats: GridViewStats) => void;
     onSelectionLabelChange: (label: string | null) => void;
     onSelectionDetailChange?: (detail: string | null) => void;
@@ -278,6 +280,7 @@ export function KppkRealizationSection({
     showServiceColumns,
     onShowServiceColumnsChange,
     rowHeight,
+    fillDirection,
     onGridStatsChange,
     onSelectionLabelChange,
     onSelectionDetailChange,
@@ -828,6 +831,7 @@ export function KppkRealizationSection({
                 showServiceColumns={showServiceColumns}
                 onServiceColumnsChange={onShowServiceColumnsChange}
                 rowHeight={rowHeight}
+                fillDirection={fillDirection}
                 scrollPosition={{ form: `kppk:${roomSection}` }}
                 columnDescriptors={visibleDescriptors}
                 // Merge only in the original product/market order. Keep the
