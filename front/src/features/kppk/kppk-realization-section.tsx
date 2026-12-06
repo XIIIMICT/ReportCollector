@@ -4,6 +4,7 @@ import { Card, toast } from "@heroui/react";
 import { CellMergePlugin, type MergeData } from "@revolist/rv-pro-trial";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { EMPTY_UNDO_ACTIONS, type KppkUndoActions } from "@/features/kppk/kppk-undo-actions";
 import {
     exportKppkRealization,
     exportKppkCost,
@@ -218,30 +219,11 @@ function realizationRoomSection(slice: KppkRealizationSlice): KppkRealizationSec
     return slice === "fact" ? "kppkRealizationFact" : "kppkRealizationPlan";
 }
 
-type KppkUndoActions = {
-    canUndo: boolean;
-    canRedo: boolean;
-    onUndo: () => void;
-    onRedo: () => void;
-};
-
 type ClipboardActions = {
     canCopy: boolean;
     canPaste: boolean;
     onCopy: () => void;
     onPaste: () => void;
-};
-
-/**
- * The workspace export button is hidden on this tab (no export app yet), so
- * the section keeps the no-op export state of the freshly mounted tab.
- */
-
-const EMPTY_UNDO_ACTIONS: KppkUndoActions = {
-    canUndo: false,
-    canRedo: false,
-    onUndo: () => {},
-    onRedo: () => {},
 };
 
 export { KPPK_REALIZATION_SLICES, realizationRoomSection, type KppkRealizationSectionProps };

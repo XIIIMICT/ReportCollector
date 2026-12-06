@@ -1,6 +1,7 @@
 import { toast } from "@heroui/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { pollJobUntilTerminal } from "@/shared/api/job-polling";
 import { cancelTableExportJob, getTableExportJob } from "@/shared/api/table-export";
 import type { ExportColumn } from "@/shared/grid/grid-config";
 
@@ -67,12 +68,9 @@ export function useTableExport({
     pendingRef.current = pending;
     const postController = useRef<AbortController | null>(null);
     const pollController = useRef<AbortController | null>(null);
-    const timer = useRef<number | null>(null);
     const activeJobRef = useRef<ActiveJob | null>(null);
 
     const end = useCallback(() => {
-        if (timer.current !== null) window.clearTimeout(timer.current);
-        timer.current = null;
         pollController.current = null;
         postController.current = null;
         activeJobRef.current = null;
@@ -102,39 +100,36 @@ export function useTableExport({
             // БСК-only plan paid the job-queue and metadata latency first.
             triggerNativeDownload(job.fileUrl, job.fileName);
             toast("Выгрузка началась — файл сохраняется по мере готовности");
-            pollController.current = new AbortController();
-            const poll = async (): Promise<void> => {
-                try {
-                    const status = await getTableExportJob(
-                        job.baseUrl,
-                        job.id,
-                        pollController.current?.signal,
-                    );
-                    if (status.status === "done") {
-                        // The download was already handed to the browser when
-                        // the job was created; never trigger a second one.
-                        toast.success("Файл выгружен", { description: job.fileName });
-                        end();
-                        return;
-                    }
-                    if (status.status === "failed") {
-                        toast.danger("Не удалось выгрузить файл", {
-                            description: status.error ?? undefined,
-                        });
-                        end();
-                        return;
-                    }
-                    timer.current = window.setTimeout(() => void poll(), POLL_INTERVAL_MS);
-                } catch (reason) {
-                    if (pollController.current?.signal.aborted !== true) {
-                        toast.danger("Не удалось выгрузить файл", {
-                            description: errorMessage(reason),
-                        });
-                        end();
-                    }
+            const controller = new AbortController();
+            pollController.current = controller;
+            void pollJobUntilTerminal(
+                (signal) => getTableExportJob(job.baseUrl, job.id, signal),
+                (status) => status.status === "done" || status.status === "failed",
+                controller.signal,
+                POLL_INTERVAL_MS,
+            ).then((result) => {
+                // A cancelled export clears the controller in `end`; ignore the
+                // late completion rather than showing a toast for it.
+                if (pollController.current !== controller) return;
+                if (result.kind === "aborted") return;
+                if (result.kind === "error") {
+                    toast.danger("Не удалось выгрузить файл", {
+                        description: errorMessage(result.reason),
+                    });
+                    end();
+                    return;
                 }
-            };
-            void poll();
+                if (result.job.status === "done") {
+                    // The download was already handed to the browser when
+                    // the job was created; never trigger a second one.
+                    toast.success("Файл выгружен", { description: job.fileName });
+                } else {
+                    toast.danger("Не удалось выгрузить файл", {
+                        description: result.job.error ?? undefined,
+                    });
+                }
+                end();
+            });
         },
         [end],
     );
@@ -143,7 +138,6 @@ export function useTableExport({
         () => () => {
             pollController.current?.abort();
             postController.current?.abort();
-            if (timer.current !== null) window.clearTimeout(timer.current);
         },
         [],
     );

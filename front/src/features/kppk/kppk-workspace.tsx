@@ -2,7 +2,6 @@
 
 import { Switch, toast, Typography } from "@heroui/react";
 import { CellMergePlugin, type MergeData } from "@revolist/rv-pro-trial";
-import { useTheme } from "next-themes";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { z } from "zod";
 
@@ -10,6 +9,7 @@ import {
     KPPK_REALIZATION_SLICES,
     KppkRealizationSection,
 } from "@/features/kppk/kppk-realization-section";
+import { EMPTY_UNDO_ACTIONS, type KppkUndoActions } from "@/features/kppk/kppk-undo-actions";
 import { ProfileModal } from "@/features/raw-materials/profile-modal";
 import { type AuthConfig, getAuthConfig } from "@/shared/api/auth-config";
 import {
@@ -77,6 +77,7 @@ import {
 } from "@/shared/grid/section-policy";
 import { SectionTabs, type WorkspaceTab } from "@/shared/grid/section-tabs";
 import { useGridColumnFilters } from "@/shared/grid/use-grid-column-filters";
+import { useApplySavedThemeOnMount } from "@/shared/hooks/use-apply-saved-theme";
 import { useAsyncData } from "@/shared/hooks/use-async-data";
 import { useRestoredState } from "@/shared/hooks/use-restored-state";
 import { useScopedAsyncData } from "@/shared/hooks/use-scoped-async-data";
@@ -106,6 +107,7 @@ import { GridErrorBoundary } from "@/shared/ui/grid-error-boundary";
 import { GridLoadingSkeleton } from "@/shared/ui/grid-loading-skeleton";
 import { gridWarningHandlers } from "@/shared/ui/grid-warnings";
 import { applyHistoryResult, runHistoryAction } from "@/shared/ui/history-action";
+import { MONTH_OPTIONS } from "@/shared/ui/month-options";
 import { ReplaceRecordDialog, type ReplaceTargetOption } from "@/shared/ui/replace-record-dialog";
 import { SearchAutocomplete } from "@/shared/ui/search-autocomplete";
 import { SmartSelect } from "@/shared/ui/smart-select";
@@ -195,23 +197,6 @@ const REALIZATION_SLICE_OPTIONS = KPPK_REALIZATION_SLICES.map(({ id, label }) =>
     name: label,
 }));
 
-/** «Январь»…«Декабрь» for the «за <месяц>» selector — 1-based ids, lowercased as a
- * sentence member («за январь 2026»). */
-const REALIZATION_MONTH_OPTIONS = [
-    "январь",
-    "февраль",
-    "март",
-    "апрель",
-    "май",
-    "июнь",
-    "июль",
-    "август",
-    "сентябрь",
-    "октябрь",
-    "ноябрь",
-    "декабрь",
-].map((name, index) => ({ id: String(index + 1), name }));
-
 /** One stable empty list: a fresh `[]` would rebuild the grid columns. */
 const NO_REFERENCES: ReferenceOption[] = [];
 
@@ -219,12 +204,6 @@ const PLACEHOLDER_ID_PREFIX = "new";
 
 // A tab reports its own undo/export state on mount; until then the footer
 // shows the neutral disabled state of the freshly mounted tab.
-const EMPTY_UNDO_ACTIONS: KppkUndoActions = {
-    canUndo: false,
-    canRedo: false,
-    onUndo: () => {},
-    onRedo: () => {},
-};
 const EMPTY_EXPORT_STATE: ExportState = { pending: false, rowCount: 0, onExport: async () => {} };
 
 type KppkRow = KppkProductPositionRow | KppkRawRow | KppkOrgRow | KppkUserRow;
@@ -265,14 +244,6 @@ type ClipboardActions = {
     canPaste: boolean;
     onCopy: () => void;
     onPaste: () => void;
-};
-
-/** Undo/redo availability of the mounted tab, reported to the workspace footer. */
-type KppkUndoActions = {
-    canUndo: boolean;
-    canRedo: boolean;
-    onUndo: () => void;
-    onRedo: () => void;
 };
 
 function toGridRow<T extends { id: string }>(row: T): GridRow {
@@ -1123,7 +1094,7 @@ export function KppkWorkspace({
     // internal switcher state.
     // Declared above the form keys below, which are built from it.
     const activeProjectKey = controlledProjectKey ?? internalProjectKey;
-    const { setTheme } = useTheme();
+    useApplySavedThemeOnMount(user.theme);
     const {
         isFullscreen,
         isFullscreenPending,
@@ -1303,7 +1274,7 @@ export function KppkWorkspace({
         if (realizationPeriodText === null) return;
         const [monthName, year] = realizationPeriodText.split(" ");
         if (!monthName || !year) return;
-        const monthIndex = REALIZATION_MONTH_OPTIONS.findIndex(
+        const monthIndex = MONTH_OPTIONS.findIndex(
             (option) => option.name === monthName.toLocaleLowerCase("ru"),
         );
         setRealizationMonth(
@@ -1311,15 +1282,6 @@ export function KppkWorkspace({
         );
         setRealizationYear((current) => current ?? year);
     }, [realizationPeriodText, setRealizationMonth, setRealizationYear]);
-
-    // Apply the saved user theme once on mount. next-themes' setTheme changes
-    // the identity on every theme switch, so the effect must not depend on it —
-    // otherwise it would reset the user's choice. The empty dependency list is
-    // the point, not an oversight.
-    useEffect(() => {
-        setTheme(user.theme);
-        // oxlint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
 
     const selectedTab =
         visibleTabs.find((tab) => tab.id === selectedTabId) ?? visibleTabs[0] ?? null;
@@ -1407,7 +1369,6 @@ export function KppkWorkspace({
     // look), «Настройка акциза» lists one row per position with its flag.
     const [exciseMode, setExciseMode] = useState(false);
     const isPositionsTab = selectedTab?.id === "kppkPositions";
-    const MONTH_OPTIONS = REALIZATION_MONTH_OPTIONS;
     // Computed once per MOUNT, outside render: `new Date()` is impure, and a year
     // captured inside a `useMemo` would freeze for the life of the tab — a
     // December session would still offer the old year in January.

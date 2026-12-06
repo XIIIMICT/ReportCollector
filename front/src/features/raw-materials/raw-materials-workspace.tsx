@@ -2,7 +2,6 @@
 
 import { AlertDialog, Button, ButtonGroup, Spinner, toast, Typography } from "@heroui/react";
 import { CheckCircle, Xmark } from "iconoir-react";
-import { useTheme } from "next-themes";
 import { createElement, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { type AuthConfig, getAuthConfig } from "@/shared/api/auth-config";
@@ -71,6 +70,7 @@ import {
 } from "@/shared/grid/grid-config";
 import { buildGridResetState } from "@/shared/grid/grid-reset-state";
 import type { GridViewStats } from "@/shared/grid/grid-types";
+import { sameGridViewStats } from "@/shared/grid/grid-view-stats";
 import {
     collaborationAvailableFor,
     undoAvailableFor,
@@ -78,6 +78,7 @@ import {
 } from "@/shared/grid/section-policy";
 import { SectionTabs, type WorkspaceTab } from "@/shared/grid/section-tabs";
 import { useGridColumnFilters } from "@/shared/grid/use-grid-column-filters";
+import { useApplySavedThemeOnMount } from "@/shared/hooks/use-apply-saved-theme";
 import { useAsyncData } from "@/shared/hooks/use-async-data";
 import { useRestoredState } from "@/shared/hooks/use-restored-state";
 import { ActionBar as SharedActionBar, type ActionItem } from "@/shared/ui/action-bar";
@@ -133,7 +134,12 @@ import { ViewStrip } from "@/shared/ui/view-strip";
 import { GridLoadError, WorkspaceLoadError } from "@/shared/ui/workspace-feedback";
 import { WorkspaceContent, WorkspaceFullscreenPanels } from "@/shared/ui/workspace-layout";
 import { useDeleteShortcut, useUndoRedoShortcuts } from "@/shared/ui/workspace-shortcuts";
-import type { ArchiveItem, ArchiveState, UndoState } from "@/shared/ui/workspace-state";
+import {
+    EMPTY_UNDO_STATE,
+    type ArchiveItem,
+    type ArchiveState,
+    type UndoState,
+} from "@/shared/ui/workspace-state";
 
 import { ProfileModal } from "./profile-modal";
 
@@ -1373,6 +1379,12 @@ export function RawMaterialsWorkspace({
         revealClass,
     } = useFullscreenPanels();
     const [gridStats, setGridStats] = useState<GridViewStats | null>(null);
+    // A fresh stats object is published on every grid event; keeping the old
+    // identity when the content is unchanged avoids re-rendering the whole
+    // workspace (see sameGridViewStats).
+    const handleGridStats = useCallback((state: GridViewStats) => {
+        setGridStats((current) => (sameGridViewStats(current, state) ? current : state));
+    }, []);
     // Completed cell/row selection of the current user, in the same format as
     // in the «На форме» tooltip (e.g. «Потребность / План, т», строки 3–5).
     // Reported by the grid itself (onSelectionChange), not via the presence
@@ -1424,14 +1436,7 @@ export function RawMaterialsWorkspace({
         },
         [gridResetState],
     );
-    const [undoState, setUndoState] = useState<UndoState>({
-        enabled: false,
-        offline: false,
-        canUndo: false,
-        canRedo: false,
-        onUndo: () => {},
-        onRedo: () => {},
-    });
+    const [undoState, setUndoState] = useState<UndoState>(EMPTY_UNDO_STATE);
     const [approveState, setApproveState] = useState<ApproveState>({
         pending: false,
         canApprove: false,
@@ -1463,7 +1468,7 @@ export function RawMaterialsWorkspace({
     // The report workspace owns the project switcher and drives this component
     // through props; without them the raw-materials workspace falls back to
     // its own internal switcher state.
-    const { setTheme } = useTheme();
+    useApplySavedThemeOnMount(user.theme);
     const {
         headerPinned,
         showServiceColumns,
@@ -1537,16 +1542,6 @@ export function RawMaterialsWorkspace({
             supportMail={supportMail}
         />
     );
-
-    // Apply the saved user theme once on mount. next-themes' setTheme changes
-    // the identity on every theme switch, so the effect must not depend on it —
-    // otherwise it would reset the user's choice. Capturing both values in refs
-    // gives the same mount-only behaviour without suppressing the dependency rule.
-    const savedThemeAtMountRef = useRef(user.theme);
-    const setThemeAtMountRef = useRef(setTheme);
-    useEffect(() => {
-        setThemeAtMountRef.current(savedThemeAtMountRef.current);
-    }, []);
 
     const tabs: WorkspaceTab[] = useMemo(() => {
         if (!meta) return [];
@@ -1845,7 +1840,7 @@ export function RawMaterialsWorkspace({
                     onApproveState={handleApproveState}
                     onArchiveState={handleArchiveState}
                     onFixed={handleFixed}
-                    onGridStatsChange={setGridStats}
+                    onGridStatsChange={handleGridStats}
                     onClipboardStateChange={handleClipboardActions}
                     onSelectionLabelChange={setSelectionLabel}
                     onSelectionDetailChange={setSelectionDetail}
