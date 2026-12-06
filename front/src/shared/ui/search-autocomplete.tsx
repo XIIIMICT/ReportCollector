@@ -46,10 +46,10 @@ type SearchAutocompleteProps = {
 /**
  * The toolbar filters' single-select dropdown.
  *
- * Now a thin adapter over the shared `SmartSelect` (which picks a `Select` for
- * a short list and a searchable `Autocomplete` for a long one, both opening on
- * hover) — kept as its own name because the toolbar call sites read better
- * with it and the `compactLabel` behaviour is toolbar-specific.
+ * Now a thin adapter over the shared `SmartSelect` (always a searchable
+ * `Autocomplete`, with the field hidden for short lists, opening on hover) —
+ * kept as its own name because the toolbar call sites read better with it and
+ * the `compactLabel` behaviour is toolbar-specific.
  */
 export function SearchAutocomplete({
     items,

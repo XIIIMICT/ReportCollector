@@ -95,7 +95,7 @@ export function MultiAssetEditor({ column, save, close }: EditorType) {
     );
 }
 
-export function ReferenceEditor({ column, save, close }: EditorType) {
+export function ReferenceEditor({ column, save, close, val }: EditorType) {
     const values = useMemo(
         () => normalizeStringArray(column.column.source),
         [column.column.source],
@@ -103,6 +103,10 @@ export function ReferenceEditor({ column, save, close }: EditorType) {
     const allowsEmpty = values.includes("");
     const options = values.filter(Boolean);
     const current = String(column.value ?? column.model[String(column.prop)] ?? "");
+    // RevoGrid puts the first printable character into `editCell.val` when an
+    // editor opens from typing on a selected cell. Seed SmartSelect's search
+    // with it so the text lands in the field instead of being lost.
+    const typed = typeof val === "string" && val.length > 0 ? val : undefined;
 
     return (
         <EditorShell close={close}>
@@ -115,6 +119,8 @@ export function ReferenceEditor({ column, save, close }: EditorType) {
                 embedded
                 onDismiss={close}
                 nullOption={{ label: "Не задан", present: allowsEmpty }}
+                emptyMessage="При текущих вводных для этого поля нет допустимых значений"
+                initialQuery={typed}
             />
         </EditorShell>
     );

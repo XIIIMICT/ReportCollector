@@ -423,8 +423,8 @@ function MultiField({
     isDisabled: boolean;
     onChange: (value: unknown) => void;
 }) {
-    // One shared dropdown: a short list becomes a plain Select, a long one a
-    // searchable Autocomplete — `multiple` works in both.
+    // One shared dropdown: always a searchable Autocomplete (the field is
+    // hidden for short lists) — `multiple` works either way.
     return (
         <SmartSelect
             label={field.label}

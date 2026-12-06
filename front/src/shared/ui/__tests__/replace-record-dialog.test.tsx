@@ -27,7 +27,10 @@ test("nothing is chosen until the user picks a value, so confirm starts disabled
     expect(confirm.hasAttribute("disabled")).toBe(true);
     // The trigger shows the hint, not «Пустое значение»: an untouched control is
     // not the same thing as choosing to clear the value.
-    expect(view.getByRole("button", { name: /Значение для замены/ }).textContent).toContain(
+    // The placeholder is rendered by Autocomplete.Value next to the button
+    // (not inside it) — assert on the whole trigger group.
+    const trigger = view.getByRole("button", { name: /Значение для замены/ });
+    expect(trigger.closest('[data-slot="autocomplete-trigger"]')?.textContent).toContain(
         "Выберите значение",
     );
 });

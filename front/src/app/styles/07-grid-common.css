@@ -542,6 +542,23 @@
     flex: 1;
 }
 
+/* A short list hides its (still mounted) search field until there is text to
+   show — the `hidden` attribute keeps a half-typed query alive across renders.
+   `display: none` wins over the search field's own flex layout. */
+.smart-select-popover .smart-select__search[hidden] {
+    display: none;
+}
+
+/* Shown in place of an empty option list (a dictionary with no valid values
+   under the current inputs). Sized like the app's tooltips/hints. */
+.smart-select__empty-message {
+    font-size: 0.8rem;
+    line-height: 1.35;
+    color: var(--muted);
+    padding: 0.25rem 0.5rem;
+    text-align: center;
+}
+
 /* Every dropdown option in SmartSelect: the tick indicator sits FIRST, in the
    normal flow, and the label follows after a fixed gap. HeroUI's default draws
    the indicator absolutely at the right edge with only `pe-7` reserved — a long

@@ -28,7 +28,7 @@ function renderFilter(props: Partial<Parameters<typeof SearchAutocomplete>[0]> =
 
 test("the all option is a pinned row above the values, separated by a rule", async () => {
     renderFilter({ allOption: { label: "Все блоки", present: true } });
-    const trigger = document.querySelector('[data-slot="select"]');
+    const trigger = document.querySelector('[data-slot="autocomplete-trigger"]');
     fireEvent.mouseEnter(trigger!.parentElement ?? trigger!);
 
     // «Все блоки» is NOT part of the values list: it renders above the rule.
@@ -42,7 +42,7 @@ test("picking the all option reports null (no constraint)", async () => {
         allOption: { label: "Все блоки", present: true },
         selectedKey: "tech",
     });
-    const trigger = document.querySelector('[data-slot="select"]');
+    const trigger = document.querySelector('[data-slot="autocomplete-trigger"]');
     fireEvent.mouseEnter(trigger!.parentElement ?? trigger!);
     fireEvent.click(await screen.findByRole("option", { name: "Все блоки" }));
     await waitFor(() => expect(picked).toContain(null));
@@ -50,7 +50,7 @@ test("picking the all option reports null (no constraint)", async () => {
 
 test("without an all option there is no stray rule", async () => {
     renderFilter({ selectedKey: "tech" });
-    const trigger = document.querySelector('[data-slot="select"]');
+    const trigger = document.querySelector('[data-slot="autocomplete-trigger"]');
     fireEvent.mouseEnter(trigger!.parentElement ?? trigger!);
     await waitFor(() =>
         expect(screen.getByRole("option", { name: "1) Техническая дирекция" })).toBeTruthy(),

@@ -29,12 +29,11 @@ test.each([2, 8])(
         fireEvent.pointerDown(option);
         fireEvent.pointerUp(option);
         fireEvent.click(option);
-        console.log("DBGOPT", count, JSON.stringify(saved));
         const anchor = document.querySelector(".grid-autocomplete-editor__hidden-trigger");
         expect(anchor).toBeTruthy();
-        expect(anchor?.getAttribute("data-slot")).toBe(
-            count > 5 ? "autocomplete-trigger" : "select-trigger",
-        );
+        // Every dropdown is an Autocomplete now — short lists hide their
+        // search field, they do not fall back to a plain Select.
+        expect(anchor?.getAttribute("data-slot")).toBe("autocomplete-trigger");
         await waitFor(() => expect(saved).toEqual(["Вариант 0"]));
     },
 );
@@ -58,5 +57,5 @@ test("fixed-option editor uses the same hidden anchor", async () => {
         document
             .querySelector(".grid-autocomplete-editor__hidden-trigger")
             ?.getAttribute("data-slot"),
-    ).toBe("select-trigger");
+    ).toBe("autocomplete-trigger");
 });

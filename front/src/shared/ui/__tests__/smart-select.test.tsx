@@ -4,6 +4,8 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 
 import { hasOpenSmartSelect, SmartSelect } from "../smart-select";
 
+const TRIGGER_SELECTOR = '[data-slot="autocomplete-trigger"]';
+
 afterEach(cleanup);
 
 const shortOptions = [
@@ -35,22 +37,31 @@ function renderSelect(props: Partial<Parameters<typeof SmartSelect>[0]> = {}) {
     return { view, calls };
 }
 
-test("a short list renders a Select (no search field)", async () => {
+test("a short list hides its search field until there is text", async () => {
     renderSelect();
-    const trigger = document.querySelector('[data-slot="select"]');
+    const trigger = document.querySelector(TRIGGER_SELECTOR);
     expect(trigger).toBeTruthy();
     fireEvent.mouseEnter(trigger!.parentElement ?? trigger!);
-    // The options open, and no search input appears: it is a plain Select.
+    // The options open, but a short list's search field is hidden (not
+    // unmounted — a half-typed query must survive re-renders).
     await waitFor(() => expect(screen.getAllByText("Альфа").length).toBeGreaterThan(0));
     expect(screen.getByRole("option", { name: "Альфа" })).toBeTruthy();
-    expect(screen.queryByPlaceholderText("Найти…")).toBeNull();
+    const search = screen.queryByPlaceholderText("Найти…");
+    expect(search).toBeTruthy();
+    expect(search!.closest(".smart-select__search")?.hasAttribute("hidden")).toBe(true);
 });
 
-test("a long list renders a searchable Autocomplete", async () => {
+test("a long list shows its search field", async () => {
     renderSelect({ options: longOptions });
     const trigger = screen.getByText("Выберите значение");
     fireEvent.mouseEnter(trigger.closest("div") ?? trigger);
     await waitFor(() => expect(screen.getByPlaceholderText("Найти…")).toBeTruthy());
+    expect(
+        screen
+            .getByPlaceholderText("Найти…")
+            .closest(".smart-select__search")
+            ?.hasAttribute("hidden"),
+    ).toBe(false);
 });
 
 test.each([{ options: shortOptions }, { options: longOptions }])(
@@ -312,25 +323,23 @@ test("embedded editor still dismisses on Escape", async () => {
             dismissed += 1;
         },
     });
-    const trigger = document.querySelector('[data-slot="select"]');
+    const trigger = document.querySelector(TRIGGER_SELECTOR);
     await waitFor(() => expect(screen.getByRole("option", { name: "Альфа" })).toBeTruthy());
     fireEvent.keyDown(trigger!, { key: "Escape" });
     expect(dismissed).toBe(1);
 });
 
-test("the threshold is configurable", async () => {
-    // Three options, but the owner asks for Select only up to 2.
+test("the threshold controls when the search field appears", async () => {
+    // Three options, but the owner shows the field above 2.
     renderSelect({ threshold: 2 });
     const trigger = screen.getByText("Выберите значение");
     fireEvent.mouseEnter(trigger.closest("div") ?? trigger);
     await waitFor(() => expect(screen.getByPlaceholderText("Найти…")).toBeTruthy());
 });
 
-test("multiple is independent of the component choice", async () => {
+test("multiple selection still works on the shared Autocomplete", async () => {
     const { calls } = renderSelect({ multiple: true, value: [] });
     expect(calls).toEqual([]);
-    // The trigger renders and, being a short list, it is a Select — multiple
-    // selection is supported by both controls.
     expect(screen.getByText("Выберите значение")).toBeTruthy();
 });
 
@@ -339,7 +348,7 @@ test("nullOption and allOption are pinned above the values, separated by a rule"
         nullOption: { label: "Пустые", present: true, count: 12 },
         allOption: { label: "Все варианты", present: true },
     });
-    const trigger = document.querySelector('[data-slot="select"]');
+    const trigger = document.querySelector(TRIGGER_SELECTOR);
     fireEvent.mouseEnter(trigger!.parentElement ?? trigger!);
 
     // Both pinned rows open first, with the count suffix on the null row.
@@ -352,7 +361,7 @@ test("nullOption and allOption are pinned above the values, separated by a rule"
 
 test("an absent special option renders nothing (no stray rule)", async () => {
     renderSelect({ nullOption: { label: "Пустые", present: false } });
-    const trigger = document.querySelector('[data-slot="select"]');
+    const trigger = document.querySelector(TRIGGER_SELECTOR);
     fireEvent.mouseEnter(trigger!.parentElement ?? trigger!);
     await waitFor(() => expect(screen.getByRole("option", { name: "Альфа" })).toBeTruthy());
     expect(screen.queryByRole("option", { name: /Пустые/ })).toBeNull();
@@ -364,9 +373,39 @@ test("picking the null row reports null", async () => {
         value: "a",
         nullOption: { label: "Не задан", present: true },
     });
-    const trigger = document.querySelector('[data-slot="select"]');
+    const trigger = document.querySelector(TRIGGER_SELECTOR);
     fireEvent.mouseEnter(trigger!.parentElement ?? trigger!);
     const item = await screen.findByRole("option", { name: "Не задан" });
     fireEvent.click(item);
     await waitFor(() => expect(calls).toContain(null));
+});
+
+test("an empty list shows the caller's emptyMessage", async () => {
+    renderSelect({
+        options: [],
+        defaultOpen: true,
+        emptyMessage: "При текущих вводных для этого поля нет допустимых значений",
+    });
+    expect(
+        await screen.findByText("При текущих вводных для этого поля нет допустимых значений"),
+    ).toBeTruthy();
+});
+
+test("initialQuery reveals the hidden search field on a short list", async () => {
+    renderSelect({ initialQuery: "Аль", defaultOpen: true });
+    await waitFor(() => expect(screen.getByPlaceholderText("Найти…")).toBeTruthy());
+    expect(
+        screen
+            .getByPlaceholderText("Найти…")
+            .closest(".smart-select__search")
+            ?.hasAttribute("hidden"),
+    ).toBe(false);
+});
+
+test("initialQuery with a single match commits it once", async () => {
+    const { calls } = renderSelect({ initialQuery: "Аль" });
+    await waitFor(() => expect(calls).toEqual(["a"]));
+    // Re-render with the now-selected value: the commit must not repeat.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(calls).toEqual(["a"]);
 });
