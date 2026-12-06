@@ -741,6 +741,28 @@ async def test_aggregate_text_values_are_deterministically_ordered(db_session: A
         assert group.values["work_description"] == "А,Б"
 
 
+async def test_aggregate_non_span_dates_are_iso_not_list_reprs(db_session: AsyncSession) -> None:
+    """array_agg(DISTINCT ...) returns lists: non-span dates must join to ISO text.
+
+    A bare str() of the list would produce "['2026-12-02']" / "[None]", which
+    the whole-plan XLSX export cannot parse as a date.
+    """
+    rows = list((await db_session.exec(select(RenovationPlanRow).order_by(col(RenovationPlanRow.position)))).all())
+    assert len(rows) >= 2
+    first, second = rows[0], rows[1]
+    second.process_position = first.process_position
+    second.inventory_number = first.inventory_number
+    second.work_category_id = first.work_category_id
+    first.required_materials_delivery_date = date(2026, 12, 2)
+    second.required_materials_delivery_date = None
+    await db_session.commit()
+    plan = (await db_session.exec(select(RenovationPlan).where(col(RenovationPlan.state) == RPlanState.WORKING))).one()
+    assets = list((await db_session.exec(select(RAsset))).all())
+    groups = await read_plan_aggregates(db_session, assets, plan_id=plan.id)
+    group = next(item for item in groups if item.count == 2)
+    assert group.values["required_materials_delivery_date"] == "2026-12-02"
+
+
 async def test_plan_rows_position_range(client: AsyncClient) -> None:
     """The row-number («№») range narrows the window and the total."""
     everything = await client.get(

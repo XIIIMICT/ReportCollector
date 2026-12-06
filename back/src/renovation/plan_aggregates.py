@@ -140,10 +140,17 @@ async def read_plan_aggregates(
             raw = getattr(row, db_name, None)
             if raw is None:
                 continue
-            if db_name == _ASSET_FIELD or meta.cell_type in {"text", "boolean"}:
+            if db_name == _ASSET_FIELD or meta.cell_type in {"text", "boolean", "date"}:
+                # Text/boolean and non-span date fields aggregate with
+                # array_agg(DISTINCT …), which returns a LIST. A bare str()
+                # would leak "[None]" / "['2026-12-02']" into the wire value
+                # and break date parsers on export. The span dates still use
+                # min/max and arrive as scalars, so keep those as-is.
                 joined = joined_from_array(raw)
                 if joined is not None:
                     values[db_name] = joined
+                elif not isinstance(raw, (list, tuple)):
+                    values[db_name] = str(raw)
             elif meta.cell_type == "reference":
                 # Store distinct LABELS, not the UUIDs, exactly like a detail row.
                 parts = raw if isinstance(raw, (list, tuple)) else [raw]
