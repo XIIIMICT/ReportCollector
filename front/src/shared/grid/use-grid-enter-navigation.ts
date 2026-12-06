@@ -121,12 +121,31 @@ export function useGridEnterNavigation<TRow>({
             const rowIndex = Number(detail.rgRow ?? 0);
             // RevoGrid reads `preventFocus` from the SAME detail object after
             // emitting `beforecellsave`, so the decision to take over the move
-            // must be synchronous. For Enter we already know the user asked to
-            // advance; for a mouse pick only callers in horizontal mode (or on
-            // an add-new/last row) opt in through `shouldMoveRightForPick`.
-            const advance = fromEnter || (input.shouldMoveRightForPick?.(rowIndex) ?? false);
+            // must be synchronous. Only suppress the native move when we will
+            // actually advance right: suppressing it without moving leaves the
+            // editor open, because RevoGrid closes the editor from focusNext().
+            // A Tab commit already carries preventFocus and must stay untouched.
+            if (detail.preventFocus === true) return;
+            const advance = input.shouldMoveRightForPick?.(rowIndex) ?? fromEnter;
             if (!advance) return;
             detail.preventFocus = true;
+
+            // If we suppressed the native move but cannot actually advance,
+            // restore it by replaying RevoGrid's own ARROW_DOWN path. Without
+            // this the editor would stay mounted: focusNext() is what closes an
+            // editor after a plain text cell save.
+            const restoreNativeMove = () => {
+                const grid = gridRef.current;
+                if (!grid) return;
+                grid.dispatchEvent(
+                    new KeyboardEvent("keydown", {
+                        key: "ArrowDown",
+                        code: "ArrowDown",
+                        bubbles: true,
+                        composed: true,
+                    }),
+                );
+            };
 
             const viewportRange: RangeArea = {
                 x: Number(detail.rgCol ?? 0),
@@ -151,9 +170,15 @@ export function useGridEnterNavigation<TRow>({
                               (candidate) => (candidate as { __id?: string }).__id === undefined,
                           )
                         : row;
-                if (!input.shouldMoveRight(loaded ?? row, index)) return;
+                if (!input.shouldMoveRight(loaded ?? row, index)) {
+                    restoreNativeMove();
+                    return;
+                }
                 const nextX = Math.min(range.x + 1, input.columnCount - 1);
-                if (nextX <= range.x) return;
+                if (nextX <= range.x) {
+                    restoreNativeMove();
+                    return;
+                }
                 const next = { x: nextX, y: range.y };
                 await input.applyGridRange(next, next);
                 input.updateSelectionRange({ x: next.x, y: next.y, x1: next.x, y1: next.y });
