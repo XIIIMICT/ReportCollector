@@ -112,11 +112,16 @@ def test_application_logs_are_queued_and_flushable(tmp_path, monkeypatch) -> Non
     logger = logging.getLogger("reportcollector")
     old_handlers = logger.handlers[:]
     old_queue, old_listener = app_logging._log_queue, app_logging._log_listener
+    old_disabled = logger.disabled
     monkeypatch.setattr(app_logging.atexit, "register", lambda *_args, **_kwargs: None)
     try:
         for handler in old_handlers:
             logger.removeHandler(handler)
         app_logging._log_queue, app_logging._log_listener = None, None
+        # pytest's logging plugin can disable a handler-less logger while other
+        # test modules run. Re-enabling it is part of a clean reconfiguration;
+        # otherwise log_event() is a silent no-op and nothing reaches the queue.
+        logger.disabled = False
         destination = tmp_path / "app.log"
         app_logging.configure_application_logging(str(destination))
         assert any(isinstance(handler, logging.handlers.QueueHandler) for handler in logger.handlers)
@@ -133,6 +138,7 @@ def test_application_logs_are_queued_and_flushable(tmp_path, monkeypatch) -> Non
             logger.removeHandler(handler)
         for handler in old_handlers:
             logger.addHandler(handler)
+        logger.disabled = old_disabled
         app_logging._log_queue, app_logging._log_listener = old_queue, old_listener
 
 
