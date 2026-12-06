@@ -24,6 +24,12 @@ def test_cors_origins_from_env_json_normalize(monkeypatch: pytest.MonkeyPatch) -
     ]
 
 
+def test_cors_origins_from_comma_separated_env_normalize(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("BACKEND_CORS_ORIGINS", "https://a/, http://b.example//")
+    settings = Settings(_env_file=None)
+    assert settings.backend_cors_origins == ["https://a", "http://b.example"]
+
+
 def test_database_limits_are_configurable_and_bounded() -> None:
     # The values below ARE applied (the assertions prove it); ty's Pydantic
     # plugin warns about extra arguments it cannot see through `Settings`.

@@ -79,6 +79,11 @@ def pytest_configure(config: pytest.Config) -> None:
         "real_schema: the test needs real, cross-connection visible commits "
         "(concurrency/rollback/outbox); it gets a schema rebuilt per test",
     )
+    config.addinivalue_line(
+        "markers",
+        "slow: measurement benchmark (tracemalloc/RSS/wall time); deselected "
+        "in the default run and executed by the nightly heavy suite",
+    )
 
 
 @pytest.fixture(scope="session")

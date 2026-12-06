@@ -11,7 +11,8 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from src.auth.models import utc_now
 from src.common.durable_exports import DurableExportManager
-from src.common.export_jobs import ExportQueueFullError, final_path, part_path
+from src.common.export_jobs import final_path, part_path
+from src.common.job_contracts import ExportQueueFullError
 from src.common.job_models import DataJob
 from src.common.job_repository import JobRepository
 from src.renovation.export_jobs import ExportJobSpec
@@ -312,6 +313,22 @@ async def test_download_refuses_to_join_attempts(repository) -> None:
     await repository.claim("test_export")
     with pytest.raises(RuntimeError, match="attempt interrupted"):
         await anext(stream)
+
+
+async def test_download_streams_contiguous_chunks(repository) -> None:
+    """A reused descriptor must not skip or duplicate bytes between chunks."""
+    manager = _manager(repository)
+    job = await manager.create(_spec(), "owner")
+    claimed = await repository.claim("test_export")
+    payload = bytes(range(256)) * 600  # 153600 bytes, more than three chunks
+    part_path(claimed.artifact).write_bytes(payload)
+    stream = manager.stream_growing(job.id, "owner")
+    assert await anext(stream) == b""
+    chunks: list[bytes] = []
+    while sum(map(len, chunks)) < len(payload):
+        chunks.append(await anext(stream))
+    assert b"".join(chunks) == payload
+    assert [len(chunk) for chunk in chunks] == [65_536, 65_536, 22_528]
 
 
 async def test_actual_subprocess_generates_valid_plan(repository, db_session, monkeypatch, tmp_path) -> None:

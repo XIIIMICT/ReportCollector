@@ -10,6 +10,7 @@ import asyncio
 import io
 import json
 import logging
+import logging.handlers
 from collections.abc import AsyncIterator
 from pathlib import Path
 from types import SimpleNamespace
@@ -102,6 +103,37 @@ async def _deny(_session, _identity) -> Never:
     from src.collab.access import RoomAccessDeniedError
 
     raise RoomAccessDeniedError
+
+
+def test_application_logs_are_queued_and_flushable(tmp_path, monkeypatch) -> None:
+    """QueueHandler keeps writes off the event loop; queued lines reach the file."""
+    from src import app_logging
+
+    logger = logging.getLogger("reportcollector")
+    old_handlers = logger.handlers[:]
+    old_queue, old_listener = app_logging._log_queue, app_logging._log_listener
+    monkeypatch.setattr(app_logging.atexit, "register", lambda *_args, **_kwargs: None)
+    try:
+        for handler in old_handlers:
+            logger.removeHandler(handler)
+        app_logging._log_queue, app_logging._log_listener = None, None
+        destination = tmp_path / "app.log"
+        app_logging.configure_application_logging(str(destination))
+        assert any(isinstance(handler, logging.handlers.QueueHandler) for handler in logger.handlers)
+        log_event(logger, "queue_sentinel", "queued")
+        app_logging.flush_application_logs()
+        assert "queue_sentinel" in destination.read_text(encoding="utf-8")
+    finally:
+        if app_logging._log_listener is not None:
+            listener = app_logging._log_listener
+            listener.stop()
+            for handler in listener.handlers:
+                handler.close()
+        for handler in logger.handlers[:]:
+            logger.removeHandler(handler)
+        for handler in old_handlers:
+            logger.addHandler(handler)
+        app_logging._log_queue, app_logging._log_listener = old_queue, old_listener
 
 
 def test_formatter_allowlist_contains_only_bounded_fields() -> None:

@@ -223,9 +223,9 @@ in that repo. The target-host drill, off-host backup destination and live
   queue alone does not give an all-or-nothing backend transaction. Complete
   per-cell revision/read integration and multi-account proof of stale-edit,
   undo, reconnect and scope-change behavior.
-- [ ] Retire compatibility synchronous export routes and the unused in-memory
-  manager after confirming no consumers need them. Current application paths
-  already gate inline work and dispatch large scopes to durable query jobs.
+- [x] Retire the unused in-memory export manager after confirming no consumers
+  need it. Every table export is now either inline (≤5000 rows) or a durable
+  query job; the compatibility router endpoints stay by owner decision.
 - [ ] Provide a concurrent large-index upgrade procedure, progress/invalid-index
   checks and rollback guidance. Never rewrite an applied migration.
 

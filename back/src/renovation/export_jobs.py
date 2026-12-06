@@ -8,18 +8,19 @@ from sqlmodel import col, select
 
 from src.common.durable_exports import DurableExportManager
 from src.common.export_jobs import (
-    JOB_TTL_SECONDS,  # noqa: F401  # re-exported for tests/back-compat
-    MAX_ACTIVE_JOBS,  # noqa: F401
-    MAX_ACTIVE_JOBS_PER_USER,  # noqa: F401
     ExportJob,
-    ExportJobManager,  # noqa: F401 - compatibility import for legacy queue tests
-    ExportQueueFullError,  # noqa: F401
     ExportSpec,
     export_dir,  # noqa: F401
     final_path,
     part_path,
 )
 from src.common.export_process import generate_in_process
+from src.common.job_contracts import (
+    JOB_TTL_SECONDS,  # noqa: F401  # re-exported for tests/back-compat
+    MAX_ACTIVE_JOBS,  # noqa: F401
+    MAX_ACTIVE_JOBS_PER_USER,  # noqa: F401
+    ExportQueueFullError,  # noqa: F401
+)
 from src.config import get_settings
 from src.database import async_session_factory
 

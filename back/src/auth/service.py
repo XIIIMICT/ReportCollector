@@ -9,7 +9,6 @@ from hmac import compare_digest, new
 from urllib.parse import unquote
 from uuid import UUID
 
-from sqlalchemy import func
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -17,6 +16,7 @@ from src.app_logging import log_event
 from src.auth.emails import normalize_email
 from src.auth.models import Project, ProjectRole, Theme, User, UserRole
 from src.auth.passwords import (
+    DUMMY_VERIFIER,
     hash_password_async,
     validate_new_password,
     verify_password_async,
@@ -179,11 +179,13 @@ async def upsert_current_user(
     in their project. The AUTH_SEED_ADMIN_EMAIL user is created active and
     gets the admin role in all projects.
 
-    With create=False an unknown user is not written at all (None is
-    returned): visiting the root URL must not provision anything. Existing
-    users are still refreshed with the identity data. The all-projects
-    provisioning runs only for the seed admin; a regular user gets a project
-    membership through request_project_access instead.
+    With create=False an unknown user is not written (None is returned). An
+    existing user is refreshed with identity claims only when they actually
+    changed; no timestamp is stamped and no write is issued on an unchanged
+    GET /me (the frontend calls it on every page load). The real login time is
+    stamped on create=True paths (local login, first project access). The
+    all-projects provisioning runs only for the seed admin; a regular user gets
+    a project membership through request_project_access instead.
     """
     # Identity claims are personal data: the event records that an identity was
     # handled, never the claim values. Correlation comes from the request id.
@@ -195,6 +197,7 @@ async def upsert_current_user(
         seed_admin_email
     )
 
+    user_is_new = user is None
     if user is None:
         if not create:
             return None
@@ -207,14 +210,43 @@ async def upsert_current_user(
         )
         log_event(LOGGER, "user_created", "Создан локальный пользователь по данным OIDC.")
 
-    user.email = normalize_email(identity.email) if identity.email else user.email
-    user.name = identity.name or user.name
-    user.oidc_sub = identity.oidc_sub or user.oidc_sub
-    user.preferred_username = identity.preferred_username or user.preferred_username
-    user.email_verified = identity.email_verified if identity.email_verified is not None else user.email_verified
-    user.last_authenticated_at = datetime.now(UTC)
-    session.add(user)
-    await session.flush()
+    # Apply identity claims. In the read path (create=False) commit only if a
+    # claim actually changed — GET /me runs on every page load and must not
+    # emit an UPDATE when the profile is unchanged (B-AUTH-1).
+    next_email = normalize_email(identity.email) if identity.email else user.email
+    next_name = identity.name or user.name
+    next_sub = identity.oidc_sub or user.oidc_sub
+    next_username = identity.preferred_username or user.preferred_username
+    next_verified = identity.email_verified if identity.email_verified is not None else user.email_verified
+    claims_changed = (
+        user.email != next_email
+        or user.name != next_name
+        or user.oidc_sub != next_sub
+        or user.preferred_username != next_username
+        or user.email_verified != next_verified
+    )
+
+    # A real authentication event stamps the login time; a plain read never does.
+    needs_write = user_is_new or create or claims_changed
+    if not needs_write:
+        # Unchanged profile on a read path: no UPDATE, no COMMIT, no provisioning
+        # work. is_deleted is already loaded on the fetched user.
+        if user.is_deleted:
+            log_event(
+                LOGGER,
+                "blocked_user_attempt",
+                "Заблокированный пользователь попытался получить доступ.",
+            )
+            raise _USER_BLOCKED
+        return user
+
+    user.email = next_email
+    user.name = next_name
+    user.oidc_sub = next_sub
+    user.preferred_username = next_username
+    user.email_verified = next_verified
+    if create:
+        user.last_authenticated_at = datetime.now(UTC)
 
     # Provisioning: the seed admin is linked to every project (active, admin
     # role). Regular users are NOT auto-provisioned — a project membership is
@@ -223,6 +255,8 @@ async def upsert_current_user(
     if is_seed_admin:
         await sync_project_memberships(session, user.id, activate_admin=True)
 
+    session.add(user)
+    await session.flush()
     await session.commit()
     await session.refresh(user)
 
@@ -232,8 +266,7 @@ async def upsert_current_user(
             "blocked_user_attempt",
             "Заблокированный пользователь попытался получить доступ.",
         )
-        blocked_message = "Пользователь заблокирован в ReportCollector."
-        raise BlockedUserError(blocked_message)
+        raise _USER_BLOCKED
 
     return user
 
@@ -305,16 +338,20 @@ async def authenticate_local_user(session: AsyncSession, email: str, password: s
     password) sets the password on first login. On a password mismatch or a
     missing user, InvalidCredentialsError is raised.
     """
-    normalized_email = email.strip()
+    # Writers normalize every email before storing it, so an exact comparison
+    # uses the unique index instead of forcing a casefold seq scan.
+    normalized_email = normalize_email(email)
     user = (
         await session.exec(
             select(User).where(
-                func.lower(col(User.email)) == normalized_email.casefold(),
+                col(User.email) == normalized_email,
                 col(User.is_deleted).is_(False),
             )
         )
     ).one_or_none()
     if user is None:
+        # Equalize the Argon2 cost so the 401 timing cannot enumerate emails.
+        await verify_password_async(password, DUMMY_VERIFIER)
         log_event(
             LOGGER,
             "local_login_failed",
@@ -583,10 +620,10 @@ async def get_user_by_oidc_identity(session: AsyncSession, subject: str) -> User
 
 
 async def get_user_by_email(session: AsyncSession, email: str | None) -> User | None:
-    """Case-insensitive email lookup: addresses are case-insensitive."""
+    """Look up a normalized email: the stored value is always lowercase."""
     if email is None:
         return None
-    return (await session.exec(select(User).where(func.lower(col(User.email)) == normalize_email(email)))).one_or_none()
+    return (await session.exec(select(User).where(col(User.email) == normalize_email(email)))).one_or_none()
 
 
 async def get_user_by_id(session: AsyncSession, user_id: UUID) -> User | None:

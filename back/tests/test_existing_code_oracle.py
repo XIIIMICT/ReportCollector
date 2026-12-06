@@ -75,15 +75,26 @@ _REFERENCES = {
 }
 
 
-def _plan_code_stream() -> Iterator[str]:
-    for number in range(_PLAN_CODES):
+def _preflight_inspect(existing_codes: object) -> RenovationPlanImportResult:
+    return inspect_plan_file_streaming(
+        Path("synthetic_plan.xlsx"),
+        existing_codes=cast("CodeMembership | set[str]", existing_codes),
+        asset_names_by_code={"BSZR": "АО «БСЗ»"},
+        reference_values=_REFERENCES,
+        suffix=".xlsx",
+        issue_limit=10,
+    )
+
+
+def _plan_code_stream(count: int = _PLAN_CODES) -> Iterator[str]:
+    for number in range(count):
         yield f"PLAN_{number:06d}"
 
 
-def _file_rows() -> Iterator[list[object]]:
+def _file_rows(rows: int = _FILE_ROWS, repeated: int = 100_000) -> Iterator[list[object]]:
     yield _columns()
-    for number in range(_FILE_ROWS):
-        code = f"PLAN_{number % 100_000:06d}" if number < 200_000 else f"NEW_{number - 200_000:06d}"
+    for number in range(rows):
+        code = f"PLAN_{number % repeated:06d}" if number < 2 * repeated else f"NEW_{number - 2 * repeated:06d}"
         yield [
             "BSZR",
             code,
@@ -187,6 +198,26 @@ async def test_inspect_closes_the_oracle_when_the_parse_is_cancelled(
     assert created[0]._closed
 
 
+def test_preflight_keeps_exact_totals_on_a_small_plan(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Fast correctness slice: the bounded oracle matches a plain set exactly."""
+    plan_codes, file_rows, repeated = 10_000, 15_000, 5_000
+    monkeypatch.setattr(import_plan, "_iter_plan_rows", lambda *_args, **_kwargs: _file_rows(file_rows, repeated))
+    with ExistingCodeOracle() as oracle:
+        for code in _plan_code_stream(plan_codes):
+            oracle.add(code)
+        oracle.seal()
+        bounded = _preflight_inspect(oracle)
+    legacy = _preflight_inspect(set(_plan_code_stream(plan_codes)))
+    assert bounded == legacy
+    assert bounded.status == "has_errors"
+    assert bounded.new_rows == file_rows - 2 * repeated
+    assert bounded.rows_to_update == 2 * repeated
+    assert bounded.issue_counts["duplicate_codes"] == repeated
+    assert len(bounded.duplicate_codes) == 10
+    assert bounded.issue_counts["invalid_data_types"] == 0
+
+
+@pytest.mark.slow
 def test_large_plan_preflight_keeps_exact_totals_with_a_bounded_heap(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

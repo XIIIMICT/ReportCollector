@@ -228,10 +228,12 @@ a detached `to_thread` search). Cache scope and `INSPECT_CACHE_VERSION` are
 unchanged — report content is unchanged, so old entries stay valid.
 
 The reproducible comparison lives in
-`back/tests/test_existing_code_oracle.py`: a synthetic 150k-code plan and
-300k-row workbook with exact expected totals (200k updates, 100k new, 100k
-duplicate codes) are analysed both through the oracle and through the old
-`set`-based representation. On one Windows dev machine, `tracemalloc` over
+`back/tests/test_existing_code_oracle.py`. The default suite runs the fast
+correctness slice (10k codes / 15k rows, exact totals against the old `set`
+path); the `@pytest.mark.slow` measurement case uses a synthetic 150k-code
+plan and 300k-row workbook with exact expected totals (200k updates, 100k new,
+100k duplicate codes) and runs only in the nightly heavy suite. On one Windows
+dev machine, `tracemalloc` over
 index build + parse peaked at **6.1 MiB** for the oracle versus **16.3 MiB**
 for the set; process RSS deltas were **13.3 MiB** vs **30.3 MiB**. Traced wall
 time is misleading (77.6 s vs 41.6 s) because millions of small mmap slices

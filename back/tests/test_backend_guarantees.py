@@ -31,6 +31,26 @@ HEADERS = signed_identity_headers(email="admin@example.ru", name="Admin User")
 MONTH = date(2026, 8, 1)
 
 
+async def test_lock_rows_uses_an_ordered_materialized_cte(db_session, monkeypatch) -> None:
+    """The planner must not flatten away the advisory-lock order."""
+    from src.collab.locking import lock_rows
+
+    statements: list[str] = []
+
+    class _Connection:
+        async def execute(self, statement, _params):  # noqa: ANN202
+            statements.append(str(statement))
+
+    async def _connection() -> _Connection:
+        return _Connection()
+
+    monkeypatch.setattr(db_session, "connection", _connection)
+    await lock_rows(db_session, ["b", "a"])
+    assert len(statements) == 1
+    assert "MATERIALIZED" in statements[0]
+    assert "ORDER BY key" in statements[0]
+
+
 async def admin_and_rows(session):
     user = (await session.exec(select(User).where(col(User.email) == "admin@example.ru"))).one()
     rows = (await session.exec(select(MaterialMovement).where(MaterialMovement.report_month == MONTH))).all()

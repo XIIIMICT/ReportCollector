@@ -40,18 +40,17 @@ from src.auth.service import (
     verify_identity_ticket,
     verify_signed_identity,
 )
-from src.collab.access import RoomAccess, RoomAccessDeniedError
+from src.collab.access import PROJECT_ACCESS_ERRORS, RoomAccess
 from src.collab.events import room_key
 from src.collab.locking import lock_project, lock_rows
 from src.collab.store import CollabStore, get_collab_store, lease_key
 from src.config import get_settings
 from src.database import get_session
 from src.kppk.constants import KPPK_PROJECT_KEY
-from src.kppk.service import NoKppkAccessError, resolve_kppk_access
+from src.kppk.service import resolve_kppk_access
 from src.logistics.constants import LOGISTICS_PROJECT_KEY
-from src.logistics.service import NoLogisticsAccessError, resolve_logistics_access
+from src.logistics.service import resolve_logistics_access
 from src.mappings.constants import MAPPINGS_PROJECT_KEY
-from src.mappings.errors import NoMappingsAccessError
 from src.mappings.service import resolve_mappings_access
 from src.metrics import (
     WS_ACCESS_CHECK_DURATION,
@@ -65,10 +64,10 @@ from src.metrics import (
     WS_SLOW_CONSUMERS_TOTAL,
     WS_WRITER_LAG,
 )
-from src.raw_materials.service import NoRawMaterialsAccessError, resolve_raw_materials_access
+from src.raw_materials.service import resolve_raw_materials_access
 from src.renovation.constants import RENOVATION_PROJECT_KEY
 from src.renovation.models import RBlock
-from src.renovation.service import NoRenovationAccessError, resolve_renovation_access
+from src.renovation.service import resolve_renovation_access
 
 router = APIRouter(tags=["collab"])
 
@@ -107,6 +106,17 @@ class PresenceMessage(BaseModel):
 
 class PingMessage(BaseModel):
     type: Literal["ping"]
+
+
+def _room_section(room: str) -> str:
+    """
+    Return the room's section part for metric labels (`rawMaterials`, …).
+
+    The room key is `{project}:{section}:{reportMonth}:{scope}`; the month and
+    the ДЗО scope are dropped so the label set stays small and stable.
+    """
+    parts = room.split(":")
+    return parts[1] if len(parts) > 1 else "unknown"
 
 
 class RoomManager:
@@ -232,17 +242,8 @@ class RoomManager:
         self._force_full.clear()
         self._last_full.clear()
 
-    @staticmethod
-    def _room_section(room: str) -> str:
-        """
-        Return the room's section part for metric labels (`rawMaterials`, `kppkCost`…).
-
-        The room key is `{project}:{section}:{reportMonth}:{scope}`; the month and
-        the ДЗО scope are dropped so the label set stays small and stable — one
-        series per form, not one per month times per asset.
-        """
-        parts = room.split(":")
-        return parts[1] if len(parts) > 1 else "unknown"
+    # Kept as an alias so the manager's own call sites and tests stay unchanged.
+    _room_section = staticmethod(_room_section)
 
     def queue_presence_change(self, room: str, user_id: str, member: dict | None) -> None:
         """Stage a join/update (member) or leave (None) for the next flush."""
@@ -366,13 +367,7 @@ class RoomManager:
                     await websocket.send_json(message)
         except asyncio.CancelledError:
             return
-        except (
-            RoomAccessDeniedError,
-            NoRawMaterialsAccessError,
-            NoRenovationAccessError,
-            NoKppkAccessError,
-            NoLogisticsAccessError,
-        ):
+        except PROJECT_ACCESS_ERRORS:
             await self.close(websocket, 4403, "access_denied")
         except Exception as error:  # noqa: BLE001 - classify, never log exception text
             log_failure(
@@ -554,14 +549,7 @@ async def _serve_room(
             scope,
         )
         user, roles, assets, block = await access.resolve(session)
-    except (
-        RoomAccessDeniedError,
-        NoRawMaterialsAccessError,
-        NoRenovationAccessError,
-        NoKppkAccessError,
-        NoLogisticsAccessError,
-        NoMappingsAccessError,
-    ):
+    except PROJECT_ACCESS_ERRORS:
         log_warning(
             logger,
             "collab.ws_access_rejected",
@@ -656,6 +644,7 @@ async def _serve_room(
                 if frame.get("type") == "websocket.disconnect":
                     break
                 raw_bytes = frame.get("bytes")
+                message_bytes = len(raw_bytes) if raw_bytes is not None else None
                 if raw_bytes is not None:
                     if len(raw_bytes) > _MAX_MESSAGE_BYTES:
                         await manager.close(websocket, 1009, "message_too_large")
@@ -672,8 +661,9 @@ async def _serve_room(
             now = time.monotonic()
             while message_times and now - message_times[0] > _MESSAGE_RATE_WINDOW:
                 message_times.popleft()
-            message_bytes = len(raw.encode("utf-8"))
-            section = room.split(":")[1] if ":" in room else "unknown"
+            if message_bytes is None:
+                message_bytes = len(raw.encode("utf-8"))
+            section = _room_section(room)
             if message_bytes > _MAX_MESSAGE_BYTES:
                 await manager.close(websocket, 1009, "message_too_large")
                 break
@@ -691,7 +681,7 @@ async def _serve_room(
                 continue
             message_type = message.get("type")
             WS_MESSAGES_TOTAL.labels(
-                room_section=room.split(":")[1] if ":" in room else "unknown",
+                room_section=section,
                 message_type=message_type
                 if isinstance(message_type, str)
                 and message_type in {"ping", "presence", "lease:acquire", "lease:renew", "lease:release"}
@@ -717,13 +707,7 @@ async def _serve_room(
                 # lifecycle events and must not bubble into Granian's error
                 # middleware as application failures.
                 break
-            except (
-                RoomAccessDeniedError,
-                NoRawMaterialsAccessError,
-                NoRenovationAccessError,
-                NoKppkAccessError,
-                NoLogisticsAccessError,
-            ):
+            except PROJECT_ACCESS_ERRORS:
                 with suppress(RuntimeError, WebSocketDisconnect, WebSocketDisconnected):
                     await manager.close(websocket, 4403, "access_denied")
                 break

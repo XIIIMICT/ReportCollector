@@ -8,7 +8,7 @@ import socket
 import time
 from collections.abc import AsyncIterator
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, BinaryIO, cast
 
 from sqlalchemy.exc import DBAPIError, OperationalError
 
@@ -269,47 +269,68 @@ class DurableExportManager[Spec: ExportSpec]:
         last_data = time.monotonic()
         job = await self.get(job_id, user_id)
         last_status = time.monotonic()
+        # Keep ONE descriptor per pinned artifact instead of reopening the file
+        # for every 64 KiB chunk (~8000 open/seek/close pairs for a 500 MB job).
+        handle: BinaryIO | None = None
+        handle_path: Path | None = None
+
+        async def close_handle() -> None:
+            nonlocal handle, handle_path
+            current = handle
+            handle, handle_path = None, None
+            if current is not None:
+                await asyncio.to_thread(current.close)
+
+        async def read_chunk(path: Path) -> bytes:
+            nonlocal handle, handle_path
+            if handle is None or handle_path != path:
+                await close_handle()
+                try:
+                    handle = await asyncio.to_thread(path.open, "rb")
+                    handle_path = path
+                except FileNotFoundError:
+                    return b""
+            await asyncio.to_thread(handle.seek, offset)
+            # The handle is opened "rb"; ty widens BinaryIO.read to str | bytes.
+            return cast("bytes", await asyncio.to_thread(handle.read, 64 * 1024))
+
         yield b""
-        while True:
-            if job.status != "done" and time.monotonic() - last_status >= 0.5:
-                job = await self.get(job_id, user_id)
-                last_status = time.monotonic()
-            if job.status == "failed":
-                msg = "Export failed or was cancelled"
-                raise RuntimeError(msg)
-            if artifact is not None and (job.artifact_key != artifact or job.status == "pending"):
-                msg = "Export attempt interrupted; download the completed job again"
-                raise RuntimeError(msg)
-            if job.status in ("running", "done") and job.artifact_key is not None:
-                artifact = job.artifact_key
-                path = final_path(artifact) if job.status == "done" else part_path(artifact)
-                data = await asyncio.to_thread(_read_chunk, path, offset)
-                # A rename can happen between reading the status and opening the file.
-                if not data:
-                    data = await asyncio.to_thread(_read_chunk, final_path(artifact), offset)
-                if data:
-                    offset += len(data)
-                    last_data = time.monotonic()
-                    yield data
-                    continue
-                if job.status == "done":
-                    if offset != job.size:
-                        msg = "Export artifact is unavailable or incomplete"
-                        raise RuntimeError(msg)
-                    return
-            if time.monotonic() - last_data > DOWNLOAD_IDLE_SECONDS:
-                msg = "Export download made no progress"
-                raise TimeoutError(msg)
-            await asyncio.sleep(0.25)
-
-
-def _read_chunk(path: Path, offset: int) -> bytes:
-    try:
-        with path.open("rb") as handle:
-            handle.seek(offset)
-            return handle.read(64 * 1024)
-    except FileNotFoundError:
-        return b""
+        try:
+            while True:
+                if job.status != "done" and time.monotonic() - last_status >= 0.5:
+                    job = await self.get(job_id, user_id)
+                    last_status = time.monotonic()
+                if job.status == "failed":
+                    msg = "Export failed or was cancelled"
+                    raise RuntimeError(msg)
+                if artifact is not None and (job.artifact_key != artifact or job.status == "pending"):
+                    msg = "Export attempt interrupted; download the completed job again"
+                    raise RuntimeError(msg)
+                if job.status in ("running", "done") and job.artifact_key is not None:
+                    artifact = job.artifact_key
+                    path = final_path(artifact) if job.status == "done" else part_path(artifact)
+                    data = await read_chunk(path)
+                    # A rename can happen between reading the status and opening
+                    # the file; the part descriptor still points to the old
+                    # inode, so retry the final path before waiting.
+                    if not data and job.status == "running":
+                        data = await read_chunk(final_path(artifact))
+                    if data:
+                        offset += len(data)
+                        last_data = time.monotonic()
+                        yield data
+                        continue
+                    if job.status == "done":
+                        if offset != job.size:
+                            msg = "Export artifact is unavailable or incomplete"
+                            raise RuntimeError(msg)
+                        return
+                if time.monotonic() - last_data > DOWNLOAD_IDLE_SECONDS:
+                    msg = "Export download made no progress"
+                    raise TimeoutError(msg)
+                await asyncio.sleep(0.25)
+        finally:
+            await close_handle()
 
 
 def _artifact_size(job: ExportJob) -> int:

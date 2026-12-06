@@ -10,6 +10,7 @@ The flow fixed in the spec:
    exactly that project (other projects stay closed).
 """
 
+import pytest
 from conftest import signed_identity_headers
 from sqlalchemy import update
 from sqlmodel import col, select
@@ -32,6 +33,40 @@ AUTH_HEADERS = {
 }
 
 
+async def test_email_lookup_uses_normalized_exact_match(db_session, monkeypatch) -> None:
+    """Normalization happens on input so the unique email index can be used."""
+    from src.auth.service import get_user_by_email
+
+    statements: list[str] = []
+    real_exec = db_session.exec
+
+    def spy(statement, *args, **kwargs):  # noqa: ANN002, ANN003, ANN202
+        statements.append(str(statement))
+        return real_exec(statement, *args, **kwargs)
+
+    monkeypatch.setattr(db_session, "exec", spy)
+    user = await get_user_by_email(db_session, "ADMIN@EXAMPLE.RU")
+    assert user is not None
+    assert "lower(" not in "\n".join(statements).lower()
+
+
+async def test_unknown_email_pays_the_same_argon2_cost(db_session, monkeypatch) -> None:
+    """A missing user must not skip the deliberately expensive verify step."""
+    from src.auth import service
+    from src.auth.service import InvalidCredentialsError
+
+    calls: list[str] = []
+
+    async def spy(password: str, encoded: str) -> bool:
+        calls.append(encoded)
+        return False
+
+    monkeypatch.setattr(service, "verify_password_async", spy)
+    with pytest.raises(InvalidCredentialsError):
+        await service.authenticate_local_user(db_session, "nobody@example.ru", "some-password")
+    assert len(calls) == 1
+
+
 async def test_root_does_not_provision_unknown_user(client, db_session) -> None:
     response = await client.get("/api/me", headers=signed_identity_headers(**AUTH_HEADERS))
 
@@ -43,6 +78,41 @@ async def test_root_does_not_provision_unknown_user(client, db_session) -> None:
     # The root URL must not create the user or any project membership.
     user = (await db_session.exec(select(User).where(col(User.email) == NEW_USER_EMAIL))).one_or_none()
     assert user is None
+
+
+async def test_me_is_read_only_for_existing_users(client, db_session) -> None:
+    """GET /me must not UPDATE/COMMIT on every page load (B-AUTH-1)."""
+    from sqlalchemy import event
+
+    # First create the user through the real membership path (create=True).
+    await client.post("/api/me/projects/raw_materials/request-access", headers=signed_identity_headers(**AUTH_HEADERS))
+    user = (await db_session.exec(select(User).where(col(User.email) == NEW_USER_EMAIL))).one()
+    stamped_at = user.last_authenticated_at
+    updated_at = user.updated_at
+    assert stamped_at is not None
+
+    connection = (await db_session.connection()).sync_connection
+    writes: list[str] = []
+
+    def record(_conn: object, _cursor: object, sql: str, _params: object, _context: object, _many: bool) -> None:
+        # The test fixture emits its own SAVEPOINT/RELEASE around each request;
+        # those are not application writes. Only DML on app_users matters here.
+        verb = sql.lstrip().upper()
+        if verb.startswith(("UPDATE", "INSERT", "DELETE")) and "app_users" in sql.lower():
+            writes.append(sql)
+
+    event.listen(connection, "before_cursor_execute", record)
+    try:
+        for _ in range(2):
+            response = await client.get("/api/me", headers=signed_identity_headers(**AUTH_HEADERS))
+            assert response.status_code == 200
+    finally:
+        event.remove(connection, "before_cursor_execute", record)
+
+    assert writes == [], "GET /me must not update the user row"
+    await db_session.refresh(user)
+    assert user.last_authenticated_at == stamped_at
+    assert user.updated_at == updated_at
 
 
 async def test_me_query_count_does_not_grow_with_project_memberships(client, db_session) -> None:

@@ -152,7 +152,7 @@ The client maintains `ownedLeases` (Set) and **must remove keys on release** —
 - **«Логистика» «Пользователи»** use the dictionary scope `logisticsUsers/` (no month) and the same snapshot convention: a create/delete is `__created`/`__deleted` with the role and the grants, so undo of a deletion restores the same role and assets. A role change and the asset list it clears are two cells of one action (`role` + `assetNames`), replayed in that order; the grants travel as `{ids, names}` — ids for replay (a soft-deleted asset still restores), names for reading. `GET/POST /api/logistics/users/undo-state|undo|redo` are admin-only; every edit joins the admin-only room `logisticsUsers`.
 - **«Мэппинги»** main-table edits carry the page `session_id` and use the same journal, scope `mappingsRows/` (no month). `GET /api/mappings/rows/undo-state?session_id=&section=` (admin-only) reports availability; `POST /api/mappings/rows/undo|/redo` takes `{section, skipActionId}`. A create/delete is journaled as `__created` snapshot vs. `null`, so undo deletes/restores the whole row with its original values; ordinary cell edits replay through `m_product_group_mappings`. The second table uses scope `mappingsProducers/` and replays through `m_product_producer_mappings`. The three `dict` dictionary sections have no journal and no undo. «Пользователи» is the admin-only dictionary room `rm:mappings:mappingsUsers:` with the journal scope `mappingsUsers/`; `GET /api/mappings/users/undo-state` and `POST /api/mappings/users/undo|redo` use it, and a create/delete is again an `__created` snapshot vs. `null`. The user table has NO «Активен» flag: `is_active` is derived from the role, so «Заблокирован» IS the inactive state (also true for the undo replay).
 
-**Adding a project is two easy-to-miss WS edits:** `collab/access.py::_sections_for_project` must return a section map for the new project (otherwise `RoomAccess` treats `mappingsRows` as a renovation section and rejects the room), and `collab/ws.py::_serve_room` must catch the project's `No*AccessError` (otherwise the resolver's exception escapes and the handshake answers 403 even for an administrator). Both omissions produced exactly that symptom on «Мэппинги».
+**Adding a project is two easy-to-miss WS edits:** `collab/access.py::_sections_for_project` must return a section map for the new project (otherwise `RoomAccess` treats `mappingsRows` as a renovation section and rejects the room), and the project's `No*AccessError` must be added to `collab/access.py::PROJECT_ACCESS_ERRORS` (otherwise the resolver's exception escapes and the handshake answers 403 even for an administrator). That single tuple is used by the handshake, writer, inbound message loop and `RoomAccess.filter_messages`; a revocation mid-session now delivers no messages and closes the socket with 4403 instead of killing the writer with 1013. Both omissions produced the original «Мэппинги» symptom.
 
 ## Deployment and WS diagnostics
 
@@ -162,7 +162,7 @@ The client maintains `ownedLeases` (Set) and **must remove keys on release** —
   - `collab.ws_identity_rejected` → broken signature/expired ticket (usually after a rebuild with a different `AUTH_SECRET`).
   - `collab.ws_access_rejected` → the user has no access to the project.
   - `ERR_CONNECTION_REFUSED` → nginx doesn't proxy `/api/ws/` or back isn't listening; `ERR_SSL_PROTOCOL_ERROR` → WS goes to the wrong port (not through nginx TLS).
-- Diagnostics: `docker logs rc-back --since 30m 2>&1 | grep "collab.ws"`.
+- Diagnostics: structured `collab.ws_*` events go to `LOG_FILE` on the persistent volume and to Loki via Alloy, **not** to container stdout. Query Grafana/Loki with `{app="reportcollector", env="<LOG_ENV>"} |= "collab.ws"` (locally: grep the mounted log file, e.g. `docker exec rc-back sh -c 'grep "collab.ws" "$LOG_FILE" | tail -100'`). `docker logs rc-back` carries only container/runtime output, so the old grep there returns nothing.
 
 `101 Switching Protocols` in the browser Network panel is the successful
 WebSocket handshake. The meaningful failure is the later close code. The
@@ -184,8 +184,10 @@ is recorded by the collaboration logs/metrics for investigation.
   taken by normal cell edits, form-scoped Undo/redo, lease acquisition and the
   renovation/import writer; shared locks are compatible with each other, so the
   import gate does **not** serialize against edits. Edits additionally take
-  ordered exclusive row locks; dictionary mutations and lifecycle transitions
-  take an exclusive project gate. Lease ownership includes browser session.
+  ordered exclusive row locks (`lock_rows` uses an `ORDER BY`-sorted
+  `MATERIALIZED` CTE so the planner cannot reorder lock acquisition);
+  dictionary mutations and lifecycle transitions take an exclusive project
+  gate. Lease ownership includes browser session.
   A closed movement period rejects direct PATCH. Import-vs-edit conflicts are
   handled by the approved Gate A policy (form blocking), not by this gate —
   see docs/TODO.md and docs/ARCHITECTURE.md.

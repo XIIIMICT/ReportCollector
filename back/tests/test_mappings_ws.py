@@ -12,7 +12,12 @@ from test_collab import FakeWebSocket
 
 from src.auth.models import ProjectRole, User, UserRole
 from src.auth.service import verify_signed_identity
-from src.collab.access import MAPPINGS_SECTIONS, RoomAccess, RoomAccessDeniedError
+from src.collab.access import (
+    MAPPINGS_SECTIONS,
+    PROJECT_ACCESS_ERRORS,
+    RoomAccess,
+    RoomAccessDeniedError,
+)
 from src.collab.ws import _resolve_mappings_access, mappings_ws
 from src.mappings.constants import MAPPINGS_PROJECT_KEY
 from src.mappings.errors import NoMappingsAccessError
@@ -72,6 +77,31 @@ async def test_blocked_member_is_refused_by_the_resolver(db_session) -> None:
 def test_unknown_mappings_section_is_rejected() -> None:
     with pytest.raises(RoomAccessDeniedError):
         _access("mappingsPeriods")
+
+
+def test_project_access_errors_covers_mappings() -> None:
+    """Every WS catch site shares this tuple; a new project extends one constant."""
+    assert NoMappingsAccessError in PROJECT_ACCESS_ERRORS
+
+
+async def test_revoked_admin_messages_are_dropped_not_raising(db_session) -> None:
+    """A mid-session revocation must not kill the writer or the whole room."""
+    from src.auth.models import Project
+
+    project_id = (await db_session.exec(select(Project.id).where(Project.key == MAPPINGS_PROJECT_KEY))).one()
+    role = (
+        await db_session.exec(
+            select(UserRole).where(UserRole.project_id == project_id, UserRole.role == ProjectRole.ADMIN)
+        )
+    ).first()
+    assert role is not None
+    role.role = ProjectRole.BLOCKED
+    role.is_active = False
+    await db_session.commit()
+    policy = _access("mappingsRows")
+    policy.session_factory = lambda: AsyncSession(db_session.bind, expire_on_commit=False)
+    message = {"type": "cell:changed", "rowId": "ignored", "field": "userValue", "value": "x"}
+    assert await policy.filter_messages([message]) == []
 
 
 @pytest.mark.parametrize("section", sorted(MAPPINGS_SECTIONS))
