@@ -3,6 +3,7 @@ import { expect, test } from "bun:test";
 import type { ColumnDescriptor } from "../grid-config";
 import {
     collectFunnelPositions,
+    headerHeightForLines,
     sameFunnelPositions,
     sameUnhideButtons,
     type FunnelPosition,
@@ -85,4 +86,17 @@ test("unhide buttons compare the fields that affect layout", () => {
     expect(sameUnhideButtons([button], [{ ...button, entries: [] }])).toBe(true);
     expect(sameUnhideButtons([button], [{ ...button, left: 121 }])).toBe(false);
     expect(sameUnhideButtons([button], [{ ...button, priority: 3 }])).toBe(false);
+});
+
+test("header height follows row density, adding the gutter only when a label wraps", () => {
+    // «Сузить строки» switches rowHeight from 36 to 18. A single-line header
+    // must shrink with it; a wrapped label keeps one gutter of 4px per extra
+    // line. This is what the group-row corner reads through the cell-scoped
+    // `--revo-grid-header-height`.
+    expect(headerHeightForLines(1, 36)).toBe(36);
+    expect(headerHeightForLines(1, 18)).toBe(18);
+    expect(headerHeightForLines(2, 36)).toBe(76);
+    expect(headerHeightForLines(2, 18)).toBe(40);
+    expect(headerHeightForLines(3, 36)).toBe(112);
+    expect(headerHeightForLines(3, 18)).toBe(58);
 });

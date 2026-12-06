@@ -6,26 +6,29 @@ import {
     Label,
     ListBox,
     SearchField,
-    Select,
     Separator,
     useFilter,
 } from "@heroui/react";
 import { Check, Refresh, Xmark } from "iconoir-react";
 import type { Key, ReactNode } from "react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useMediaQuery } from "@/shared/hooks/use-media-query";
 import { ExpandableButton } from "@/shared/ui/expandable-button";
 import { ExpandableButtonGroup } from "@/shared/ui/expandable-button-group";
 
 /**
- * One dropdown for the whole app: `Select` for a short list, `Autocomplete`
- * (with a search field) for a long one.
+ * One dropdown for the whole app — always a searchable `Autocomplete`.
  *
- * The switch is by the number of options — `≤ threshold` (default 5) renders
- * the plain `Select`, more renders the searchable `Autocomplete`. Both are the
- * same underlying react-aria `Select`, so `multiple`, `value`, `onChange` and
- * the disabled state behave identically no matter which one wins.
+ * Short lists hide the search field until there is a reason to show it: either
+ * there are more than `threshold` options (5 by default), the caller forces it
+ * (`forceSearchable`) or the caller supplies an `initialQuery` (typing into a
+ * selected grid cell seeds the field). `initialQuery` also auto-selects the
+ * option when the query leaves exactly one match. The field is never unmounted
+ * while it holds text, so a half-typed query is not lost on re-render.
+ *
+ * `multiple`, `value`, `onChange` and the disabled state are shared with the
+ * previous `Select` implementation through the same react-aria model.
  *
  * Every instance opens on HOVER (and on click/Enter/Space) and, by default,
  * closes ~200 ms after the pointer leaves BOTH trigger and popover. Closing is driven
@@ -81,6 +84,18 @@ export type SmartSelectProps = {
     popoverRef?: React.Ref<HTMLElement>;
     /** The options; a custom `renderListbox` may omit them. */
     options?: SmartSelectOption[];
+    /**
+     * Text shown in place of an empty option list. Callers with a dictionary
+     * that can be empty pass an explanation; without it the list keeps the
+     * default «Ничего не найдено» state.
+     */
+    emptyMessage?: string | undefined;
+    /**
+     * Seed for the search field and a short-list search field reveal. When a
+     * grid cell is edited by typing, the typed characters arrive here; an
+     * exact single match is committed immediately.
+     */
+    initialQuery?: string | undefined;
     /** A single selection — the id; a multi selection — the ids. */
     value: string | string[] | null;
     onChange: (value: string | string[] | null) => void;
@@ -224,6 +239,8 @@ export function hasOpenSmartSelect(): boolean {
 
 export function SmartSelect({
     options = NO_OPTIONS,
+    emptyMessage,
+    initialQuery,
     value,
     onChange,
     label,
@@ -278,6 +295,17 @@ export function SmartSelect({
     const wrapperRef = useRef<HTMLDivElement | null>(null);
     const popoverRef = useRef<HTMLElement | null>(null);
     const closeTimerRef = useRef<number | null>(null);
+    // The search query is controlled separately from the selection: typing into
+    // a grid cell arrives as `initialQuery`, and a single match is confirmed
+    // straight away. Keeping it in state (never unmounting the field) preserves
+    // a half-typed query across re-renders from hover/popover measurement.
+    const [query, setQuery] = useState(initialQuery ?? "");
+    const autoSelectedRef = useRef(false);
+    useEffect(() => {
+        if (initialQuery === undefined) return;
+        setQuery(initialQuery);
+        autoSelectedRef.current = false;
+    }, [initialQuery]);
     // Callers often pass an inline state adapter. Do not make the synchronization
     // effect depend on that function's identity: HeroUI may attach/detach item
     // refs during the resulting render, and the callback identity would turn the
@@ -439,17 +467,20 @@ export function SmartSelect({
             : null;
     const selectedMultiple = Array.isArray(value) ? value : [];
 
-    const emitSingle = (key: Key | null) => {
-        if (key === null || key === NULL_OPTION_ID) {
-            onChange(null);
-            return;
-        }
-        if (key === ALL_OPTION_ID) {
-            onChange(allValue || null);
-            return;
-        }
-        onChange(String(key));
-    };
+    const emitSingle = useCallback(
+        (key: Key | null) => {
+            if (key === null || key === NULL_OPTION_ID) {
+                onChange(null);
+                return;
+            }
+            if (key === ALL_OPTION_ID) {
+                onChange(allValue || null);
+                return;
+            }
+            onChange(String(key));
+        },
+        [allValue, onChange],
+    );
     const emitMultiple = (keys: Key[]) => {
         const next = keys.map(String);
         // The «everything» row stands for the whole list: when it appears in
@@ -469,10 +500,29 @@ export function SmartSelect({
         onChange(next.filter((key) => key !== ALL_OPTION_ID));
     };
 
-    // A long list gets the searchable control; a short one the plain Select.
-    // `forceSearchable` lets a subclass (the column filter) keep the search
-    // field whatever the currently loaded window holds.
-    const useAutocomplete = forceSearchable || options.length > threshold;
+    // The search field is visible for long lists, when the caller forces it,
+    // or whenever it holds text (a half-typed query — or one seeded from a grid
+    // cell — must not disappear under the cursor). It is only HIDDEN when the
+    // list is short and the field is empty; it is never UNMOUNTED.
+    const showSearch = forceSearchable || options.length > threshold || query.length > 0;
+    // The same `contains` filter drives react-aria's filtering, so the match
+    // count here is exactly the set the user sees in the list.
+    const filteredOptions = useMemo(
+        () =>
+            query.length === 0 ? options : options.filter((option) => contains(option.name, query)),
+        [contains, options, query],
+    );
+    // A single remaining match is the user's intent: commit it at once. This
+    // only applies to a seeded/typed query (never to the unfiltered list), to
+    // single-select controls, and at most once per query so changing `value`
+    // cannot retrigger it. Multi-selects keep the list so more rows can be
+    // picked; an explicit `initialQuery` that matches nothing just filters.
+    useEffect(() => {
+        if (!query || multiple || filteredOptions.length !== 1 || autoSelectedRef.current) return;
+        autoSelectedRef.current = true;
+        emitSingle(filteredOptions[0]!.id);
+    }, [emitSingle, filteredOptions, multiple, query]);
+
     const specialLabel = (option: SpecialOption) =>
         option.count !== undefined ? `${option.label} (${option.count})` : option.label;
 
@@ -673,68 +723,70 @@ export function SmartSelect({
                 },
             })}
         >
-            {useAutocomplete ? (
-                <Autocomplete
-                    fullWidth={fullWidth}
-                    variant={variant}
-                    isDisabled={isDisabled}
-                    placeholder={placeholder}
-                    aria-label={ariaLabel ?? label ?? placeholder}
-                    selectionMode={isMultiple ? "multiple" : "single"}
-                    value={isMultiple ? selectedMultiple : selectedSingle}
-                    onChange={(keys) =>
-                        isMultiple ? emitMultiple(keys as Key[]) : emitSingle(keys as Key | null)
-                    }
-                    isOpen={isOpen}
-                    onOpenChange={(open) => {
-                        setIsOpen(open);
-                        if (controlledOpen !== undefined && open !== controlledOpen)
-                            onOpenChangeRef.current?.(open);
-                    }}
+            <Autocomplete
+                fullWidth={fullWidth}
+                variant={variant}
+                isDisabled={isDisabled}
+                placeholder={placeholder}
+                aria-label={ariaLabel ?? label ?? placeholder}
+                selectionMode={isMultiple ? "multiple" : "single"}
+                value={isMultiple ? selectedMultiple : selectedSingle}
+                onChange={(keys) =>
+                    isMultiple ? emitMultiple(keys as Key[]) : emitSingle(keys as Key | null)
+                }
+                isOpen={isOpen}
+                allowsEmptyCollection
+                onOpenChange={(open) => {
+                    setIsOpen(open);
+                    if (controlledOpen !== undefined && open !== controlledOpen)
+                        onOpenChangeRef.current?.(open);
+                }}
+            >
+                {label ? <Label>{label}</Label> : null}
+                <Autocomplete.Trigger
+                    {...(anchor && {
+                        className: "column-filter__anchor",
+                        style: { left: anchor.left, top: anchor.top, width: anchor.width },
+                    })}
+                    {...(embedded && {
+                        className: "grid-autocomplete-editor__hidden-trigger",
+                    })}
                 >
-                    {label ? <Label>{label}</Label> : null}
-                    <Autocomplete.Trigger
-                        {...(anchor && {
-                            className: "column-filter__anchor",
-                            style: { left: anchor.left, top: anchor.top, width: anchor.width },
-                        })}
-                        {...(embedded && {
-                            className: "grid-autocomplete-editor__hidden-trigger",
-                        })}
-                    >
-                        <Autocomplete.Value>
-                            {() =>
-                                renderValue() ?? <span className="text-muted">{placeholder}</span>
-                            }
-                        </Autocomplete.Value>
-                        <Autocomplete.Indicator />
-                    </Autocomplete.Trigger>
-                    <Autocomplete.Popover
-                        isExiting={controlledOpen === false}
-                        ref={(element) => {
-                            popoverRef.current = element;
-                            if (typeof externalPopoverRef === "function")
-                                externalPopoverRef(element);
-                            else if (externalPopoverRef) externalPopoverRef.current = element;
-                        }}
-                        {...(anchor && { placement: ANCHOR_PLACEMENT, offset: ANCHOR_OFFSET })}
-                        className={["smart-select-popover", popoverClassName]
-                            .filter(Boolean)
-                            .join(" ")}
-                        {...(popoverMinWidth !== undefined && {
-                            style: { minWidth: popoverMinWidth },
-                        })}
-                    >
-                        {renderListbox ? (
-                            searchMode === "custom" ? (
-                                renderListbox({ searchable: true })
-                            ) : (
-                                <Autocomplete.Filter filter={contains}>
+                    <Autocomplete.Value>
+                        {() => renderValue() ?? <span className="text-muted">{placeholder}</span>}
+                    </Autocomplete.Value>
+                    <Autocomplete.Indicator />
+                </Autocomplete.Trigger>
+                <Autocomplete.Popover
+                    isExiting={controlledOpen === false}
+                    ref={(element) => {
+                        popoverRef.current = element;
+                        if (typeof externalPopoverRef === "function") externalPopoverRef(element);
+                        else if (externalPopoverRef) externalPopoverRef.current = element;
+                    }}
+                    {...(anchor && { placement: ANCHOR_PLACEMENT, offset: ANCHOR_OFFSET })}
+                    className={["smart-select-popover", popoverClassName].filter(Boolean).join(" ")}
+                    {...(popoverMinWidth !== undefined && {
+                        style: { minWidth: popoverMinWidth },
+                    })}
+                >
+                    {renderListbox ? (
+                        searchMode === "custom" ? (
+                            renderListbox({ searchable: true })
+                        ) : (
+                            <Autocomplete.Filter
+                                filter={contains}
+                                inputValue={query}
+                                onInputChange={setQuery}
+                            >
+                                <div className="smart-select__search" hidden={!showSearch}>
                                     <SearchField
                                         autoFocus
                                         name="smart-select-search"
                                         aria-label={label ?? placeholder}
                                         variant="secondary"
+                                        value={query}
+                                        onChange={setQuery}
                                     >
                                         <SearchField.Group>
                                             <SearchField.SearchIcon />
@@ -742,16 +794,24 @@ export function SmartSelect({
                                             <SearchField.ClearButton />
                                         </SearchField.Group>
                                     </SearchField>
-                                    {renderListbox({ searchable: true })}
-                                </Autocomplete.Filter>
-                            )
-                        ) : (
-                            <Autocomplete.Filter filter={contains}>
+                                </div>
+                                {renderListbox({ searchable: true })}
+                            </Autocomplete.Filter>
+                        )
+                    ) : (
+                        <Autocomplete.Filter
+                            filter={contains}
+                            inputValue={query}
+                            onInputChange={setQuery}
+                        >
+                            <div className="smart-select__search" hidden={!showSearch}>
                                 <SearchField
                                     autoFocus
                                     name="smart-select-search"
                                     aria-label={label ?? placeholder}
                                     variant="secondary"
+                                    value={query}
+                                    onChange={setQuery}
                                 >
                                     <SearchField.Group>
                                         <SearchField.SearchIcon />
@@ -759,78 +819,26 @@ export function SmartSelect({
                                         <SearchField.ClearButton />
                                     </SearchField.Group>
                                 </SearchField>
-                                <ListBox
-                                    renderEmptyState={() => (
+                            </div>
+                            <ListBox
+                                renderEmptyState={() =>
+                                    emptyMessage ? (
+                                        <span className="smart-select__empty-message">
+                                            {emptyMessage}
+                                        </span>
+                                    ) : (
                                         <EmptyState>Ничего не найдено</EmptyState>
-                                    )}
-                                >
-                                    {renderedOptions}
-                                </ListBox>
-                            </Autocomplete.Filter>
-                        )}
-                        {popoverFooter ?? null}
-                        {actionBar}
-                    </Autocomplete.Popover>
-                </Autocomplete>
-            ) : (
-                <Select
-                    fullWidth={fullWidth}
-                    variant={variant}
-                    isDisabled={isDisabled}
-                    placeholder={placeholder}
-                    aria-label={ariaLabel ?? label ?? placeholder}
-                    selectionMode={isMultiple ? "multiple" : "single"}
-                    value={isMultiple ? selectedMultiple : selectedSingle}
-                    onChange={(keys) =>
-                        isMultiple ? emitMultiple(keys as Key[]) : emitSingle(keys as Key | null)
-                    }
-                    isOpen={isOpen}
-                    onOpenChange={(open) => {
-                        setIsOpen(open);
-                        if (controlledOpen !== undefined && open !== controlledOpen)
-                            onOpenChangeRef.current?.(open);
-                    }}
-                >
-                    {label ? <Label>{label}</Label> : null}
-                    <Select.Trigger
-                        {...(anchor && {
-                            className: "column-filter__anchor",
-                            style: { left: anchor.left, top: anchor.top, width: anchor.width },
-                        })}
-                        {...(embedded && {
-                            className: "grid-autocomplete-editor__hidden-trigger",
-                        })}
-                    >
-                        <Select.Value>
-                            {() =>
-                                renderValue() ?? <span className="text-muted">{placeholder}</span>
-                            }
-                        </Select.Value>
-                        <Select.Indicator />
-                    </Select.Trigger>
-                    <Select.Popover
-                        isExiting={controlledOpen === false}
-                        ref={(element) => {
-                            popoverRef.current = element;
-                            if (typeof externalPopoverRef === "function")
-                                externalPopoverRef(element);
-                            else if (externalPopoverRef) externalPopoverRef.current = element;
-                        }}
-                        {...(anchor && { placement: ANCHOR_PLACEMENT, offset: ANCHOR_OFFSET })}
-                        className={["smart-select-popover", popoverClassName]
-                            .filter(Boolean)
-                            .join(" ")}
-                    >
-                        {renderListbox ? (
-                            renderListbox({ searchable: false })
-                        ) : (
-                            <ListBox>{renderedOptions}</ListBox>
-                        )}
-                        {popoverFooter ?? null}
-                        {actionBar}
-                    </Select.Popover>
-                </Select>
-            )}
+                                    )
+                                }
+                            >
+                                {renderedOptions}
+                            </ListBox>
+                        </Autocomplete.Filter>
+                    )}
+                    {popoverFooter ?? null}
+                    {actionBar}
+                </Autocomplete.Popover>
+            </Autocomplete>
         </div>
     );
 }

@@ -90,7 +90,12 @@ import {
 import { SUMMARY_ROW_ID } from "./grid-constants";
 import { extractEdits } from "./grid-edit";
 import { DateEditor, MultiAssetEditor, ReferenceEditor, SelectEditor } from "./grid-editors";
-import { collectFunnelPositions, sameFunnelPositions, sameUnhideButtons } from "./grid-geometry";
+import {
+    collectFunnelPositions,
+    headerHeightForLines,
+    sameFunnelPositions,
+    sameUnhideButtons,
+} from "./grid-geometry";
 import type { GridViewStats } from "./grid-types";
 import { scrollScopeKey } from "./scroll-position";
 import { describeSelection } from "./selection-label";
@@ -1953,9 +1958,11 @@ function DataGridInner(
 
     /**
      * Grow the header row when a column gets narrow enough for its label to
-     * wrap. RevoGrid sizes `.header-rgRow` from `--rg-theme-header-height`, so
-     * setting that variable also moves the data viewport down (verified in the
-     * browser); a plain CSS height override would overlap the first data row.
+     * wrap, and follow «Сузить строки» (rowHeight). RevoGrid sizes `.header-rgRow`
+     * from `--rg-theme-header-height`, so setting that variable also moves the
+     * data viewport down (verified in the browser); a plain CSS height override
+     * would overlap the first data row. The base must be `rowHeight`, otherwise
+     * the data rows shrink while the header keeps its old height.
      */
     const measureHeaderHeight = useCallback(() => {
         const grid = gridRef.current;
@@ -2018,11 +2025,11 @@ function DataGridInner(
             );
         }
         probe.remove();
-        const next = lines <= 1 ? "18px" : `${lines * 18 + 4}px`;
+        const next = `${headerHeightForLines(lines, rowHeight)}px`;
         if (grid.style.getPropertyValue("--rg-theme-header-height") !== next) {
             grid.style.setProperty("--rg-theme-header-height", next);
         }
-    }, [descriptorByKey, filteringEnabled]);
+    }, [descriptorByKey, filteringEnabled, rowHeight]);
 
     /** Re-measure on the frame after the grid has settled. */
     const scheduleFunnelMeasure = useCallback(() => {
@@ -2788,6 +2795,7 @@ function DataGridInner(
         headerPinned,
         measureViewport,
         refreshHorizontalScrollbar,
+        rowHeight,
         rows,
         scheduleFunnelMeasure,
         scheduleUnhideMeasure,
