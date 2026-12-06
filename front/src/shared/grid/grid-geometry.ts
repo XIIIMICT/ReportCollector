@@ -30,6 +30,18 @@ export type UnhideButton = {
 };
 
 /**
+ * Header-band height for a given row density and measured label wrap.
+ *
+ * RevoGrid derives the cell-scoped `--revo-grid-header-height` from
+ * `--rg-theme-header-height`, which must be a whole number of data-row heights
+ * plus the 4px gutter used by wrapped labels. Keeping this as a pure helper
+ * makes the «Сузить строки» contract testable without mounting the grid.
+ */
+export function headerHeightForLines(lines: number, rowHeight: number): number {
+    return lines <= 1 ? rowHeight : lines * rowHeight + 4;
+}
+
+/**
  * Read the live header cells into funnel-overlay positions, relative to the
  * grid. The row-number corner has no `data-prop` and is skipped.
  */

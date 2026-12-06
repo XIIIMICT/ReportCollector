@@ -904,7 +904,10 @@ revogr-data .rgCell.report-cell--number {
 /* The «№» corner header above the row numbers (rendered by the shared grid's
    rowHeaders columnTemplate). On grids with merged (multi-level) headers the
    corner cell sits in the lowest header row — stretch it up so the «№» reads
-   across the full header height, like the joined column headers do. */
+   across the full header height, like the joined column headers do. The offset
+   and height come from the SAME cell-scoped `--revo-grid-header-height` that
+   revo-grid uses for `.report-header-cell--rowspan`, never from the grid-wide
+   `--grid-header-height` (which tracks rowSize, not the real header height). */
 .report-row-header__heading {
     color: var(--muted);
     font-size: 11.5px;
@@ -1062,7 +1065,7 @@ revogr-data .rgCell.report-cell--number {
 }
 
 .data-grid.data-grid--merged-header revogr-header .rgHeaderCell.report-row-header--heading {
-    top: calc(-1 * var(--grid-header-height) / 2);
+    top: calc(-1 * var(--revo-grid-header-height));
     height: 200%;
     z-index: 2;
 }
