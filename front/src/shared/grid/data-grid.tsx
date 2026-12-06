@@ -47,6 +47,7 @@ import { createGridEpoch, createRevoGridAdapter } from "@/shared/grid/revo-grid-
 import { useGridClipboard } from "@/shared/grid/use-grid-clipboard";
 import { readStoredSorting, writeStoredSorting } from "@/shared/grid/use-grid-column-filters";
 import { useGridEditGuards } from "@/shared/grid/use-grid-edit-guards";
+import { useGridEnterNavigation } from "@/shared/grid/use-grid-enter-navigation";
 import { useGridGlobalEvents } from "@/shared/grid/use-grid-global-events";
 import { useGridKeyboard } from "@/shared/grid/use-grid-keyboard";
 import { useGridScrollRestore } from "@/shared/grid/use-grid-scroll-restore";
@@ -67,6 +68,7 @@ import {
 } from "@/shared/ui/column-filter-facets";
 import { ColumnFilterPopover, type FacetSource } from "@/shared/ui/column-filter-popover";
 import { RowGoToFilter } from "@/shared/ui/row-go-to-filter";
+import type { FillDirection } from "@/shared/ui/use-view-state";
 
 import { clearColumnWidths, loadColumnWidths, saveColumnWidths } from "./column-widths";
 import {
@@ -178,6 +180,8 @@ type Props = {
     onServiceColumnsChange?: (visible: boolean) => void;
     /** Controlled RevoGrid data row height. */
     rowHeight: number;
+    /** Enter advances filling right instead of down (project-wide view setting). */
+    fillDirection?: FillDirection | undefined;
     /** Pinned summary row(s) rendered above the data (revo-grid `pinnedTopSource`). */
     pinnedTopSource?: Record<string, unknown>[] | undefined;
     assets: ReferenceOption[];
@@ -342,6 +346,7 @@ function DataGridInner(
         showServiceColumns,
         onServiceColumnsChange,
         rowHeight,
+        fillDirection = "vertical",
         pinnedTopSource,
         assets,
         deliveryBases,
@@ -2776,6 +2781,34 @@ function DataGridInner(
         cutSelection,
         selectAllCells,
         section,
+    });
+
+    const rowsRef = useRef(rows);
+    rowsRef.current = rows;
+
+    useGridEnterNavigation({
+        gridRef,
+        gridAdapter,
+        selectionRangeRef,
+        applyGridRange,
+        updateSelectionRange,
+        getVisibleRows,
+        globalRange,
+        columnCount: flatColumns.length,
+        shouldMoveRight: (row, rowIndex) => {
+            if (fillDirection === "horizontal") return true;
+            return row?.isPlaceholder === true || rowIndex >= rows.length - 1;
+        },
+        // Mouse picks have no Enter keydown to mark. RevoGrid reads
+        // `preventFocus` synchronously, so decide from the latest render.
+        shouldMoveRightForPick: (rowIndex) => {
+            const current = rowsRef.current;
+            return (
+                fillDirection === "horizontal" ||
+                current[rowIndex]?.isPlaceholder === true ||
+                rowIndex >= current.length - 1
+            );
+        },
     });
 
     useEffect(() => {

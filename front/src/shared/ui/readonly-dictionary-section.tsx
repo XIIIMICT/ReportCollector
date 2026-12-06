@@ -16,6 +16,7 @@ import { GridLoadingSkeleton } from "@/shared/ui/grid-loading-skeleton";
 import { toGridRow, type ClipboardActions } from "@/shared/ui/text-helpers";
 import { useGridClipboardActions } from "@/shared/ui/use-grid-clipboard-actions";
 import { useTableExport, type ExportMode } from "@/shared/ui/use-table-export";
+import type { FillDirection } from "@/shared/ui/use-view-state";
 import { GridLoadError } from "@/shared/ui/workspace-feedback";
 
 /** The shape shared by the logistics and mappings dictionary projections. */
@@ -63,6 +64,7 @@ export type ReadonlyDictionarySectionProps<Row extends ReadonlyDictionaryRow> = 
     load: () => Promise<ReadonlyDictionaryData<Row>>;
     headerPinned: boolean;
     rowHeight: number;
+    fillDirection?: FillDirection | undefined;
     /** Project-specific row decoration, e.g. a stable source number for a tree. */
     toGridRow?: (row: Row, index: number) => GridRow;
     /** Project-specific plugins, e.g. TreeDataPlugin. Stable identity is required. */
@@ -107,6 +109,7 @@ export function ReadonlyDictionarySection<Row extends ReadonlyDictionaryRow>({
     load,
     headerPinned,
     rowHeight,
+    fillDirection,
     toGridRow: decorateRow = DEFAULT_TO_GRID_ROW,
     plugins,
     mergePlugins,
@@ -198,6 +201,7 @@ export function ReadonlyDictionarySection<Row extends ReadonlyDictionaryRow>({
                         headerPinned={headerPinned}
                         showServiceColumns={false}
                         rowHeight={rowHeight}
+                        fillDirection={fillDirection}
                         scrollPosition={{ form: `${projectKey}:${section}` }}
                         assets={NO_REFERENCES}
                         deliveryBases={NO_REFERENCES}

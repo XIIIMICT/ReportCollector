@@ -48,6 +48,7 @@ import {
 } from "@/shared/ui/text-helpers";
 import { useGridClipboardActions } from "@/shared/ui/use-grid-clipboard-actions";
 import { useTableExport, type ExportMode } from "@/shared/ui/use-table-export";
+import type { FillDirection } from "@/shared/ui/use-view-state";
 import { GridLoadError, ScopeStaleNotice } from "@/shared/ui/workspace-feedback";
 
 import {
@@ -107,6 +108,7 @@ type ExportState = {
 export function MappingsProducersSection({
     headerPinned,
     rowHeight,
+    fillDirection,
     showServiceColumns,
     onServiceColumnsChange,
     onGridStatsChange,
@@ -121,6 +123,7 @@ export function MappingsProducersSection({
 }: {
     headerPinned: boolean;
     rowHeight: number;
+    fillDirection?: FillDirection | undefined;
     showServiceColumns: boolean;
     onServiceColumnsChange: (visible: boolean) => void;
     onGridStatsChange: (stats: GridViewStats) => void;
@@ -466,6 +469,7 @@ export function MappingsProducersSection({
                     showServiceColumns={showServiceColumns}
                     onServiceColumnsChange={onServiceColumnsChange}
                     rowHeight={rowHeight}
+                    fillDirection={fillDirection}
                     scrollPosition={{ form: `mappings:${SECTION}` }}
                     assets={NO_REFERENCES}
                     deliveryBases={NO_REFERENCES}

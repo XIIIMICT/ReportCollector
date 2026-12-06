@@ -46,7 +46,7 @@ import { FormStatus } from "@/shared/ui/form-status";
 import { toGridRow, updateClipboardActions, type ClipboardActions } from "@/shared/ui/text-helpers";
 import { useFullscreenPanels } from "@/shared/ui/use-fullscreen-panels";
 import type { ExportMode } from "@/shared/ui/use-table-export";
-import { useViewState } from "@/shared/ui/use-view-state";
+import { useViewState, type FillDirection } from "@/shared/ui/use-view-state";
 import { ViewStrip } from "@/shared/ui/view-strip";
 import { WorkspaceContent, WorkspaceFullscreenPanels } from "@/shared/ui/workspace-layout";
 import { useDeleteShortcut } from "@/shared/ui/workspace-shortcuts";
@@ -206,8 +206,10 @@ export function MappingsWorkspace({
     const {
         headerPinned,
         rowHeight,
+        fillDirection,
         setHeaderPinned,
         setRowHeight,
+        setFillDirection,
         resetRowHeight,
         showServiceColumns,
         setShowServiceColumns,
@@ -332,6 +334,8 @@ export function MappingsWorkspace({
                 <ViewStrip
                     headerPinned={headerPinned}
                     onHeaderPinnedChange={setHeaderPinned}
+                    fillDirection={fillDirection}
+                    onFillDirectionChange={setFillDirection}
                     rowHeight={rowHeight}
                     onRowHeightChange={setRowHeight}
                     onResetRowHeight={resetRowHeight}
@@ -404,6 +408,7 @@ export function MappingsWorkspace({
                             currentUserEmail={user.email ?? ""}
                             headerPinned={headerPinned}
                             rowHeight={rowHeight}
+                            fillDirection={fillDirection}
                             showServiceColumns={showServiceColumns}
                             onServiceColumnsChange={setShowServiceColumns}
                             onGridStatsChange={handleGridStats}
@@ -421,6 +426,7 @@ export function MappingsWorkspace({
                         <MappingsProducersSection
                             headerPinned={headerPinned}
                             rowHeight={rowHeight}
+                            fillDirection={fillDirection}
                             showServiceColumns={showServiceColumns}
                             onServiceColumnsChange={setShowServiceColumns}
                             onGridStatsChange={handleGridStats}
@@ -437,6 +443,7 @@ export function MappingsWorkspace({
                         <MappingsRowsSection
                             headerPinned={headerPinned}
                             rowHeight={rowHeight}
+                            fillDirection={fillDirection}
                             showServiceColumns={showServiceColumns}
                             onServiceColumnsChange={setShowServiceColumns}
                             onGridStatsChange={handleGridStats}
@@ -459,6 +466,7 @@ export function MappingsWorkspace({
                             }
                             headerPinned={headerPinned}
                             rowHeight={rowHeight}
+                            fillDirection={fillDirection}
                             onGridStatsChange={handleGridStats}
                             onSelectionLabelChange={setSelectionLabel}
                             onSelectionDetailChange={setSelectionDetail}
@@ -491,6 +499,7 @@ function MappingsDictionarySection({
     load,
     headerPinned,
     rowHeight,
+    fillDirection,
     onGridStatsChange,
     onSelectionLabelChange,
     onSelectionDetailChange,
@@ -502,6 +511,7 @@ function MappingsDictionarySection({
     load: () => Promise<MappingsDictionary<DictionaryRow>>;
     headerPinned: boolean;
     rowHeight: number;
+    fillDirection?: FillDirection;
     onGridStatsChange: (stats: GridViewStats) => void;
     onSelectionLabelChange: (label: string | null) => void;
     onSelectionDetailChange: (detail: string | null) => void;
@@ -531,6 +541,7 @@ function MappingsDictionarySection({
             load={load}
             headerPinned={headerPinned}
             rowHeight={rowHeight}
+            fillDirection={fillDirection}
             toGridRow={withSourceRowNumber}
             plugins={section === "mappingsProductGroups" ? NOMENCLATURE_PLUGINS : undefined}
             treeConfig={section === "mappingsProductGroups" ? NOMENCLATURE_TREE_CONFIG : undefined}

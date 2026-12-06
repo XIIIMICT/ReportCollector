@@ -125,7 +125,7 @@ import { useFullscreenPanels } from "@/shared/ui/use-fullscreen-panels";
 import { useGridClipboardActions } from "@/shared/ui/use-grid-clipboard-actions";
 import { useTableExport } from "@/shared/ui/use-table-export";
 import { readToolbarFilters, useToolbarFilters } from "@/shared/ui/use-toolbar-filters";
-import { useViewState } from "@/shared/ui/use-view-state";
+import { useViewState, type FillDirection } from "@/shared/ui/use-view-state";
 import { ViewStrip } from "@/shared/ui/view-strip";
 import { GridLoadError, ScopeStaleNotice } from "@/shared/ui/workspace-feedback";
 import { WorkspaceContent, WorkspaceFullscreenPanels } from "@/shared/ui/workspace-layout";
@@ -407,6 +407,7 @@ function KppkSection({
     showServiceColumns,
     onShowServiceColumnsChange,
     rowHeight,
+    fillDirection,
     onDeleteState,
     onReplaceState,
     onClipboardStateChange,
@@ -430,6 +431,7 @@ function KppkSection({
     /** Show/hide the project-wide service columns (the header + button). */
     onShowServiceColumnsChange: (visible: boolean) => void;
     rowHeight: number;
+    fillDirection?: FillDirection | undefined;
     onDeleteState: (state: { canDelete: boolean; onDelete: () => void }) => void;
     /** Publishes the shared ?????????? action of this tab to the footer. */
     onReplaceState: (state: DictionaryReplaceState) => void;
@@ -973,6 +975,7 @@ function KppkSection({
                         showServiceColumns={showServiceColumns}
                         onServiceColumnsChange={onShowServiceColumnsChange}
                         rowHeight={rowHeight}
+                        fillDirection={fillDirection}
                         scrollPosition={{ form: `${scrollForm ?? KPPK_PROJECT_KEY}:${section}` }}
                         assets={assets}
                         deliveryBases={NO_REFERENCES}
@@ -1172,9 +1175,11 @@ export function KppkWorkspace({
     const {
         headerPinned,
         showServiceColumns,
+        fillDirection,
         rowHeight,
         setHeaderPinned,
         setShowServiceColumns,
+        setFillDirection,
         setRowHeight,
         resetRowHeight,
     } = useViewState(activeProjectKey);
@@ -1492,6 +1497,8 @@ export function KppkWorkspace({
                 <ViewStrip
                     headerPinned={headerPinned}
                     onHeaderPinnedChange={setHeaderPinned}
+                    fillDirection={fillDirection}
+                    onFillDirectionChange={setFillDirection}
                     rowHeight={rowHeight}
                     onRowHeightChange={setRowHeight}
                     onResetRowHeight={resetRowHeight}
@@ -1575,6 +1582,7 @@ export function KppkWorkspace({
                             showServiceColumns={showServiceColumns}
                             onShowServiceColumnsChange={setShowServiceColumns}
                             rowHeight={rowHeight}
+                            fillDirection={fillDirection}
                             onDeleteState={setDeleteState}
                             onClipboardStateChange={handleClipboardActions}
                             onGridStatsChange={handleGridStats}
@@ -1596,6 +1604,7 @@ export function KppkWorkspace({
                             showServiceColumns={showServiceColumns}
                             onShowServiceColumnsChange={setShowServiceColumns}
                             rowHeight={rowHeight}
+                            fillDirection={fillDirection}
                             onDeleteState={setDeleteState}
                             onClipboardStateChange={handleClipboardActions}
                             onGridStatsChange={handleGridStats}

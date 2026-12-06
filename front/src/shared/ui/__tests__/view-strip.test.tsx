@@ -3,9 +3,46 @@ import { afterEach, expect, test } from "bun:test";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
 
+import type { FillDirection } from "../use-view-state";
 import { ViewStrip } from "../view-strip";
 
 afterEach(cleanup);
+
+test("table menu toggles the cell fill direction", async () => {
+    const changes: FillDirection[] = [];
+    function Harness() {
+        const [fillDirection, setFillDirection] = useState<FillDirection>("vertical");
+        return (
+            <ViewStrip
+                fillDirection={fillDirection}
+                onFillDirectionChange={(value) => {
+                    changes.push(value);
+                    setFillDirection(value);
+                }}
+                onReset={() => {}}
+                isFullscreen={false}
+                isFullscreenPending={false}
+                onToggleFullscreen={() => {}}
+            />
+        );
+    }
+    render(<Harness />);
+    const open = () => fireEvent.click(screen.getByRole("button", { name: "Вид таблицы" }));
+    open();
+    await waitFor(() =>
+        expect(
+            screen.getByRole("menuitem", { name: "Заполнять ячейки слева направо" }),
+        ).toBeTruthy(),
+    );
+    fireEvent.click(screen.getByRole("menuitem", { name: "Заполнять ячейки слева направо" }));
+    expect(changes).toEqual(["horizontal"]);
+    open();
+    await waitFor(() =>
+        expect(screen.getByRole("menuitem", { name: "Заполнять ячейки сверху вниз" })).toBeTruthy(),
+    );
+    fireEvent.click(screen.getByRole("menuitem", { name: "Заполнять ячейки сверху вниз" }));
+    expect(changes).toEqual(["horizontal", "vertical"]);
+});
 
 test("table menu toggles row density without an input and resets it with dimensions", async () => {
     const changes: number[] = [];

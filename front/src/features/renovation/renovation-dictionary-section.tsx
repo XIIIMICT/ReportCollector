@@ -56,6 +56,7 @@ import { ReplaceRecordDialog, type ReplaceTargetOption } from "@/shared/ui/repla
 import { errorMessage, recordLabel, toGridRow, trimmedText } from "@/shared/ui/text-helpers";
 import { useGridClipboardActions } from "@/shared/ui/use-grid-clipboard-actions";
 import { useTableExport } from "@/shared/ui/use-table-export";
+import type { FillDirection } from "@/shared/ui/use-view-state";
 import { useDeleteShortcut } from "@/shared/ui/workspace-shortcuts";
 
 /** Standard grid toasts: see `gridWarningHandlers`. */
@@ -220,6 +221,7 @@ export function RenovationDictionarySection({
     showServiceColumns,
     onShowServiceColumnsChange,
     rowHeight,
+    fillDirection,
     onClipboardStateChange,
     onUndoHistoryChanged,
     onAssetsChanged,
@@ -264,6 +266,7 @@ export function RenovationDictionarySection({
     /** Show/hide the project-wide service columns (the header + button). */
     onShowServiceColumnsChange: (visible: boolean) => void;
     rowHeight: number;
+    fillDirection?: FillDirection | undefined;
     onClipboardStateChange: (state: {
         canCopy: boolean;
         canPaste: boolean;
@@ -805,6 +808,7 @@ export function RenovationDictionarySection({
                 showServiceColumns={showServiceColumns}
                 onServiceColumnsChange={onShowServiceColumnsChange}
                 rowHeight={rowHeight}
+                fillDirection={fillDirection}
                 scrollPosition={{ form: `renovation:${dictSection}` }}
                 pinnedTopSource={pinnedTopSource}
                 assets={assetOptions}

@@ -129,7 +129,7 @@ import {
     restoredFilterVerdict,
     useToolbarFilters,
 } from "@/shared/ui/use-toolbar-filters";
-import { useViewState } from "@/shared/ui/use-view-state";
+import { useViewState, type FillDirection } from "@/shared/ui/use-view-state";
 import { ViewStrip } from "@/shared/ui/view-strip";
 import { GridLoadError, WorkspaceLoadError } from "@/shared/ui/workspace-feedback";
 import { WorkspaceContent, WorkspaceFullscreenPanels } from "@/shared/ui/workspace-layout";
@@ -361,6 +361,7 @@ function SectionContent({
     showServiceColumns,
     onShowServiceColumnsChange,
     rowHeight,
+    fillDirection,
     scrollForm,
     onUndoState,
     onApproveState,
@@ -409,6 +410,7 @@ function SectionContent({
     /** Show/hide the project-wide service columns (the header + button). */
     onShowServiceColumnsChange: (visible: boolean) => void;
     rowHeight: number;
+    fillDirection?: FillDirection | undefined;
     onUndoState: (state: UndoState) => void;
     onApproveState: (state: ApproveState) => void;
     onArchiveState: (state: ArchiveState) => void;
@@ -1200,6 +1202,7 @@ function SectionContent({
                         showServiceColumns={showServiceColumns}
                         onServiceColumnsChange={onShowServiceColumnsChange}
                         rowHeight={rowHeight}
+                        fillDirection={fillDirection}
                         scrollPosition={{ form: `${scrollForm}:${section}` }}
                         assets={assets}
                         deliveryBases={deliveryBases}
@@ -1472,9 +1475,11 @@ export function RawMaterialsWorkspace({
     const {
         headerPinned,
         showServiceColumns,
+        fillDirection,
         rowHeight,
         setHeaderPinned,
         setShowServiceColumns,
+        setFillDirection,
         setRowHeight,
         resetRowHeight,
     } = useViewState(activeProjectKey);
@@ -1751,6 +1756,8 @@ export function RawMaterialsWorkspace({
             <ViewStrip
                 headerPinned={headerPinned}
                 onHeaderPinnedChange={setHeaderPinned}
+                fillDirection={fillDirection}
+                onFillDirectionChange={setFillDirection}
                 rowHeight={rowHeight}
                 onRowHeightChange={setRowHeight}
                 onResetRowHeight={resetRowHeight}
@@ -1835,6 +1842,7 @@ export function RawMaterialsWorkspace({
                     showServiceColumns={showServiceColumns}
                     onShowServiceColumnsChange={setShowServiceColumns}
                     rowHeight={rowHeight}
+                    fillDirection={fillDirection}
                     scrollForm={activeProjectKey}
                     onUndoState={handleUndoState}
                     onApproveState={handleApproveState}

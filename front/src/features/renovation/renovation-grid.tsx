@@ -115,9 +115,11 @@ import {
 import { isChunkedSection } from "@/shared/grid/section-policy";
 import { selectionDetailForColumn } from "@/shared/grid/selection-label";
 import { groupSkippedCells } from "@/shared/grid/skipped-cell-reasons";
+import { useGridEnterNavigation } from "@/shared/grid/use-grid-enter-navigation";
 import { isFromTextEditor } from "@/shared/keyboard";
 import { hasOpenKeyboardOverlay } from "@/shared/ui/modal-presence";
 import { hasOpenSmartSelect } from "@/shared/ui/smart-select";
+import type { FillDirection } from "@/shared/ui/use-view-state";
 
 import { breaksValueRules } from "./renovation-rules";
 import { renovationRowStats } from "./renovation-stats";
@@ -272,6 +274,8 @@ export type RenovationGridProps = {
     onShowServiceColumnsChange?: (visible: boolean) => void;
     /** Controlled RevoGrid data row height. */
     rowHeight: number;
+    /** Enter advances filling right instead of down (project-wide view setting). */
+    fillDirection?: FillDirection | undefined;
     /** Numeric totals of the filtered plan — the pinned summary row (null hides it). */
     summaryValues?: Record<string, number> | null;
     /** Live updates for rows the plugin already holds (edits, undo, remote cells). */
@@ -389,6 +393,7 @@ function RenovationGridInner(
         onPinColumns,
         onShowServiceColumnsChange,
         rowHeight,
+        fillDirection = "vertical",
         summaryValues = null,
         rowPatches,
         onLoadedRowsChange,
@@ -2605,6 +2610,18 @@ function RenovationGridInner(
         [gridAdapter],
     );
 
+    const pinnedColumnCount = useMemo(
+        () => columns.filter((column) => column.pin === "colPinStart").length,
+        [columns],
+    );
+    const globalRange = useCallback(
+        (range: RangeArea, viewportType?: string): RangeArea =>
+            viewportType === "rgCol" && pinnedColumnCount > 0
+                ? { ...range, x: range.x + pinnedColumnCount, x1: range.x1 + pinnedColumnCount }
+                : range,
+        [pinnedColumnCount],
+    );
+
     const updateSelectionRange = useCallback((range: RangeArea | null) => {
         const prev = lastRangeRef.current;
         if (
@@ -2621,6 +2638,24 @@ function RenovationGridInner(
         lastRangeRef.current = range;
         setSelectionRange(range);
     }, []);
+
+    useGridEnterNavigation({
+        gridRef,
+        gridAdapter,
+        selectionRangeRef,
+        applyGridRange,
+        updateSelectionRange,
+        getVisibleRows: getLoadedRows,
+        getSourceRows: getLoadedRows,
+        globalRange,
+        columnCount: columns.length,
+        shouldMoveRight: (_row, rowIndex) =>
+            fillDirection === "horizontal" || rowIndex >= totalRowsRef.current - 1,
+        // Mouse picks have no Enter keydown to mark. RevoGrid reads
+        // `preventFocus` synchronously, so decide from the latest render.
+        shouldMoveRightForPick: (rowIndex) =>
+            fillDirection === "horizontal" || rowIndex >= totalRowsRef.current - 1,
+    });
 
     const buildCopyText = useCallback(async (): Promise<string | null> => {
         const range = selectionRangeRef.current;

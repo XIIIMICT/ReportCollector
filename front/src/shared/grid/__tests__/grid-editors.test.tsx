@@ -59,3 +59,120 @@ test("fixed-option editor uses the same hidden anchor", async () => {
             ?.getAttribute("data-slot"),
     ).toBe("autocomplete-trigger");
 });
+
+test("fixed-option editor opened by double-click does not auto-commit on search", async () => {
+    const saved: unknown[] = [];
+    render(
+        <SelectEditor
+            column={
+                {
+                    prop: "priceKind",
+                    model: { priceKind: "INDICATIVE" },
+                    value: "INDICATIVE",
+                    column: {
+                        name: "Индикатив",
+                        source: [
+                            { value: "INDICATIVE", label: "Индикатив" },
+                            { value: "PRICE", label: "Прайс" },
+                        ],
+                    },
+                } as unknown as EditorType["column"]
+            }
+            val={undefined}
+            save={(value) => saved.push(value)}
+            close={() => {}}
+        />,
+    );
+    // No typed seed: typing «П» in the search field leaves a single match, but
+    // the editor must wait for an explicit pick instead of saving on its own.
+    const search = await screen.findByPlaceholderText("Найти…");
+    fireEvent.change(search, { target: { value: "П" } });
+    await waitFor(() => expect(screen.queryByRole("option", { name: "Индикатив" })).toBeNull());
+    expect(screen.getByRole("option", { name: "Прайс" })).toBeTruthy();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(saved).toEqual([]);
+    fireEvent.click(screen.getByRole("option", { name: "Прайс" }));
+    await waitFor(() => expect(saved).toEqual(["PRICE"]));
+});
+
+test("fixed-option editor seeds its search from the typed character", async () => {
+    const saved: unknown[] = [];
+    render(
+        <SelectEditor
+            column={
+                {
+                    prop: "priceKind",
+                    model: { priceKind: "INDICATIVE" },
+                    value: "INDICATIVE",
+                    column: {
+                        name: "Индикатив",
+                        source: [
+                            { value: "INDICATIVE", label: "Индикатив" },
+                            { value: "PRICE", label: "Прайс" },
+                        ],
+                    },
+                } as unknown as EditorType["column"]
+            }
+            val="П"
+            save={(value) => saved.push(value)}
+            close={() => {}}
+        />,
+    );
+    // «П» matches only «Прайс», so SmartSelect commits it immediately instead
+    // of leaving the old selection intact.
+    await waitFor(() => expect(saved).toEqual(["PRICE"]));
+});
+
+const UUID = "00000000-0000-0000-0000-000000000202";
+
+test("reference editor opened on a filled cell never seeds the search with the stored UUID", async () => {
+    // RevoGrid passes the cell's current value as `val` when the editor is
+    // opened by Enter/double-click without any typed character. A UUID must
+    // not leak into the search field.
+    render(
+        <ReferenceEditor
+            column={
+                {
+                    prop: "countryFromId",
+                    model: { countryFromId: UUID },
+                    value: UUID,
+                    column: {
+                        name: "Страна отправления",
+                        source: ["Беларусь", "Россия"],
+                    },
+                } as unknown as EditorType["column"]
+            }
+            val={UUID}
+            save={() => {}}
+            close={() => {}}
+        />,
+    );
+    const search = await screen.findByPlaceholderText("Найти…");
+    expect((search as HTMLInputElement).value).toBe("");
+});
+
+test("fixed-option editor opened on a filled cell never seeds the search with the stored value", async () => {
+    render(
+        <SelectEditor
+            column={
+                {
+                    prop: "priceKind",
+                    model: { priceKind: "INDICATIVE" },
+                    value: "INDICATIVE",
+                    column: {
+                        name: "Индикатив",
+                        source: [
+                            { value: "INDICATIVE", label: "Индикатив" },
+                            { value: "PRICE", label: "Прайс" },
+                        ],
+                    },
+                } as unknown as EditorType["column"]
+            }
+            val="INDICATIVE"
+            save={() => {}}
+            close={() => {}}
+        />,
+    );
+    const search = await screen.findByPlaceholderText("Найти…");
+    expect((search as HTMLInputElement).value).toBe("");
+});

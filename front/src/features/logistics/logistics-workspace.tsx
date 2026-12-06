@@ -52,7 +52,7 @@ import { updateClipboardActions, type ClipboardActions } from "@/shared/ui/text-
 import { ToolbarFilters } from "@/shared/ui/toolbar-filters";
 import { useFullscreenPanels } from "@/shared/ui/use-fullscreen-panels";
 import { readToolbarFilters, useToolbarFilters } from "@/shared/ui/use-toolbar-filters";
-import { useViewState } from "@/shared/ui/use-view-state";
+import { type FillDirection, useViewState } from "@/shared/ui/use-view-state";
 import { ViewStrip } from "@/shared/ui/view-strip";
 import { WorkspaceContent, WorkspaceFullscreenPanels } from "@/shared/ui/workspace-layout";
 import { useDeleteShortcut } from "@/shared/ui/workspace-shortcuts";
@@ -240,8 +240,10 @@ export function LogisticsWorkspace({
     const {
         headerPinned,
         rowHeight,
+        fillDirection,
         setHeaderPinned,
         setRowHeight,
+        setFillDirection,
         resetRowHeight,
         showServiceColumns,
         setShowServiceColumns,
@@ -451,6 +453,8 @@ export function LogisticsWorkspace({
                 <ViewStrip
                     headerPinned={headerPinned}
                     onHeaderPinnedChange={setHeaderPinned}
+                    fillDirection={fillDirection}
+                    onFillDirectionChange={setFillDirection}
                     rowHeight={rowHeight}
                     onRowHeightChange={setRowHeight}
                     onResetRowHeight={resetRowHeight}
@@ -528,6 +532,7 @@ export function LogisticsWorkspace({
                             role={logisticsRole}
                             headerPinned={headerPinned}
                             rowHeight={rowHeight}
+                            fillDirection={fillDirection}
                             showServiceColumns={showServiceColumns}
                             onServiceColumnsChange={setShowServiceColumns}
                             onGridStatsChange={handleGridStats}
@@ -547,6 +552,7 @@ export function LogisticsWorkspace({
                             keycloakEnabled={keycloakEnabled}
                             headerPinned={headerPinned}
                             rowHeight={rowHeight}
+                            fillDirection={fillDirection}
                             onGridStatsChange={handleGridStats}
                             onSelectionLabelChange={setSelectionLabel}
                             onSelectionDetailChange={setSelectionDetail}
@@ -567,6 +573,7 @@ export function LogisticsWorkspace({
                             load={selectedTab.load}
                             headerPinned={headerPinned}
                             rowHeight={rowHeight}
+                            fillDirection={fillDirection}
                             onGridStatsChange={handleGridStats}
                             onSelectionLabelChange={setSelectionLabel}
                             onSelectionDetailChange={setSelectionDetail}
@@ -601,6 +608,7 @@ function LogisticsDictionarySection({
     load,
     headerPinned,
     rowHeight,
+    fillDirection,
     onGridStatsChange,
     onSelectionLabelChange,
     onSelectionDetailChange,
@@ -612,6 +620,7 @@ function LogisticsDictionarySection({
     load: () => Promise<LogisticsDictionary<LogisticsRow>>;
     headerPinned: boolean;
     rowHeight: number;
+    fillDirection?: FillDirection | undefined;
     onGridStatsChange: (stats: GridViewStats) => void;
     onSelectionLabelChange: (label: string | null) => void;
     onSelectionDetailChange: (detail: string | null) => void;
@@ -668,6 +677,7 @@ function LogisticsDictionarySection({
             load={load}
             headerPinned={headerPinned}
             rowHeight={rowHeight}
+            fillDirection={fillDirection}
             mergePlugins={MERGE_PLUGINS}
             buildCellMerge={buildCellMerge}
             onGridStatsChange={onGridStatsChange}
