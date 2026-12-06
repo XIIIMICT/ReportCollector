@@ -599,7 +599,13 @@ test("timestamp filter keeps its bounds and result count after reload, reset per
         .then((response) => response.request().postDataJSON().filters);
     await page.reload();
     expect(await afterRequest).toEqual(beforeQuery);
-    await expect(page.getByText(new RegExp(`Строки: ${beforeBody.total} найдено`))).toBeVisible();
+    // The status counts what the GRID shows: the filtered detail rows plus
+    // the virtual aggregate rows (added once per reload, independent of the
+    // filter). The API's `total` is detail-only, so add the aggregate count.
+    const aggregatesResponse = await page.request.get("/api/renovation/plan/aggregate-rows");
+    expect(aggregatesResponse.ok()).toBe(true);
+    const expectedRows = beforeBody.total + (await aggregatesResponse.json()).length;
+    await expect(page.getByText(new RegExp(`Строки: ${expectedRows} найдено`))).toBeVisible();
     expect(beforeBody.total).toBeGreaterThan(0);
     await viewAction(page, "Сбросить все фильтры и сортировки");
     expect(
