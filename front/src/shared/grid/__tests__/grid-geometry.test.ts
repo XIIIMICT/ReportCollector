@@ -6,6 +6,7 @@ import {
     headerHeightForLines,
     sameFunnelPositions,
     sameUnhideButtons,
+    shouldMeasureHeaderWrap,
     type FunnelPosition,
     type UnhideButton,
 } from "../grid-geometry";
@@ -99,4 +100,13 @@ test("header height follows row density, adding the gutter only when a label wra
     expect(headerHeightForLines(2, 18)).toBe(40);
     expect(headerHeightForLines(3, 36)).toBe(112);
     expect(headerHeightForLines(3, 18)).toBe(58);
+});
+
+test("grouped-header cells spanning both rows are excluded from wrap measurement", () => {
+    const pinned = document.createElement("div");
+    pinned.className = "rgHeaderCell report-header-cell--rowspan";
+    const leaf = document.createElement("div");
+    leaf.className = "rgHeaderCell";
+    expect(shouldMeasureHeaderWrap(pinned)).toBe(false);
+    expect(shouldMeasureHeaderWrap(leaf)).toBe(true);
 });

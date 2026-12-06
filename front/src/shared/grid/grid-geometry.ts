@@ -42,6 +42,17 @@ export function headerHeightForLines(lines: number, rowHeight: number): number {
 }
 
 /**
+ * A grouped-header column without a `path` spans both header rows
+ * (`.report-header-cell--rowspan`). Its text is already given two rows of room,
+ * so its own wrapping must not grow the header band — and because such cells
+ * live in the pinned/left area, counting them made the height jump whenever the
+ * viewport scrolled past them. Only measure wrap in ordinary (leaf) cells.
+ */
+export function shouldMeasureHeaderWrap(cell: HTMLElement): boolean {
+    return !cell.classList.contains("report-header-cell--rowspan");
+}
+
+/**
  * Read the live header cells into funnel-overlay positions, relative to the
  * grid. The row-number corner has no `data-prop` and is skipped.
  */

@@ -95,6 +95,7 @@ import {
     headerHeightForLines,
     sameFunnelPositions,
     sameUnhideButtons,
+    shouldMeasureHeaderWrap,
 } from "./grid-geometry";
 import type { GridViewStats } from "./grid-types";
 import { scrollScopeKey } from "./scroll-position";
@@ -1962,7 +1963,10 @@ function DataGridInner(
      * from `--rg-theme-header-height`, so setting that variable also moves the
      * data viewport down (verified in the browser); a plain CSS height override
      * would overlap the first data row. The base must be `rowHeight`, otherwise
-     * the data rows shrink while the header keeps its old height.
+     * the data rows shrink while the header keeps its old height. Cells marked
+     * `report-header-cell--rowspan` already span both header rows, so their wrap
+     * is ignored — otherwise scrolling away from the pinned left columns changed
+     * the height mid-view.
      */
     const measureHeaderHeight = useCallback(() => {
         const grid = gridRef.current;
@@ -1982,6 +1986,7 @@ function DataGridInner(
         document.body.append(probe);
         let lines = 1;
         for (const cell of grid.querySelectorAll("revogr-header .rgHeaderCell")) {
+            if (!(cell instanceof HTMLElement) || !shouldMeasureHeaderWrap(cell)) continue;
             const content = cell.querySelector(".header-content");
             const label = content?.textContent?.trim() ?? "";
             if (!label || !content) continue;
