@@ -28,7 +28,13 @@ function EditorShell({ children, close }: { children: React.ReactNode; close: ()
     );
 }
 
-export function SelectEditor({ column, save, close, val }: EditorType) {
+export function SelectEditor({
+    column,
+    save,
+    close,
+    val,
+    handoff,
+}: EditorType & { handoff?: boolean }) {
     const optionsForRow = (
         column.column as {
             optionsForRow?: (row: Record<string, unknown>) => SelectOption[];
@@ -40,7 +46,9 @@ export function SelectEditor({ column, save, close, val }: EditorType) {
         return Array.isArray(column.column.source) ? (column.column.source as SelectOption[]) : [];
     }, [column.column.source, column.model, optionsForRow]);
     const current = String(column.value ?? column.model[String(column.prop)] ?? "");
-    const typed = typedSeed(val, column);
+    // A handoff opens the editor with an empty, focused search field: the text
+    // just committed in the previous cell belongs to that cell, not here.
+    const typed = handoff ? undefined : typedSeed(val, column);
 
     return (
         <EditorShell close={close}>
@@ -56,6 +64,7 @@ export function SelectEditor({ column, save, close, val }: EditorType) {
                 onChange={(value) => save(typeof value === "string" ? value : "")}
                 embedded
                 onDismiss={close}
+                forceSearchable={handoff === true}
                 initialQuery={typed}
             />
         </EditorShell>
@@ -97,7 +106,13 @@ export function MultiAssetEditor({ column, save, close }: EditorType) {
     );
 }
 
-export function ReferenceEditor({ column, save, close, val }: EditorType) {
+export function ReferenceEditor({
+    column,
+    save,
+    close,
+    val,
+    handoff,
+}: EditorType & { handoff?: boolean }) {
     const values = useMemo(
         () => normalizeStringArray(column.column.source),
         [column.column.source],
@@ -105,7 +120,9 @@ export function ReferenceEditor({ column, save, close, val }: EditorType) {
     const allowsEmpty = values.includes("");
     const options = values.filter(Boolean);
     const current = String(column.value ?? column.model[String(column.prop)] ?? "");
-    const typed = typedSeed(val, column);
+    // No seed on a handoff: the previous cell's committed text must never
+    // become this dictionary cell's search query.
+    const typed = handoff ? undefined : typedSeed(val, column);
 
     return (
         <EditorShell close={close}>
@@ -119,6 +136,7 @@ export function ReferenceEditor({ column, save, close, val }: EditorType) {
                 onDismiss={close}
                 nullOption={{ label: "Не задан", present: allowsEmpty }}
                 emptyMessage="При текущих вводных для этого поля нет допустимых значений"
+                forceSearchable={handoff === true}
                 initialQuery={typed}
             />
         </EditorShell>
@@ -214,6 +232,7 @@ function parseDateCellValue(value: unknown): CalendarDate | null {
  * (`getSaveData()` falls back to `getCellData(data.value)`). For a dictionary
  * cell that stored value is a UUID — passing it to `SmartSelect.initialQuery`
  * would put the raw UUID in the search field, which must never be visible.
+ *
  * A genuine typed seed is a single string that differs from the stored value.
  */
 function typedSeed(val: unknown, column: EditorType["column"]): string | undefined {

@@ -71,6 +71,7 @@ import { RowGoToFilter } from "@/shared/ui/row-go-to-filter";
 import type { FillDirection } from "@/shared/ui/use-view-state";
 
 import { clearColumnWidths, loadColumnWidths, saveColumnWidths } from "./column-widths";
+import { markEditorHandoff } from "./editor-handoff";
 import {
     buildGridColumns,
     DESCRIPTORS,
@@ -2786,6 +2787,60 @@ function DataGridInner(
     const rowsRef = useRef(rows);
     rowsRef.current = rows;
 
+    const openHandoffEditor = useCallback(
+        (cell: { x: number; y: number }) => {
+            const grid = gridRef.current;
+            const column = flatColumnsRef.current[cell.x];
+            const prop = column?.prop === undefined ? undefined : String(column.prop);
+            if (!grid || !prop || readOnly || selectionInPinnedRowRef.current) return;
+            const row = rowsRef.current[cell.y];
+            if (!row) return;
+            const descriptor = descriptorByKey.get(prop);
+            if (
+                !descriptor ||
+                !editableKeys.has(descriptor.key) ||
+                !canEditDescriptor(descriptor, row)
+            )
+                return;
+            // The source editor is torn down by replaying RevoGrid's own Escape
+            // path in the navigation hook. That teardown only schedules a
+            // Stencil render; the native revogr-edit stays mounted until the
+            // next animation frame. Opening a new edit while it is still live
+            // renders a built-in text input on the target cell instead of the
+            // custom SmartSelect. Wait for the old editor to unmount, then open
+            // the target with the handoff mark so its search field opens
+            // focused and empty — no stale seed from the text cell we came from.
+            const view = grid.ownerDocument?.defaultView;
+            const openEditor = (attempt: number) => {
+                // Bound the wait so a teardown that never happens cannot hang
+                // the handoff; past the cap, open anyway.
+                if (
+                    grid.querySelector("revogr-edit") &&
+                    attempt < 5 &&
+                    view?.requestAnimationFrame
+                ) {
+                    view.requestAnimationFrame(() => openEditor(attempt + 1));
+                    return;
+                }
+                markEditorHandoff({ prop, row: cell.y });
+                void grid.setCellEdit(cell.y, prop);
+            };
+            if (view?.requestAnimationFrame) {
+                view.requestAnimationFrame(() => openEditor(0));
+            } else {
+                openEditor(5);
+            }
+        },
+        [
+            gridRef,
+            readOnly,
+            selectionInPinnedRowRef,
+            descriptorByKey,
+            editableKeys,
+            canEditDescriptor,
+        ],
+    );
+
     useGridEnterNavigation({
         gridRef,
         gridAdapter,
@@ -2795,6 +2850,7 @@ function DataGridInner(
         getVisibleRows,
         globalRange,
         columnCount: flatColumns.length,
+        openTargetEditor: openHandoffEditor,
         shouldMoveRight: (row, rowIndex) => {
             if (fillDirection === "horizontal") return true;
             return row?.isPlaceholder === true || rowIndex >= rows.length - 1;

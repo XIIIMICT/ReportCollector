@@ -15,6 +15,8 @@ type Harness = {
     applied: Array<{ start: { x: number; y: number }; end: { x: number; y: number } }>;
     updates: Array<RangeArea | null>;
     arrowDowns: number;
+    escapes: number;
+    opened: Array<{ x: number; y: number }>;
     focusedColType: string;
     rows: GridRow[];
     sourceRows: GridRow[];
@@ -32,6 +34,8 @@ function mountHarness(
 ) {
     const grid = document.createElement("div");
     document.body.appendChild(grid);
+    const overlay = document.createElement("revogr-overlay-selection");
+    grid.appendChild(overlay);
     Object.defineProperty(grid, "getFocused", {
         value: async () => ({ colType: options.colType ?? "rgCol" }),
         configurable: true,
@@ -42,6 +46,8 @@ function mountHarness(
         applied: [],
         updates: [],
         arrowDowns: 0,
+        escapes: 0,
+        opened: [],
         focusedColType: options.colType ?? "rgCol",
         rows: [
             { id: "a", rowState: "unchanged", changedFields: [], isDeleted: false },
@@ -60,6 +66,7 @@ function mountHarness(
     };
     grid.addEventListener("keydown", (event) => {
         if ((event as KeyboardEvent).key === "ArrowDown") harness.arrowDowns += 1;
+        if ((event as KeyboardEvent).key === "Escape") harness.escapes += 1;
     });
     const pinned = options.pinned ?? 0;
     const view = renderHook(() => {
@@ -83,6 +90,7 @@ function mountHarness(
                     ? { ...range, x: range.x + pinned, x1: range.x1 + pinned }
                     : range,
             columnCount: 5,
+            openTargetEditor: (cell) => harness.opened.push(cell),
             getSourceRows: async () => harness.sourceRows,
         });
     });
@@ -131,6 +139,11 @@ test("Enter on a selected cell moves the next save one column to the right witho
     expect(detail.preventFocus).toBe(true);
     expect(harness.applied).toEqual([{ start: { x: 3, y: 3 }, end: { x: 3, y: 3 } }]);
     expect(harness.updates).toEqual([{ x: 3, y: 3, x1: 3, y1: 3 }]);
+    // The native editor is torn down by replaying RevoGrid's Escape cancel
+    // path, and the target's own editor is asked to open; otherwise a stale
+    // text input would appear on the new cell.
+    expect(harness.escapes).toBe(1);
+    expect(harness.opened).toEqual([{ x: 3, y: 3 }]);
 });
 
 test("a save not preceded by Enter keeps RevoGrid's own focus behaviour", async () => {
@@ -173,6 +186,8 @@ test("the last column restores the native move so the editor closes", async () =
     // No next column: replay ARROW_DOWN so RevoGrid closes the editor and
     // keeps its native selection behaviour.
     expect(harness.arrowDowns).toBe(1);
+    expect(harness.escapes).toBe(0);
+    expect(harness.opened).toEqual([]);
 });
 
 test("when shouldMoveRight is false the native move is restored", async () => {
@@ -183,6 +198,8 @@ test("when shouldMoveRight is false the native move is restored", async () => {
     expect(harness.applied).toEqual([]);
     expect(harness.updates).toEqual([]);
     expect(harness.arrowDowns).toBe(1);
+    expect(harness.escapes).toBe(0);
+    expect(harness.opened).toEqual([]);
 });
 
 test("Enter in vertical mode leaves RevoGrid's own focus behaviour intact", async () => {

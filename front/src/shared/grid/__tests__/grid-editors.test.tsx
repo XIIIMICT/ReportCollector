@@ -151,6 +151,35 @@ test("reference editor opened on a filled cell never seeds the search with the s
     expect((search as HTMLInputElement).value).toBe("");
 });
 
+test("handoff opens the reference editor with a focused, empty search field", async () => {
+    // Enter from the text cell carries that cell's committed `val`. The
+    // dictionary editor must open with search forced visible and focused,
+    // and must not seed the search from the previous cell's text.
+    render(
+        <ReferenceEditor
+            column={
+                {
+                    prop: "productGroupId",
+                    model: { productGroupId: "" },
+                    value: "",
+                    column: {
+                        name: "Справочное значение",
+                        source: ["Группа А", "Группа Б"],
+                    },
+                } as unknown as EditorType["column"]
+            }
+            val="Мука пшеничная"
+            handoff
+            save={() => {}}
+            close={() => {}}
+        />,
+    );
+    const search = await screen.findByPlaceholderText("Найти…");
+    expect((search as HTMLInputElement).value).toBe("");
+    expect(search.hidden).toBe(false);
+    await waitFor(() => expect(document.activeElement).toBe(search));
+});
+
 test("fixed-option editor opened on a filled cell never seeds the search with the stored value", async () => {
     render(
         <SelectEditor

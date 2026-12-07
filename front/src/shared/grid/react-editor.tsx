@@ -2,9 +2,18 @@ import type { EditorCtr, EditorType, HyperFunc, VNode } from "@revolist/react-da
 import { createElement, type ComponentType } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
+import { consumeEditorHandoff } from "./editor-handoff";
+
 /** React editor bridge with teardown outside the parent React commit. */
-export function reactEditor(Component: ComponentType<EditorType>): EditorCtr {
+export function reactEditor(
+    Component: ComponentType<EditorType & { handoff?: boolean }>,
+): EditorCtr {
     return function (column, save, close) {
+        // Consume once per editor instance: a handoff mark belongs to the very
+        // editor that `setCellEdit()` opens, and must not survive to a later
+        // ordinary edit. All editors read it, so a mark for a non-SmartSelect
+        // cell is dropped here instead of leaking.
+        const handoff = consumeEditorHandoff(String(column.prop), column.rowIndex);
         let host: HTMLElement | null = null;
         let mount: HTMLElement | null = null;
         let root: Root | null = null;
@@ -51,6 +60,7 @@ export function reactEditor(Component: ComponentType<EditorType>): EditorCtr {
                                 column,
                                 save,
                                 close,
+                                handoff,
                             }),
                         );
                     },
