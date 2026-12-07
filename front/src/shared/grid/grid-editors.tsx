@@ -1,4 +1,4 @@
-import { Calendar, ComboBox, DatePicker, Input, Label, ListBox } from "@heroui/react";
+import { Calendar, ComboBox, DatePicker, Input, ListBox } from "@heroui/react";
 import { CalendarDate, parseDate } from "@internationalized/date";
 import type { EditorType } from "@revolist/react-datagrid";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -110,11 +110,16 @@ export function MultiAssetEditor({ column, save, close }: EditorType) {
 /**
  * Email editor of the users' placeholder row.
  *
- * A ComboBox over the project's existing users. Typing a custom email commits
- * that single cell through `save` (the normal RevoGrid path); picking an
- * existing user patches the whole draft — email, ФИО and the lock flags — via
- * `onUserPicked`, because `save` carries only one cell's value. In both cases
- * creation is triggered by the owner's placeholder commit.
+ * The cell itself is a plain text Input; the ComboBox's suggestions popover
+ * opens on mount — i.e. on the double click that opened the cell. `autoFocus`
+ * gives the input focus (the `focus` menu trigger), and `allowsEmptyCollection`
+ * is essential: the options are fetched asynchronously, so the collection is
+ * empty on the first paint and react-aria would otherwise keep the popover shut.
+ *
+ * Typing a custom email patches the whole draft atomically through
+ * `onUserPicked`; picking an existing user patches email, ФИО and the lock flags
+ * together, because `save` carries only one cell's value. In both cases creation
+ * is triggered by the owner's placeholder commit.
  */
 export function UserEmailEditor({ column, save, close }: EditorType) {
     const projectKey = String((column.column as { projectKey?: string }).projectKey ?? "");
@@ -155,9 +160,12 @@ export function UserEmailEditor({ column, save, close }: EditorType) {
     return (
         <EditorShell close={close}>
             <ComboBox
+                aria-label={String(column.column.name ?? "Email")}
+                autoFocus
                 fullWidth
-                variant="secondary"
                 allowsCustomValue
+                allowsEmptyCollection
+                menuTrigger="focus"
                 inputValue={inputValue}
                 onInputChange={(next) => {
                     setInputValue(next);
@@ -194,13 +202,17 @@ export function UserEmailEditor({ column, save, close }: EditorType) {
                         emailCustom: false,
                     });
                 }}
+                className="grid-user-editor"
             >
-                <Label>{String(column.column.name ?? "Email")}</Label>
-                <ComboBox.InputGroup>
-                    <Input placeholder="Email или ФИО" />
-                    <ComboBox.Trigger />
+                <ComboBox.InputGroup className="grid-user-editor__group">
+                    <Input
+                        aria-label={String(column.column.name ?? "Email")}
+                        placeholder="Email или ФИО"
+                        className="grid-user-editor__input"
+                    />
+                    <ComboBox.Trigger className="grid-user-editor__trigger" />
                 </ComboBox.InputGroup>
-                <ComboBox.Popover>
+                <ComboBox.Popover className="grid-user-editor__popover">
                     <ListBox
                         renderEmptyState={() => (
                             <div className="text-muted p-3 text-sm">

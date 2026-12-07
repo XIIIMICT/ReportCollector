@@ -1,9 +1,16 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, mock, test } from "bun:test";
 
 import type { EditorType } from "@revolist/react-datagrid";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
-import { ReferenceEditor, SelectEditor } from "../grid-editors";
+import { ReferenceEditor, SelectEditor, UserEmailEditor } from "../grid-editors";
+
+mock.module("@/shared/api/user-suggestions", () => ({
+    suggestProjectUsers: async () => [
+        { id: "1", email: "ivanov@test.local", fullname: "Иванов Иван" },
+        { id: "2", email: "petrov@test.local", fullname: "Петров Пётр" },
+    ],
+}));
 
 afterEach(cleanup);
 
@@ -204,4 +211,53 @@ test("fixed-option editor opened on a filled cell never seeds the search with th
     );
     const search = await screen.findByPlaceholderText("Найти…");
     expect((search as HTMLInputElement).value).toBe("");
+});
+
+test("user editor opens a focused plain input with its suggestions popover", async () => {
+    render(
+        <UserEmailEditor
+            column={
+                {
+                    prop: "email",
+                    model: { email: "" },
+                    column: {
+                        name: "Email",
+                        projectKey: "raw",
+                        onUserPicked: () => {},
+                    },
+                } as unknown as EditorType["column"]
+            }
+            save={() => {}}
+            close={() => {}}
+        />,
+    );
+    // The cell holds an ordinary text input, focused on open — that focus is
+    // what opens the ComboBox menu (menuTrigger="focus").
+    const input = await screen.findByPlaceholderText("Email или ФИО");
+    await waitFor(() => expect(document.activeElement).toBe(input));
+    // The list is empty until the async fetch resolves; allowsEmptyCollection
+    // keeps the popover open through that first paint.
+    const suggestion = await screen.findByRole("option", {
+        name: "Иванов Иван (ivanov@test.local)",
+    });
+    expect(suggestion).toBeTruthy();
+});
+
+test("user editor keeps the popover open while the async option list is empty", async () => {
+    render(
+        <UserEmailEditor
+            column={
+                {
+                    prop: "email",
+                    model: { email: "" },
+                    column: { name: "Email", projectKey: "", onUserPicked: () => {} },
+                } as unknown as EditorType["column"]
+            }
+            save={() => {}}
+            close={() => {}}
+        />,
+    );
+    // No project key → no suggestions are ever fetched. The popover must still
+    // open (allowsEmptyCollection) and explain why the list is empty.
+    expect(await screen.findByText("Пользователи не найдены")).toBeTruthy();
 });
