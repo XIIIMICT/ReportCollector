@@ -188,12 +188,19 @@ describe("getEditableKeys", () => {
         expect(users.has("lastAuthenticatedAt")).toBe(false);
         expect(getEditableKeys("renovationAssets", true, true).has("repairCount")).toBe(false);
         expect(getEditableKeys("renovationAssets", true, true).has("repairCode")).toBe(true);
-        const logistics = getEditableKeys("logisticsUsers", true, true);
-        expect(logistics.has("email")).toBe(false);
-        // ФИО is read-only in EVERY users dictionary now.
-        expect(logistics.has("fullname")).toBe(false);
-        for (const section of ["users", "renovationUsers", "kppkUsers", "mappingsUsers"] as const) {
-            expect(getEditableKeys(section, true, true).has("fullname")).toBe(false);
+        // Email and ФИО are creation-only fields: they are editable in the
+        // trailing placeholder row (so they stay in the editable key set) but
+        // the cell renderer makes them read-only on existing rows.
+        for (const section of [
+            "users",
+            "renovationUsers",
+            "kppkUsers",
+            "logisticsUsers",
+            "mappingsUsers",
+        ] as const) {
+            const keys = getEditableKeys(section, true, true);
+            expect(keys.has("email")).toBe(true);
+            expect(keys.has("fullname")).toBe(true);
         }
         expect(getEditableKeys("logisticsCountries", true, true).size).toBe(0);
         expect(getEditableKeys("kppkUsers", true, true).has("orgNames")).toBe(false);

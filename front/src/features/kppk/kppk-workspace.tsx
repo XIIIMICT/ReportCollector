@@ -3,7 +3,6 @@
 import { Switch, toast, Typography } from "@heroui/react";
 import { CellMergePlugin, type MergeData } from "@revolist/rv-pro-trial";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { z } from "zod";
 
 import {
     KPPK_REALIZATION_SLICES,
@@ -55,6 +54,7 @@ import {
 import { useCollabRoom, type CollabRoom } from "@/shared/collab/use-collab-room";
 import { useRemoteCellMaps } from "@/shared/collab/use-remote-cell-maps";
 import type { CollabCellChanged } from "@/shared/collab/ws-client";
+import { isValidEmail } from "@/shared/email";
 import { DataGrid, type DataGridHandle } from "@/shared/grid/data-grid";
 import {
     exportFileName,
@@ -91,15 +91,9 @@ import {
     buildExportAction,
     reconcileExportState,
     buildHistoryActions,
-    buildAddRowAction,
     DeleteRecordDialog,
     type ExportState,
 } from "@/shared/ui/action-items";
-import {
-    AddRecordModal,
-    type AddRecordField,
-    type AddRecordValues,
-} from "@/shared/ui/add-record-modal";
 import { AppHeader } from "@/shared/ui/app-header";
 import { ExcelExportDialog } from "@/shared/ui/excel-export-dialog";
 import { FormStatus } from "@/shared/ui/form-status";
@@ -208,27 +202,6 @@ const EMPTY_EXPORT_STATE: ExportState = { pending: false, rowCount: 0, onExport:
 
 type KppkRow = KppkProductPositionRow | KppkRawRow | KppkOrgRow | KppkUserRow;
 
-const USER_FIELDS: AddRecordField[] = [
-    {
-        key: "email",
-        label: "Email",
-        kind: "user",
-        projectKey: "kppk",
-        placeholder: "Email или ФИО",
-    },
-    { key: "fullname", label: "ФИО", kind: "text" },
-    {
-        key: "role",
-        label: "Роль",
-        kind: "select",
-        options: [
-            { id: "admin", name: "Администратор" },
-            { id: "blocked", name: "Заблокирован", danger: true },
-        ],
-    },
-];
-const USER_DEFAULTS: AddRecordValues = { email: "", fullname: "", role: "admin" };
-
 type KppkDraft = Record<string, unknown>;
 
 export type DictionaryReplaceState = {
@@ -283,7 +256,9 @@ function initialDraft(section: KppkSectionId, exciseMode = false): KppkDraft {
         case "kppkOrgs":
             return { code: "", name: "" };
         case "kppkUsers":
-            return {};
+            // Creation fires as soon as a valid email is entered; the default
+            // role is «Администратор» and ФИО stays optional.
+            return { email: "", fullname: "", role: "admin" };
     }
 }
 
@@ -354,8 +329,21 @@ function placeholderCreate(
             if (!code || !name) return null;
             return () => createOrg({ code, name });
         }
-        case "kppkUsers":
-            return null;
+        case "kppkUsers": {
+            const email = trimmedText(draft.email).toLowerCase();
+            if (!isValidEmail(email)) return null;
+            const fullname = trimmedText(draft.fullname);
+            // The create schema forbids unknown keys and requires a non-empty
+            // fullname unless the email was typed by hand.
+            if (draft.emailCustom !== true && !fullname) return null;
+            const role = String(draft.role ?? "admin");
+            return () =>
+                createKppkUser({
+                    email,
+                    fullname: fullname || null,
+                    role,
+                });
+        }
     }
 }
 
@@ -418,7 +406,6 @@ function KppkSection({
     onResetState,
     onUndoStateChange,
     onExportState,
-    onUserCreateState,
     currentUserEmail,
     exciseMode,
 }: {
@@ -452,7 +439,6 @@ function KppkSection({
     /** Registers the Excel export action of this tab in the footer bar. */
     onExportState: (state: ExportState) => void;
     currentUserEmail: string | undefined;
-    onUserCreateState: (state: { canCreate: boolean; onCreate: () => void }) => void;
     /** «Настройка акциза»: one row per product × ДЗО, with the excise flag. */
     exciseMode: boolean;
     /** Project key the form's saved scroll position is scoped to. */
@@ -534,16 +520,8 @@ function KppkSection({
     }, [loadedScope, loadVersion, queryScope]);
     const [isMutationPending, setIsMutationPending] = useState(false);
     const [deleteOpen, setDeleteOpen] = useState(false);
-    const [userCreateOpen, setUserCreateOpen] = useState(false);
     const { data: authConfig } = useAsyncData<AuthConfig | null>(getAuthConfig, []);
     const keycloakEnabled = authConfig?.keycloakEnabled === true;
-    const openUserCreate = useCallback(() => setUserCreateOpen(true), []);
-    useEffect(() => {
-        onUserCreateState({
-            canCreate: isAdmin && !scopeStale && section === "kppkUsers",
-            onCreate: openUserCreate,
-        });
-    }, [isAdmin, openUserCreate, onUserCreateState, scopeStale, section]);
     const [selectedRowIds, setSelectedRowIds] = useState<string[]>([]);
     const [placeholderDraft, setPlaceholderDraft] = useState<KppkDraft>(() =>
         initialDraft(section, exciseMode),
@@ -848,9 +826,7 @@ function KppkSection({
             }
             return gridRow;
         });
-        return isAdmin && section !== "kppkUsers"
-            ? [...base, placeholderRow(section, placeholderDraft)]
-            : base;
+        return isAdmin ? [...base, placeholderRow(section, placeholderDraft)] : base;
     }, [currentUserEmail, exciseMode, isAdmin, placeholderDraft, remoteCellValues, rows, section]);
 
     // The two shapes of «Продуктовые позиции»: one column set each.
@@ -1024,39 +1000,6 @@ function KppkSection({
                 onOpenChange={setReplaceOpen}
                 onConfirm={(targetId) => void replaceRecord(targetId)}
             />
-            {section === "kppkUsers" && (
-                <AddRecordModal
-                    isOpen={userCreateOpen}
-                    onOpenChange={setUserCreateOpen}
-                    title="Добавить пользователя"
-                    description="Связка с ДЗО пока не задаётся; заблокированный участник не открывает проект."
-                    fields={USER_FIELDS}
-                    defaults={USER_DEFAULTS}
-                    isPending={isMutationPending}
-                    validate={(values) =>
-                        !z.email().safeParse(trimmedText(values.email)).success
-                            ? "Введите корректный email."
-                            : values.emailCustom !== true && !trimmedText(values.fullname)
-                              ? "Введите ФИО."
-                              : null
-                    }
-                    onSubmit={async (values) => {
-                        try {
-                            await enqueueMutation(() =>
-                                createKppkUser({
-                                    email: trimmedText(values.email).toLowerCase(),
-                                    fullname: trimmedText(values.fullname) || null,
-                                    role: String(values.role ?? "admin"),
-                                }),
-                            );
-                            setUserCreateOpen(false);
-                            refresh();
-                            refreshUndoState();
-                        } finally {
-                        }
-                    }}
-                />
-            )}
         </>
     );
 }
@@ -1081,10 +1024,6 @@ export function KppkWorkspace({
     supportMail: string;
 }) {
     const [user, setUser] = useState(currentUser);
-    const [userCreateState, setUserCreateState] = useState({
-        canCreate: false,
-        onCreate: () => {},
-    });
     const [profileOpen, setProfileOpen] = useState(false);
     const [selectedTabId, setSelectedTabId] = useState<string | null>(initialSection);
     const [internalProjectKey, setInternalProjectKey] = useState<string>(
@@ -1353,12 +1292,6 @@ export function KppkWorkspace({
             onDelete: deleteState.onDelete,
             shortcut: { key: "Del", aria: "Control+Delete" },
         }),
-        ...buildAddRowAction({
-            show: isAdmin && selectedTab?.id === "kppkUsers" && userCreateState.canCreate,
-            label: "Добавить пользователя",
-            disabled: isFullscreenPending,
-            onAdd: userCreateState.onCreate,
-        }),
     ];
 
     // The «Реализация» period selector: «<Срез> по <ДЗО> за <Месяц> <Год>» —
@@ -1615,7 +1548,6 @@ export function KppkWorkspace({
                             onUndoStateChange={handleUndoActions}
                             onExportState={handleExportState}
                             currentUserEmail={user.email}
-                            onUserCreateState={setUserCreateState}
                             onReplaceState={setReplaceState}
                             exciseMode={exciseMode}
                             scrollForm={activeProjectKey}

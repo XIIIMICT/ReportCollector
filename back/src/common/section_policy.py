@@ -45,16 +45,16 @@ SECTION_POLICIES: dict[str, SectionPolicy] = {
     "rawMaterials": _DICTIONARY,
     "assets": _DICTIONARY,
     "deliveryBases": _DICTIONARY,
-    "users": SectionPolicy(collab="admin", undo="admin", export="member", row_ops="dialog"),
+    "users": _DICTIONARY,
     # «Ремонт»
     "renovationPlan": _PLAN,
     "renovationAssets": _DICTIONARY,
-    "renovationUsers": SectionPolicy(collab="admin", undo="admin", export="member", row_ops="dialog"),
+    "renovationUsers": _DICTIONARY,
     # «КППК»
     "kppkPositions": SectionPolicy(collab="admin", undo="admin", export="member", row_ops="placeholder"),
     "kppkRaws": SectionPolicy(collab="admin", undo="admin", export="member", row_ops="placeholder"),
     "kppkOrgs": SectionPolicy(collab="admin", undo="admin", export="member", row_ops="placeholder"),
-    "kppkUsers": SectionPolicy(collab="admin", undo="admin", export="member", row_ops="dialog"),
+    "kppkUsers": _DICTIONARY,
     "kppkCost": SectionPolicy(collab="admin", undo="admin", export="member", row_ops="none"),
     # «Реализация»: the rows come from the source copies (no placeholders),
     # the editing and undo stay admin-only like every «КППК» surface.
@@ -66,9 +66,9 @@ SECTION_POLICIES: dict[str, SectionPolicy] = {
     "logisticsCountries": _READ_ONLY,
     "logisticsTransportTypes": _READ_ONLY,
     "logisticsOrgs": _READ_ONLY,
-    # Users are authored through a dialog but collaborate like every other
-    # users dictionary (admins only) — journaled, undoable, shared live.
-    "logisticsUsers": SectionPolicy(collab="admin", undo="admin", export="member", row_ops="dialog"),
+    # Users collaborate like every other users dictionary (admins only) —
+    # journaled, undoable, shared live, with the same trailing placeholder row.
+    "logisticsUsers": _DICTIONARY,
     # The main form: collaborative members, undo/redo, export scoped by role.
     "logisticsRates": SectionPolicy(collab="full", undo="member", export="member", row_ops="none"),
     # «Мэппинги»: the dictionaries belong to the corporate `dict` schema and are
@@ -79,7 +79,7 @@ SECTION_POLICIES: dict[str, SectionPolicy] = {
     "mappingsOrgs": _READ_ONLY,
     "mappingsRows": SectionPolicy(collab="full", undo="member", export="member", row_ops="none"),
     "mappingsProducers": SectionPolicy(collab="full", undo="member", export="member", row_ops="none"),
-    "mappingsUsers": SectionPolicy(collab="admin", undo="admin", export="member", row_ops="dialog"),
+    "mappingsUsers": _DICTIONARY,
 }
 
 #: The renovation catalogs are dynamic ids (`renovationCatalog:<catalog>`).

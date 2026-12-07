@@ -33,6 +33,16 @@ export type {
     SectionId,
     SelectOption,
 } from "./grid-config-types";
+
+/** The suggest API's project key for each users section (1:1 mapping). */
+const USER_SECTION_PROJECT_KEYS: Partial<Record<SectionId, string>> = {
+    users: "raw_materials",
+    renovationUsers: "renovation",
+    kppkUsers: "kppk",
+    logisticsUsers: "logistics",
+    mappingsUsers: "mappings",
+};
+
 export {
     displayAwareCellCompare,
     exportFileName,
@@ -277,6 +287,21 @@ function buildLeaf(
                 }
             ).optionsForRow = descriptor.optionsForRow;
         }
+    }
+    if (descriptor.kind === "user") {
+        column.editor = "user";
+        // The editor suggests existing users of this project and, when one is
+        // picked, patches the whole placeholder draft (email + fullname + the
+        // lock flags) — `save` carries only one cell's value. The project key is
+        // a 1:1 function of the users section; the patch goes through the same
+        // `onPlaceholderCommit` the other creation cells use.
+        const projectKey = USER_SECTION_PROJECT_KEYS[section];
+        const editorColumn = column as ColumnRegular & {
+            projectKey?: string;
+            onUserPicked?: (patch: Record<string, unknown>) => void;
+        };
+        if (projectKey !== undefined) editorColumn.projectKey = projectKey;
+        editorColumn.onUserPicked = (patch) => void context.onPlaceholderCommit?.(patch);
     }
     if (descriptor.kind === "asset" || descriptor.kind === "basis") {
         column.editor = "reference";

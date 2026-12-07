@@ -92,7 +92,13 @@ import {
 } from "./grid-config";
 import { SUMMARY_ROW_ID } from "./grid-constants";
 import { extractEdits } from "./grid-edit";
-import { DateEditor, MultiAssetEditor, ReferenceEditor, SelectEditor } from "./grid-editors";
+import {
+    DateEditor,
+    MultiAssetEditor,
+    ReferenceEditor,
+    SelectEditor,
+    UserEmailEditor,
+} from "./grid-editors";
 import {
     collectFunnelPositions,
     headerHeightForLines,
@@ -1000,6 +1006,7 @@ function DataGridInner(
             reference: reactEditor(ReferenceEditor),
             select: reactEditor(SelectEditor),
             date: reactEditor(DateEditor),
+            user: reactEditor(UserEmailEditor),
         }),
         [],
     );
@@ -1031,6 +1038,7 @@ function DataGridInner(
                 if (row.isPlaceholder) void onPlaceholderCommit({ [field]: value });
                 else void onCommit([{ rowId: row.id, field, value }]);
             },
+            onPlaceholderCommit,
         });
         // The SUMMARY row, never a pinned copy: a grid without a summary must
         // not merge its header over the first pinned copy.

@@ -83,7 +83,6 @@ import { useAsyncData } from "@/shared/hooks/use-async-data";
 import { useRestoredState } from "@/shared/hooks/use-restored-state";
 import { ActionBar as SharedActionBar, type ActionItem } from "@/shared/ui/action-bar";
 import {
-    buildAddRowAction,
     buildClipboardActions,
     buildDeleteAction,
     buildExportAction,
@@ -95,11 +94,6 @@ import {
     REPLACE_BLOCKED_REASON,
     type DictionaryReplaceState,
 } from "@/shared/ui/action-items";
-import {
-    AddRecordModal,
-    type AddRecordField,
-    type AddRecordValues,
-} from "@/shared/ui/add-record-modal";
 import { AppHeader } from "@/shared/ui/app-header";
 import { ControlledAlertDialog } from "@/shared/ui/controlled-alert-dialog";
 import { downloadBlob as sharedDownloadBlob } from "@/shared/ui/download";
@@ -201,47 +195,14 @@ function toAssetOptions(assets: RawMaterialsMeta["assets"]): ReferenceOption[] {
     return assets.map((asset) => ({ id: asset.id, name: asset.name }));
 }
 
-/** Fields of the «Добавить пользователя» dialog of the «Сырьё» project. */
-const RAW_USER_DEFAULTS: AddRecordValues = {
-    email: "",
-    fullname: "",
-    role: "blocked",
-    assetNames: [],
-};
-
-function rawUserFields(assets: ReferenceOption[]): AddRecordField[] {
-    return [
-        {
-            kind: "user",
-            key: "email",
-            label: "Email",
-            projectKey: "raw_materials",
-            placeholder: "Email или ФИО",
-        },
-        { kind: "text", key: "fullname", label: "ФИО" },
-        {
-            kind: "select",
-            key: "role",
-            label: "Роль",
-            options: [
-                { id: "blocked", name: "Заблокирован", danger: true },
-                { id: "asset_worker", name: "Работник на активе" },
-                { id: "admin", name: "Администратор" },
-            ],
-        },
-        {
-            kind: "multi",
-            key: "assetNames",
-            label: "Активы",
-            placeholder: "Выберите активы",
-            options: assets.map(({ id, name }) => ({ id, name })),
-        },
-    ];
-}
-
 const PLACEHOLDER_ID_PREFIX = "new";
 
 function initialPlaceholderDraft(section: SectionId): CreateDictionaryPayload {
+    if (section === "users") {
+        // Creation fires as soon as a valid email is entered: the default role
+        // is «Заблокирован» and every other field stays null.
+        return { email: "", fullname: "", role: "blocked", assetNames: [] };
+    }
     if (section === "rawMaterials") return { name: "", assetNames: [] };
     return { name: "" };
 }
@@ -256,6 +217,16 @@ function placeholderRow(section: SectionId, draft: CreateDictionaryPayload): Gri
         canonicalCells: {},
         isPlaceholder: true,
     };
+}
+
+/**
+ * Lock the asset cell for every role except «Работник на активе». The
+ * descriptor's `cellTitle` explains the lock on hover; the server clears the
+ * grants when the role changes, so the UI must refuse the edit too.
+ */
+function applyUserLocks(row: GridRow): GridRow {
+    row.lockedCells = String(row.role) === "asset_worker" ? [] : ["assetNames"];
+    return row;
 }
 
 function placeholderPayload(
@@ -281,6 +252,26 @@ function placeholderPayload(
             .map((assetName) => assetIdsByName.get(assetName.toLocaleLowerCase("ru-RU")))
             .filter((id): id is string => Boolean(id));
         return { name, assetIds };
+    }
+    if (section === "users") {
+        const email = String(draft.email ?? "")
+            .trim()
+            .toLowerCase();
+        if (!isValidEmail(email)) return null;
+        const fullname = String(draft.fullname ?? "").trim();
+        // A suggested user's ФИО is required by the server; a custom email is
+        // optional (the backend derives the name from the address).
+        if (draft.emailCustom !== true && !fullname) return null;
+        return {
+            email,
+            fullname: fullname || null,
+            role: String(draft.role ?? "blocked"),
+            // An admin implicitly covers every asset — no explicit grant.
+            assetNames:
+                draft.role === "asset_worker" && Array.isArray(draft.assetNames)
+                    ? draft.assetNames.map(String)
+                    : [],
+        };
     }
     return null;
 }
@@ -335,11 +326,6 @@ export function downloadBlob(blob: Blob, fileName: string): void {
     sharedDownloadBlob(blob, fileName);
 }
 
-export type UserCreateState = {
-    canCreate: boolean;
-    onCreate: () => void;
-};
-
 function SectionContent({
     section,
     reportMonth,
@@ -355,7 +341,6 @@ function SectionContent({
     onReplaceState,
     onExportState,
     onResetState,
-    onUserCreateState,
     currentUserEmail,
     headerPinned,
     showServiceColumns,
@@ -402,8 +387,6 @@ function SectionContent({
         resetColumnWidths: () => void;
         resetFiltersSorting: () => void;
     }) => void;
-    /** Registers the «Добавить пользователя» action of the users section. */
-    onUserCreateState: (state: UserCreateState) => void;
     /** Controlled display toggles (rendered in the workspace view strip). */
     headerPinned: boolean;
     showServiceColumns: boolean;
@@ -475,9 +458,6 @@ function SectionContent({
     const [replaceOpen, setReplaceOpen] = useState(false);
     const [approveOpen, setApproveOpen] = useState(false);
     const [selectedRowIds, setSelectedRowIds] = useState<string[]>([]);
-    // Users are created through a modal (the fields are role-dependent), other
-    // dictionaries still create through the trailing placeholder row.
-    const [userCreateOpen, setUserCreateOpen] = useState(false);
     const [placeholderDraft, setPlaceholderDraft] = useState<CreateDictionaryPayload>(() =>
         initialPlaceholderDraft(section),
     );
@@ -542,7 +522,6 @@ function SectionContent({
         const next = initialPlaceholderDraft(section);
         placeholderDraftRef.current = next;
         setPlaceholderDraft(next);
-        setUserCreateOpen(false);
         setSelectedRowIds([]);
         setDeleteOpen(false);
         setApproveOpen(false);
@@ -570,7 +549,6 @@ function SectionContent({
     }, [collabEnabled, refreshUndo]);
 
     const canManageReferences = isAdmin && sectionPolicy(section).rowOps !== "none";
-    // Users are created via the modal instead of the trailing placeholder row.
     const showPlaceholderRow =
         canManageReferences && sectionPolicy(section).rowOps === "placeholder";
     const showAssetColumn = isAdmin || assets.length > 1;
@@ -674,15 +652,6 @@ function SectionContent({
         onResetState(buildGridResetState(gridRef, clearFilters));
     }, [clearFilters, onResetState]);
 
-    // The users section creates records through the modal, so the action-bar
-    // button is delegated up like delete/export (stable identity — it feeds a
-    // footer prop; a fresh object each render would rebuild the footer).
-    const canCreateUser = canManageReferences && section === "users";
-    const openUserCreate = useCallback(() => setUserCreateOpen(true), []);
-    useEffect(() => {
-        onUserCreateState({ canCreate: canCreateUser, onCreate: openUserCreate });
-    }, [canCreateUser, onUserCreateState, openUserCreate]);
-
     const gridRows = useMemo(() => {
         const base = (rows ?? []).map((row) => {
             const gridRow = toGridRow(row);
@@ -690,10 +659,7 @@ function SectionContent({
                 section === "users" &&
                 "email" in row &&
                 String(row.email).toLowerCase() === currentUserEmail?.toLowerCase();
-            if (section === "users" && (row as { role?: string }).role !== "asset_worker") {
-                // The asset grants belong to the asset-worker role only.
-                gridRow.lockedCells = ["assetNames"];
-            }
+            if (section === "users") applyUserLocks(gridRow);
             if (!collabEnabled || typeof row.id !== "string") return gridRow;
             gridRow.canonicalCells = {};
             for (const field of editableFieldKeys) {
@@ -704,7 +670,12 @@ function SectionContent({
             }
             return gridRow;
         });
-        return showPlaceholderRow ? [...base, placeholderRow(section, placeholderDraft)] : base;
+        if (showPlaceholderRow) {
+            const placeholder = placeholderRow(section, placeholderDraft);
+            if (section === "users") applyUserLocks(placeholder);
+            return [...base, placeholder];
+        }
+        return base;
     }, [
         collabEnabled,
         collabTable,
@@ -796,17 +767,12 @@ function SectionContent({
             // The create is journaled server-side as an undoable action:
             // re-read the undo state so Ctrl+Z is offered immediately.
             refreshUndo();
-            if (section !== "users") {
-                const next = initialPlaceholderDraft(section);
-                placeholderDraftRef.current = next;
-                setPlaceholderDraft(next);
-            }
+            const next = initialPlaceholderDraft(section);
+            placeholderDraftRef.current = next;
+            setPlaceholderDraft(next);
             toast.success("Запись добавлена");
         } catch (reason) {
             toast.danger("Не удалось добавить запись", { description: errorMessage(reason) });
-            // The modal (users) keeps itself open and shows the message; the
-            // placeholder row swallows it like before this function existed.
-            if (section === "users") throw reason;
         } finally {
             placeholderCreatePendingRef.current = false;
             setIsMutationPending(false);
@@ -819,52 +785,17 @@ function SectionContent({
             ...placeholderDraftRef.current,
             ...patch,
         } as CreateDictionaryPayload;
+        // A role change invalidates the asset grants: only an asset worker may
+        // keep them (the server clears them for every other role).
+        if (section === "users" && "role" in patch && next.role !== "asset_worker") {
+            next.assetNames = [];
+        }
         placeholderDraftRef.current = next;
         setPlaceholderDraft(next);
         const payload = placeholderPayload(section, next, assets);
         // createRecord itself shows the error and keeps the placeholder-row draft,
         // so no source rollback is needed.
         if (payload) await createRecord(payload);
-        return true;
-    }
-
-    async function createUserFromModal(values: AddRecordValues) {
-        const role = String(values.role ?? "blocked");
-        const assetNames = Array.isArray(values.assetNames)
-            ? (values.assetNames as unknown[]).map(String)
-            : [];
-        await createRecord({
-            email: String(values.email ?? "")
-                .trim()
-                .toLowerCase(),
-            fullname: String(values.fullname ?? "").trim() || null,
-            role,
-            // An admin implicitly covers every asset — no explicit grant.
-            assetNames: role === "asset_worker" ? assetNames : [],
-        });
-        setUserCreateOpen(false);
-    }
-
-    // Validation mirroring the server rules: email format, full name, and for
-    // an asset worker at least one asset (an admin implicitly covers every one).
-    function validateUser(values: AddRecordValues): string | null {
-        if (!isValidEmail(String(values.email ?? ""))) {
-            return "Проверьте формат адреса электронной почты.";
-        }
-        if (values.emailCustom !== true && !String(values.fullname ?? "").trim())
-            return "Укажите ФИО.";
-        if (values.role === "asset_worker") {
-            const assetNames = Array.isArray(values.assetNames) ? values.assetNames : [];
-            if (assetNames.length === 0)
-                return "Выберите хотя бы один актив для работника на активе.";
-        }
-        return null;
-    }
-
-    // An admin covers every asset implicitly, so the asset picker is hidden —
-    // the same rule the server applies (a non-worker's creation drops grants).
-    function rawUserFieldVisible(field: AddRecordField, values: AddRecordValues): boolean {
-        if (field.key === "assetNames") return values.role === "asset_worker";
         return true;
     }
 
@@ -1254,19 +1185,6 @@ function SectionContent({
                 onOpenChange={setApproveOpen}
                 onConfirm={() => void runApprove()}
             />
-            {section === "users" ? (
-                <AddRecordModal
-                    isOpen={userCreateOpen}
-                    title="Добавить пользователя"
-                    defaults={RAW_USER_DEFAULTS}
-                    fields={rawUserFields(assets)}
-                    isPending={isMutationPending}
-                    isVisible={rawUserFieldVisible}
-                    validate={validateUser}
-                    onSubmit={createUserFromModal}
-                    onOpenChange={setUserCreateOpen}
-                />
-            ) : null}
         </>
     );
 }
@@ -1276,7 +1194,6 @@ const WORKING_VERSION_ID = "__working";
 function SectionFooter({
     section,
     canDelete,
-    canCreateUser,
     undoState,
     approveState,
     clipboardState,
@@ -1290,7 +1207,6 @@ function SectionFooter({
     canReplace,
     replaceBlockedReason,
     onReplace,
-    onCreateUser,
     onCopy,
     onPaste,
     onDropdownOpenChange,
@@ -1303,8 +1219,6 @@ function SectionFooter({
     canReplace: boolean;
     replaceBlockedReason: string | null;
     onReplace: () => void;
-    /** «Пользователи» is created through the modal, so the action is shown. */
-    canCreateUser: boolean;
     undoState: UndoState;
     approveState: ApproveState;
     clipboardState: ClipboardActions;
@@ -1314,7 +1228,6 @@ function SectionFooter({
     onOpenExport: () => void;
     onCancelExport?: (() => void) | undefined;
     onDelete: () => void;
-    onCreateUser: () => void;
     onCopy: () => void;
     onPaste: () => void;
     /** Holds the fullscreen panels open while an action menu is expanded. */
@@ -1325,7 +1238,6 @@ function SectionFooter({
             <ActionBar
                 section={section}
                 canDelete={canDelete}
-                canCreateUser={canCreateUser}
                 undoState={undoState}
                 approveState={approveState}
                 isArchive={false}
@@ -1340,7 +1252,6 @@ function SectionFooter({
                 canReplace={canReplace}
                 replaceBlockedReason={replaceBlockedReason}
                 onReplace={onReplace}
-                onCreateUser={onCreateUser}
                 onCopy={onCopy}
                 onPaste={onPaste}
                 {...(onDropdownOpenChange && { onDropdownOpenChange })}
@@ -1464,10 +1375,6 @@ export function RawMaterialsWorkspace({
         [archiveState.items],
     );
 
-    const [userCreateState, setUserCreateState] = useState<UserCreateState>({
-        canCreate: false,
-        onCreate: () => {},
-    });
     // The report workspace owns the project switcher and drives this component
     // through props; without them the raw-materials workspace falls back to
     // its own internal switcher state.
@@ -1515,11 +1422,6 @@ export function RawMaterialsWorkspace({
     );
 
     const handleArchiveState = useCallback((state: ArchiveState) => setArchiveState(state), []);
-
-    const handleUserCreateState = useCallback(
-        (state: UserCreateState) => setUserCreateState(state),
-        [],
-    );
 
     const handleFixed = useCallback(() => {
         setMetaReloadKey((key) => key + 1);
@@ -1784,7 +1686,6 @@ export function RawMaterialsWorkspace({
             <SectionFooter
                 section={selectedTab.section}
                 canDelete={deleteState.canDelete}
-                canCreateUser={userCreateState.canCreate}
                 undoState={undoState}
                 approveState={approveState}
                 clipboardState={clipboardState}
@@ -1798,7 +1699,6 @@ export function RawMaterialsWorkspace({
                 canReplace={replaceState.canReplace}
                 replaceBlockedReason={replaceState.blockedReason}
                 onReplace={replaceState.onReplace}
-                onCreateUser={userCreateState.onCreate}
                 onCopy={clipboardState.onCopy}
                 onPaste={clipboardState.onPaste}
                 onDropdownOpenChange={setToolbarControlOpen}
@@ -1837,7 +1737,6 @@ export function RawMaterialsWorkspace({
                     onReplaceState={handleReplaceState}
                     onExportState={handleExportState}
                     onResetState={setGridResetState}
-                    onUserCreateState={handleUserCreateState}
                     headerPinned={headerPinned}
                     showServiceColumns={showServiceColumns}
                     onShowServiceColumnsChange={setShowServiceColumns}
@@ -1877,7 +1776,6 @@ export function RawMaterialsWorkspace({
 function ActionBar({
     section,
     canDelete,
-    canCreateUser,
     undoState,
     approveState,
     isArchive,
@@ -1892,7 +1790,6 @@ function ActionBar({
     canReplace,
     replaceBlockedReason,
     onReplace,
-    onCreateUser,
     onCopy,
     onPaste,
     onDropdownOpenChange,
@@ -1905,7 +1802,6 @@ function ActionBar({
     canReplace: boolean;
     replaceBlockedReason: string | null;
     onReplace: () => void;
-    canCreateUser: boolean;
     undoState: UndoState;
     approveState: ApproveState;
     isArchive: boolean;
@@ -1916,7 +1812,6 @@ function ActionBar({
     onOpenExport: () => void;
     onCancelExport?: (() => void) | undefined;
     onDelete: () => void;
-    onCreateUser: () => void;
     onCopy: () => void;
     onPaste: () => void;
     /** Holds the fullscreen panels open while an action menu is expanded. */
@@ -1967,12 +1862,6 @@ function ActionBar({
             blockedReason: deleteBlockedReason,
             onDelete,
             shortcut: { key: "Del", aria: "Control+Delete" },
-        }),
-        ...buildAddRowAction({
-            show: canCreateUser,
-            label: "Добавить пользователя",
-            disabled: isFullscreenPending,
-            onAdd: onCreateUser,
         }),
         ...buildPrimaryAction({
             show: showApprove,

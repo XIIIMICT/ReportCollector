@@ -46,11 +46,6 @@ import {
     NO_ROW_SELECTED_REASON,
     REPLACE_BLOCKED_REASON,
 } from "@/shared/ui/action-items";
-import {
-    AddRecordModal,
-    type AddRecordField,
-    type AddRecordValues,
-} from "@/shared/ui/add-record-modal";
 import { gridWarningHandlers } from "@/shared/ui/grid-warnings";
 import { ReplaceRecordDialog, type ReplaceTargetOption } from "@/shared/ui/replace-record-dialog";
 import { errorMessage, recordLabel, toGridRow, trimmedText } from "@/shared/ui/text-helpers";
@@ -95,38 +90,16 @@ function toAssetOptions(assets: RenovationAsset[]): Array<{ id: string; name: st
 }
 
 function initialPlaceholderDraft(section: DictionarySection): Record<string, unknown> {
-    // The users dictionary has no placeholder row — it creates through the
-    // «Добавить пользователя» dialog; this only feeds assets and catalogs.
-    if (section === RENOVATION_USERS_SECTION) return {};
+    if (section === RENOVATION_USERS_SECTION) {
+        // Creation fires as soon as a valid email is entered: the default role
+        // is «Заблокирован» and every other field stays null/empty.
+        return { email: "", fullname: "", role: "blocked", block: "", assetNames: [] };
+    }
     return { name: "", repairCode: "" };
 }
 
-const RENOVATION_ROLE_OPTIONS = [
-    { id: "admin", name: "Администратор" },
-    { id: "approver", name: "Утверждающий" },
-    { id: "block_owner", name: "Ответственный за блок" },
-    { id: "asset_worker", name: "Работник по активу" },
-    { id: "blocked", name: "Заблокирован", danger: true },
-];
-
-const RENOVATION_BLOCK_OPTIONS = [
-    { id: "tech", name: "1) Техническая дирекция" },
-    { id: "ksir", name: "2) Дирекция КСиР" },
-    { id: "mto", name: "3) Дирекция МТО" },
-];
-
-const RENOVATION_USER_DEFAULTS: Record<string, unknown> = {
-    email: "",
-    fullname: "",
-    // A new member opens nothing until an admin grants a working role.
-    role: "blocked",
-    block: "",
-    assetNames: [],
-};
-
 /** A role-dependent flag: only the roles that need the responsibility block. */
-function roleNeedsBlock(values: AddRecordValues): boolean {
-    const role = String(values.role ?? "");
+function roleNeedsBlockKey(role: string): boolean {
     return role === "block_owner" || role === "asset_worker";
 }
 
@@ -144,11 +117,6 @@ function applyRenovationUserLocks(row: GridRow): GridRow {
     if (role !== "asset_worker") locked.push("assetNames");
     row.lockedCells = locked;
     return row;
-}
-
-/** Only an asset worker gets an explicit asset grant — everyone else covers all. */
-function roleNeedsAssets(values: AddRecordValues): boolean {
-    return String(values.role ?? "") === "asset_worker";
 }
 
 function placeholderRow(section: DictionarySection, draft: Record<string, unknown>): GridRow {
@@ -176,6 +144,28 @@ function placeholderPayload(
     if (section.startsWith("renovationCatalog:")) {
         const label = trimmedText(draft.label);
         return label ? { label } : null;
+    }
+    if (section === RENOVATION_USERS_SECTION) {
+        const email = String(draft.email ?? "")
+            .trim()
+            .toLowerCase();
+        if (!isValidEmail(email)) return null;
+        const fullname = String(draft.fullname ?? "").trim();
+        // A suggested user's ФИО is required; a custom email makes it optional.
+        if (draft.emailCustom !== true && !fullname) return null;
+        const role = String(draft.role ?? "blocked");
+        return {
+            email,
+            fullname: fullname || null,
+            role,
+            // Only the roles that need the responsibility block keep it; the
+            // backend clears incompatible values as well.
+            block: roleNeedsBlockKey(role) ? String(draft.block ?? "") : "",
+            assetNames:
+                role === "asset_worker" && Array.isArray(draft.assetNames)
+                    ? draft.assetNames.map(String)
+                    : [],
+        };
     }
     return null;
 }
@@ -216,7 +206,6 @@ export function RenovationDictionarySection({
     onReplaceState,
     onExportState,
     onResetState,
-    onUserCreateState,
     headerPinned,
     showServiceColumns,
     onShowServiceColumnsChange,
@@ -258,8 +247,6 @@ export function RenovationDictionarySection({
         resetColumnWidths: () => void;
         resetFiltersSorting: () => void;
     }) => void;
-    /** Registers the «Добавить пользователя» action of the users dictionary. */
-    onUserCreateState: (state: { canCreate: boolean; onCreate: () => void }) => void;
     /** Controlled display toggles (rendered in the workspace view strip). */
     headerPinned: boolean;
     showServiceColumns: boolean;
@@ -286,9 +273,6 @@ export function RenovationDictionarySection({
     const [reloadKey, setReloadKey] = useState(0);
     const [selectedRowIds, setSelectedRowIds] = useState<string[]>([]);
     const [deleteOpen, setDeleteOpen] = useState(false);
-    // Users are created through a modal (role-dependent fields), other
-    // dictionaries still create through the trailing placeholder row.
-    const [userCreateOpen, setUserCreateOpen] = useState(false);
     const [isMutationPending, setIsMutationPending] = useState(false);
     const pendingCommitRef = useRef<Promise<boolean> | null>(null);
     /** The live `doCommit` — `commit` is memoized and must not capture the binding. */
@@ -350,7 +334,6 @@ export function RenovationDictionarySection({
         const next = initialPlaceholderDraft(dictSection);
         placeholderDraftRef.current = next;
         setPlaceholderDraft(next);
-        setUserCreateOpen(false);
         setSelectedRowIds([]);
         setDeleteOpen(false);
     }, [dictSection]);
@@ -396,7 +379,7 @@ export function RenovationDictionarySection({
             }
             return gridRow;
         });
-        if (collabEnabled && dictSection !== RENOVATION_USERS_SECTION) {
+        if (collabEnabled) {
             base.push(placeholderRow(dictSection, placeholderDraftRef.current));
         }
         return base;
@@ -595,62 +578,17 @@ export function RenovationDictionarySection({
             // The create is journaled server-side as an undoable action:
             // notify the workspace so Ctrl+Z is offered right away.
             onUndoHistoryChanged();
-            if (dictSection !== RENOVATION_USERS_SECTION) {
-                const next = initialPlaceholderDraft(dictSection);
-                placeholderDraftRef.current = next;
-                setPlaceholderDraft(next);
-            }
+            const next = initialPlaceholderDraft(dictSection);
+            placeholderDraftRef.current = next;
+            setPlaceholderDraft(next);
             toast.success("Запись добавлена");
         } catch (reason) {
             toast.danger("Не удалось добавить запись", { description: errorMessage(reason) });
-            // The modal (users) keeps itself open and shows the message; the
-            // placeholder row swallows it like before this function existed.
-            if (dictSection === RENOVATION_USERS_SECTION) throw reason;
         } finally {
             placeholderCreatePendingRef.current = false;
             setIsMutationPending(false);
         }
     }
-
-    async function createUserFromModal(values: AddRecordValues) {
-        await createRecord({
-            email: String(values.email ?? "")
-                .trim()
-                .toLowerCase(),
-            fullname: String(values.fullname ?? "").trim() || null,
-            role: String(values.role ?? "asset_worker"),
-            block: roleNeedsBlock(values) ? String(values.block ?? "") : "",
-            assetNames: roleNeedsAssets(values)
-                ? (Array.isArray(values.assetNames) ? values.assetNames : []).map(String)
-                : [],
-        });
-        setUserCreateOpen(false);
-    }
-
-    // Validation mirroring the server rules: email, full name, a block for the
-    // block owner/asset worker and at least one asset for an asset worker.
-    function validateUser(values: AddRecordValues): string | null {
-        if (!isValidEmail(String(values.email ?? ""))) {
-            return "Проверьте формат адреса электронной почты.";
-        }
-        if (values.emailCustom !== true && !String(values.fullname ?? "").trim())
-            return "Укажите ФИО.";
-        if (!String(values.role ?? "")) return "Выберите роль.";
-        if (roleNeedsBlock(values) && !String(values.block ?? "")) {
-            return "Выберите дирекцию.";
-        }
-        if (roleNeedsAssets(values)) {
-            const assetNames = Array.isArray(values.assetNames) ? values.assetNames : [];
-            if (assetNames.length === 0) return "Выберите хотя бы один актив.";
-        }
-        return null;
-    }
-
-    const userFieldVisible = useCallback((field: AddRecordField, values: AddRecordValues) => {
-        if (field.key === "block") return roleNeedsBlock(values);
-        if (field.key === "assetNames") return roleNeedsAssets(values);
-        return true;
-    }, []);
 
     // Stable identity for the grid's `onPlaceholderCommit` (a `columns` memo
     // dep): an inline/recreated function would rebuild columns on every render,
@@ -733,15 +671,6 @@ export function RenovationDictionarySection({
             },
         });
     }, [clearFilters, onResetState]);
-
-    // The users dictionary creates records through the modal, so the button is
-    // delegated up like delete/export (stable identity — it feeds a footer
-    // prop; a fresh object each render would rebuild the footer).
-    const canCreateUser = dictSection === RENOVATION_USERS_SECTION;
-    const openUserCreate = useCallback(() => setUserCreateOpen(true), []);
-    useEffect(() => {
-        onUserCreateState({ canCreate: canCreateUser, onCreate: openUserCreate });
-    }, [canCreateUser, onUserCreateState, openUserCreate]);
 
     const handleClipboardState = useGridClipboardActions(gridRef, onClipboardStateChange);
 
@@ -851,51 +780,6 @@ export function RenovationDictionarySection({
                 onOpenChange={setReplaceOpen}
                 onConfirm={(targetId) => void replaceRecord(targetId)}
             />
-            {dictSection === RENOVATION_USERS_SECTION ? (
-                <AddRecordModal
-                    isOpen={userCreateOpen}
-                    title="Добавить пользователя"
-                    defaults={RENOVATION_USER_DEFAULTS}
-                    fields={renovationUserFields(assetOptions)}
-                    isPending={isMutationPending}
-                    isVisible={userFieldVisible}
-                    validate={validateUser}
-                    onSubmit={createUserFromModal}
-                    onOpenChange={setUserCreateOpen}
-                />
-            ) : null}
         </>
     );
-}
-
-function renovationUserFields(assets: Array<{ id: string; name: string }>): AddRecordField[] {
-    return [
-        {
-            kind: "user",
-            key: "email",
-            label: "Email",
-            projectKey: "renovation",
-            placeholder: "Email или ФИО",
-        },
-        { kind: "text", key: "fullname", label: "ФИО" },
-        {
-            kind: "select",
-            key: "role",
-            label: "Роль",
-            options: RENOVATION_ROLE_OPTIONS,
-        },
-        {
-            kind: "select",
-            key: "block",
-            label: "Дирекция",
-            options: RENOVATION_BLOCK_OPTIONS,
-        },
-        {
-            kind: "multi",
-            key: "assetNames",
-            label: "Активы",
-            placeholder: "Выберите активы",
-            options: assets.map(({ id, name }) => ({ id, name })),
-        },
-    ];
 }

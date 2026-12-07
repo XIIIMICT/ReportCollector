@@ -168,6 +168,52 @@ describe("isCellReadOnly", () => {
             column: { key: "resetPassword" },
             expected: false,
         },
+        {
+            name: "creation-only email is read-only on an existing user row",
+            section: "users",
+            column: { key: "email", placeholderOnly: true },
+            expected: true,
+        },
+        {
+            name: "creation-only email is editable in the placeholder row",
+            section: "users",
+            column: { key: "email", placeholderOnly: true },
+            data: { isPlaceholder: true },
+            expected: false,
+        },
+        {
+            name: "creation-only fullname is read-only on an existing user row",
+            section: "kppkUsers",
+            column: { key: "fullname", placeholderOnly: true },
+            expected: true,
+        },
+        {
+            name: "creation-only fullname is editable in the placeholder row",
+            section: "kppkUsers",
+            column: { key: "fullname", placeholderOnly: true },
+            data: { isPlaceholder: true },
+            expected: false,
+        },
+        {
+            name: "a picked user's fullname is locked in the placeholder row",
+            section: "users",
+            column: { key: "fullname", placeholderOnly: true },
+            data: { isPlaceholder: true, fullnameLocked: true },
+            expected: true,
+        },
+        {
+            name: "a custom email keeps fullname editable in the placeholder row",
+            section: "users",
+            column: { key: "fullname", placeholderOnly: true },
+            data: { isPlaceholder: true, fullnameLocked: false },
+            expected: false,
+        },
+        {
+            name: "a placeholder-only read-only column locks even the placeholder",
+            column: { key: "email", placeholderOnly: true, placeholderReadOnly: true },
+            data: { isPlaceholder: true },
+            expected: true,
+        },
     ];
     for (const item of cases) {
         test(item.name, () => {

@@ -1,8 +1,9 @@
-import { Calendar, DatePicker } from "@heroui/react";
+import { Calendar, ComboBox, DatePicker, Input, Label, ListBox } from "@heroui/react";
 import { CalendarDate, parseDate } from "@internationalized/date";
 import type { EditorType } from "@revolist/react-datagrid";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
+import { suggestProjectUsers, type UserSuggestion } from "@/shared/api/user-suggestions";
 import { SmartSelect } from "@/shared/ui/smart-select";
 
 type SelectOption = {
@@ -102,6 +103,129 @@ export function MultiAssetEditor({ column, save, close }: EditorType) {
                 onCancel={close}
                 onConfirm={() => save(options.filter((option) => selected.includes(option)))}
             />
+        </EditorShell>
+    );
+}
+
+/**
+ * Email editor of the users' placeholder row.
+ *
+ * A ComboBox over the project's existing users. Typing a custom email commits
+ * that single cell through `save` (the normal RevoGrid path); picking an
+ * existing user patches the whole draft — email, ФИО and the lock flags — via
+ * `onUserPicked`, because `save` carries only one cell's value. In both cases
+ * creation is triggered by the owner's placeholder commit.
+ */
+export function UserEmailEditor({ column, save, close }: EditorType) {
+    const projectKey = String((column.column as { projectKey?: string }).projectKey ?? "");
+    const onUserPicked = (
+        column.column as {
+            onUserPicked?: (patch: Record<string, unknown>) => void;
+        }
+    ).onUserPicked;
+    const initial = String(column.value ?? column.model[String(column.prop)] ?? "");
+    const [inputValue, setInputValue] = useState(initial);
+    const [options, setOptions] = useState<UserSuggestion[]>([]);
+    const [loading, setLoading] = useState(false);
+    const chosenEmailRef = useRef<string | null>(null);
+
+    useEffect(() => {
+        if (!projectKey) return;
+        const controller = new AbortController();
+        const timer = window.setTimeout(() => {
+            void (async () => {
+                setLoading(true);
+                try {
+                    setOptions(
+                        await suggestProjectUsers(projectKey, inputValue, controller.signal),
+                    );
+                } catch {
+                    if (!controller.signal.aborted) setOptions([]);
+                } finally {
+                    if (!controller.signal.aborted) setLoading(false);
+                }
+            })();
+        }, 180);
+        return () => {
+            controller.abort();
+            window.clearTimeout(timer);
+        };
+    }, [projectKey, inputValue]);
+
+    return (
+        <EditorShell close={close}>
+            <ComboBox
+                fullWidth
+                variant="secondary"
+                allowsCustomValue
+                inputValue={inputValue}
+                onInputChange={(next) => {
+                    setInputValue(next);
+                    // Typing a custom email is ONE atomic draft patch: address
+                    // + the flags that keep ФИО optional/editable. Doing it in a
+                    // single patch (instead of `save` + a second patch) avoids
+                    // two concurrent commits racing into two creations.
+                    if (next !== chosenEmailRef.current) {
+                        chosenEmailRef.current = null;
+                        if (onUserPicked) {
+                            onUserPicked({
+                                email: next,
+                                // A previously picked suggestion's name must not
+                                // leak into a now-custom address.
+                                fullname: "",
+                                emailCustom: true,
+                                fullnameLocked: false,
+                            });
+                        } else {
+                            save(next);
+                        }
+                    }
+                }}
+                onSelectionChange={(key) => {
+                    if (key === null) return;
+                    const picked = options.find((option) => option.email === String(key));
+                    if (!picked) return;
+                    chosenEmailRef.current = picked.email;
+                    setInputValue(picked.email);
+                    onUserPicked?.({
+                        email: picked.email,
+                        fullname: picked.fullname,
+                        fullnameLocked: true,
+                        emailCustom: false,
+                    });
+                }}
+            >
+                <Label>{String(column.column.name ?? "Email")}</Label>
+                <ComboBox.InputGroup>
+                    <Input placeholder="Email или ФИО" />
+                    <ComboBox.Trigger />
+                </ComboBox.InputGroup>
+                <ComboBox.Popover>
+                    <ListBox
+                        renderEmptyState={() => (
+                            <div className="text-muted p-3 text-sm">
+                                {loading ? "Поиск…" : "Пользователи не найдены"}
+                            </div>
+                        )}
+                    >
+                        {options.map((option) => (
+                            <ListBox.Item
+                                key={option.email}
+                                id={option.email}
+                                textValue={
+                                    option.fullname
+                                        ? `${option.fullname} (${option.email})`
+                                        : option.email
+                                }
+                            >
+                                {option.fullname
+                                    ? `${option.fullname} (${option.email})`
+                                    : option.email}
+                            </ListBox.Item>
+                        ))}
+                    </ListBox>
+                </ComboBox.Popover>
+            </ComboBox>
         </EditorShell>
     );
 }

@@ -82,7 +82,9 @@ export type ColumnKind =
     | "datetime"
     | "date"
     | "calculated"
-    | "select";
+    | "select"
+    /** An email ComboBox backed by the project's existing users (creation only). */
+    | "user";
 
 export type SelectOption = {
     value: string;
@@ -109,6 +111,10 @@ export type ColumnDescriptor = {
     exportable?: boolean;
     /** Read-only in every row (e.g. an email that is only set at creation). */
     readOnly?: boolean;
+    /** Editable ONLY in the trailing placeholder row (creation fields). */
+    placeholderOnly?: boolean;
+    /** Read-only in the placeholder row (computed/derived creation values). */
+    placeholderReadOnly?: boolean;
     /**
      * Dynamic options of a `select` column, computed from the row being edited
      * (the vehicle type depends on the row's transport type).
@@ -175,6 +181,8 @@ export type GridColumnContext = {
      * "clear it" — only sent for a descriptor with `allowsNull`.
      */
     onBooleanChange: (row: GridRow, field: string, value: boolean | null) => void;
+    /** Commit a whole placeholder draft patch (used by the user email editor). */
+    onPlaceholderCommit?: (patch: Record<string, unknown>) => Promise<boolean>;
     /** Custom column set — overrides the built-in descriptors for the section. */
     descriptors?: ColumnDescriptor[];
     /**

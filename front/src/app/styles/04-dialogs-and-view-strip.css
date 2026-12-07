@@ -11,11 +11,8 @@
     font-size: 0.8rem;
 }
 
-/* The «Добавить запись» dialog (users): one field per row, full width. */
-.add-record-modal {
-    width: min(32rem, calc(100vw - 2rem));
-}
-
+/* Shared modal header/title layout (the «Добавить запись» dialog was retired
+   when users moved to the placeholder row; excel-export-dialog reuses these). */
 .add-record-modal__header {
     display: flex;
     flex-direction: row;
@@ -33,16 +30,6 @@
 
 .add-record-modal__title {
     font-size: 1.25rem;
-}
-
-.add-record-modal__body {
-    display: grid;
-    gap: 1rem;
-}
-
-.add-record-modal__hint {
-    color: var(--muted);
-    font-size: 0.8rem;
 }
 
 /* Excel preflight dialog for the administrator's renovation-plan import. */

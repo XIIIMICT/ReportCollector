@@ -76,10 +76,11 @@ export const DESCRIPTORS: Partial<Record<SectionId, ColumnDescriptor[]>> = {
     assets: [text("name", "Актив", 480)],
     deliveryBases: [text("name", "Базис поставки", 480)],
     users: [
-        text("email", "Email", 220),
-        // ФИО is never edited in the users grid — it is filled once in the
-        // add-user dialog (or provisioned by Keycloak) and stays read-only.
-        { ...text("fullname", "ФИО", 250), readOnly: true },
+        // Creation happens in the trailing placeholder row: the email picker
+        // suggests existing app users and allows a custom address.
+        { key: "email", label: "Email", width: 220, kind: "user", placeholderOnly: true },
+        // Auto-filled from the picker; editable only when a custom email is typed.
+        { ...text("fullname", "ФИО", 250), placeholderOnly: true },
         {
             // One role instead of the «Админ» + «Доступ к проекту» pair: the
             // access bit is derived from it (blocked → no access).
@@ -149,10 +150,8 @@ export const DESCRIPTORS: Partial<Record<SectionId, ColumnDescriptor[]>> = {
         text("name", "Наименование", 380),
     ],
     kppkUsers: [
-        text("email", "Email", 220),
-        // ФИО is never edited in the users grid — it is filled once in the
-        // add-user dialog (or provisioned by Keycloak) and stays read-only.
-        { ...text("fullname", "ФИО", 250), readOnly: true },
+        { key: "email", label: "Email", width: 220, kind: "user", placeholderOnly: true },
+        { ...text("fullname", "ФИО", 250), placeholderOnly: true },
         {
             // One role instead of «Администратор» + «Доступ к проекту».
             key: "role",
@@ -209,12 +208,11 @@ export const DESCRIPTORS: Partial<Record<SectionId, ColumnDescriptor[]>> = {
         { ...fixed("exitDate", "Дата выхода из периметра", 170), kind: "date" },
     ],
     logisticsUsers: [
-        // The email identifies the user and cannot be changed after creation;
-        // the person is added through the «Добавить пользователя» dialog.
-        { ...text("email", "Email", 220), readOnly: true },
-        // ФИО is never edited in the users grid — it is filled once in the
-        // add-user dialog (or provisioned by Keycloak) and stays read-only.
-        { ...text("fullname", "ФИО", 250), readOnly: true },
+        // Creation happens in the trailing placeholder row: the email picker
+        // suggests existing app users and allows a custom address.
+        { key: "email", label: "Email", width: 220, kind: "user", placeholderOnly: true },
+        // Auto-filled from the picker; editable only when a custom email is typed.
+        { ...text("fullname", "ФИО", 250), placeholderOnly: true },
         {
             key: "role",
             label: "Роль",
@@ -288,8 +286,8 @@ export const DESCRIPTORS: Partial<Record<SectionId, ColumnDescriptor[]>> = {
     ],
     mappingsRows: [],
     mappingsUsers: [
-        { ...text("email", "Email", 260), readOnly: true },
-        { ...text("fullname", "ФИО", 260), readOnly: true },
+        { key: "email", label: "Email", width: 260, kind: "user", placeholderOnly: true },
+        { ...text("fullname", "ФИО", 260), placeholderOnly: true },
         {
             key: "role",
             label: "Роль",
@@ -315,13 +313,11 @@ export const DESCRIPTORS: Partial<Record<SectionId, ColumnDescriptor[]>> = {
     // Цена FCA}), and the editable columns come from the active slice pasted
     // as `columnDescriptors` by the section component.
     renovationUsers: [
-        // The email identifies the user and cannot be changed after creation
-        // (no email in the PATCH schema) — users are created through the
-        // «Добавить пользователя» dialog, not a placeholder row.
-        { ...text("email", "Email", 220), readOnly: true },
-        // ФИО is never edited in the users grid — it is filled once in the
-        // add-user dialog (or provisioned by Keycloak) and stays read-only.
-        { ...text("fullname", "ФИО", 250), readOnly: true },
+        // Creation happens in the trailing placeholder row: the email picker
+        // suggests existing app users and allows a custom address.
+        { key: "email", label: "Email", width: 220, kind: "user", placeholderOnly: true },
+        // Auto-filled from the picker; editable only when a custom email is typed.
+        { ...text("fullname", "ФИО", 250), placeholderOnly: true },
         optionSelect("role", "Роль", 200, [
             { value: "admin", label: "Администратор" },
             { value: "approver", label: "Утверждающий" },

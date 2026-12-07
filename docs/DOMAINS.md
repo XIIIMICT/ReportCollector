@@ -299,8 +299,9 @@ value to a product group, unit of measure and organization over a date period.
 - **Access and collaboration:** `resolve_mappings_access` requires an active
   project `admin` link (blocked and missing links are refused); the UI shows a
   placeholder to non-admins. «Пользователи» (`mappingsUsers`, admin room,
-  dialog create, role `admin`/`blocked`, self-edit/self-delete refused) is a
-  normal project dictionary like every other project's. The main table uses
+  created in the trailing placeholder row, role `admin`/`blocked`,
+  self-edit/self-delete refused) is a normal project dictionary like every
+  other project's. The main table uses
   full collaboration; the three `dict` dictionaries are `READ_ONLY` (no room,
   no journal, no edits) but exportable — section ids, rooms and undo scopes in
   `docs/COLLAB.md`, grid behaviour in `docs/GRID.md`.

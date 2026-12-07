@@ -2,7 +2,6 @@
 
 import { toast } from "@heroui/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { z } from "zod";
 
 import {
     createMappingsUser,
@@ -14,18 +13,19 @@ import {
     undoMappingsUsers,
     updateMappingsUser,
     type MappingsUser,
+    type MappingsUserCreatePayload,
 } from "@/shared/api/mappings";
 import type { CellUpdate } from "@/shared/api/raw-materials";
 import { useCollabRoom, type CollabRoom } from "@/shared/collab/use-collab-room";
 import { useRemoteCellMaps } from "@/shared/collab/use-remote-cell-maps";
+import { isValidEmail } from "@/shared/email";
 import { DataGrid, type DataGridHandle } from "@/shared/grid/data-grid";
-import { exportFileName, type ReferenceOption } from "@/shared/grid/grid-config";
+import { exportFileName, type ReferenceOption, type GridRow } from "@/shared/grid/grid-config";
 import { buildGridResetState } from "@/shared/grid/grid-reset-state";
 import type { GridViewStats } from "@/shared/grid/grid-types";
 import { useGridColumnFilters } from "@/shared/grid/use-grid-column-filters";
 import { useScopedAsyncData } from "@/shared/hooks/use-scoped-async-data";
 import { DeleteRecordDialog, NO_ROW_SELECTED_REASON } from "@/shared/ui/action-items";
-import { AddRecordModal, type AddRecordField } from "@/shared/ui/add-record-modal";
 import { GridErrorBoundary } from "@/shared/ui/grid-error-boundary";
 import { GridLoadingSkeleton } from "@/shared/ui/grid-loading-skeleton";
 import { gridWarningHandlers } from "@/shared/ui/grid-warnings";
@@ -46,25 +46,40 @@ const NO_REFERENCES: ReferenceOption[] = [];
 const SECTION = "mappingsUsers";
 const USER_FIELDS = ["fullname", "role"] as const;
 
-const ADD_FIELDS: AddRecordField[] = [
-    {
-        kind: "user",
-        key: "email",
-        label: "Email",
-        projectKey: "mappings",
-        placeholder: "Email или ФИО",
-    },
-    { kind: "text", key: "fullname", label: "ФИО" },
-    {
-        kind: "select",
-        key: "role",
-        label: "Роль",
-        options: [
-            { id: "admin", name: "Администратор" },
-            { id: "blocked", name: "Заблокирован", danger: true },
-        ],
-    },
-];
+const PLACEHOLDER_ID_PREFIX = "new";
+
+type UserDraft = Record<string, unknown>;
+
+function initialPlaceholderDraft(): UserDraft {
+    // Creation fires as soon as a valid email is entered; the default role is
+    // «Администратор» and ФИО stays optional.
+    return { email: "", fullname: "", role: "admin" };
+}
+
+function placeholderRow(draft: UserDraft): GridRow {
+    return {
+        ...draft,
+        id: `${PLACEHOLDER_ID_PREFIX}:${SECTION}`,
+        rowState: "unchanged",
+        changedFields: [],
+        isDeleted: false,
+        canonicalCells: {},
+        isPlaceholder: true,
+    };
+}
+
+function placeholderPayload(draft: UserDraft): MappingsUserCreatePayload | null {
+    const email = trimmedText(String(draft.email ?? "")).toLowerCase();
+    if (!isValidEmail(email)) return null;
+    const fullname = trimmedText(String(draft.fullname ?? ""));
+    // A suggested user's ФИО is required; a custom email leaves it optional.
+    if (draft.emailCustom !== true && !fullname) return null;
+    return {
+        email,
+        fullname: fullname || null,
+        role: draft.role === "blocked" ? "blocked" : "admin",
+    };
+}
 
 type ExportState = {
     pending: boolean;
@@ -87,7 +102,6 @@ export function MappingsUsersSection({
     onResetState,
     onUndoStateChange,
     onDeleteState,
-    onUserCreateState,
     onExportState,
     onRoomChange,
 }: {
@@ -117,17 +131,18 @@ export function MappingsUsersSection({
         blockedReason: string | null;
         onDelete: () => void;
     }) => void;
-    onUserCreateState: (state: { canCreate: boolean; onCreate: () => void }) => void;
     onExportState: (state: ExportState) => void;
     onRoomChange: (room: CollabRoom | null) => void;
 }) {
     const gridRef = useRef<DataGridHandle>(null);
     const [reloadKey, setReloadKey] = useState(0);
-    const [createOpen, setCreateOpen] = useState(false);
     const [deleteOpen, setDeleteOpen] = useState(false);
     const [selectedIds, setSelectedIds] = useState<string[]>([]);
     const [pending, setPending] = useState(false);
     const pendingCommitRef = useRef<Promise<boolean> | null>(null);
+    const [placeholderDraft, setPlaceholderDraft] = useState<UserDraft>(initialPlaceholderDraft);
+    const placeholderDraftRef = useRef(placeholderDraft);
+    const placeholderCreatePendingRef = useRef(false);
     const [undoState, setUndoState] = useState({ canUndo: false, canRedo: false });
     const { filters, setFilters, clearFilters } = useGridColumnFilters("mappings", SECTION);
 
@@ -198,27 +213,30 @@ export function MappingsUsersSection({
         });
     }, [onUndoStateChange, runRedo, runUndo, undoState.canRedo, undoState.canUndo]);
 
-    const rows = useMemo(
-        () =>
-            (data ?? []).map((row: MappingsUser) => {
-                const gridRow = toGridRow(row);
-                gridRow.canonicalCells = {};
-                for (const field of USER_FIELDS) {
-                    gridRow.canonicalCells[field] = `app_users/${row.id}/${field}`;
-                }
-                // Self-edit is forbidden everywhere: lock BOTH editable cells
-                // and mark the row read-only so the editor never opens.
-                if (row.email.toLowerCase() === currentUserEmail.toLowerCase()) {
-                    gridRow.readOnlyRow = true;
-                    gridRow.lockedCells = ["email", "fullname", "role"];
-                    gridRow.cellTitle = () => "Нельзя редактировать собственную запись.";
-                } else {
-                    gridRow.lockedCells = ["email"];
-                }
-                return gridRow;
-            }),
-        [currentUserEmail, data],
-    );
+    useEffect(() => {
+        placeholderDraftRef.current = placeholderDraft;
+    }, [placeholderDraft]);
+
+    const rows = useMemo<GridRow[]>(() => {
+        const base = (data ?? []).map((row: MappingsUser) => {
+            const gridRow = toGridRow(row);
+            gridRow.canonicalCells = {};
+            for (const field of USER_FIELDS) {
+                gridRow.canonicalCells[field] = `app_users/${row.id}/${field}`;
+            }
+            // Self-edit is forbidden everywhere: lock BOTH editable cells
+            // and mark the row read-only so the editor never opens.
+            if (row.email.toLowerCase() === currentUserEmail.toLowerCase()) {
+                gridRow.readOnlyRow = true;
+                gridRow.lockedCells = ["email", "fullname", "role"];
+                gridRow.cellTitle = () => "Нельзя редактировать собственную запись.";
+            } else {
+                gridRow.lockedCells = ["email"];
+            }
+            return gridRow;
+        });
+        return [...base, placeholderRow(placeholderDraft)];
+    }, [currentUserEmail, data, placeholderDraft]);
 
     const commit = useCallback(
         async (updates: CellUpdate[]): Promise<boolean> => {
@@ -279,9 +297,45 @@ export function MappingsUsersSection({
             onDelete: () => setDeleteOpen(true),
         });
     }, [onDeleteState, pending, selectedIds.length]);
-    useEffect(() => {
-        onUserCreateState({ canCreate: !pending, onCreate: () => setCreateOpen(true) });
-    }, [onUserCreateState, pending]);
+    const createRecord = useCallback(
+        async (payload: MappingsUserCreatePayload) => {
+            if (placeholderCreatePendingRef.current) return;
+            placeholderCreatePendingRef.current = true;
+            setPending(true);
+            try {
+                await createMappingsUser(payload);
+                refresh();
+                void refreshUndo();
+                toast.success("Пользователь добавлен");
+                const next = initialPlaceholderDraft();
+                placeholderDraftRef.current = next;
+                setPlaceholderDraft(next);
+            } catch (reason) {
+                toast.danger("Не удалось добавить пользователя", {
+                    description: errorMessage(reason),
+                });
+            } finally {
+                placeholderCreatePendingRef.current = false;
+                setPending(false);
+            }
+        },
+        [refresh, refreshUndo],
+    );
+
+    // Stable identity: `onPlaceholderCommit` feeds the columns memo, so an
+    // inline function would rebuild columns (and focus) on every render.
+    const commitPlaceholderPatch = useCallback(
+        async function (patch: Record<string, unknown>): Promise<boolean> {
+            if (pending) return true;
+            const next = { ...placeholderDraftRef.current, ...patch };
+            placeholderDraftRef.current = next;
+            setPlaceholderDraft(next);
+            const payload = placeholderPayload(next);
+            if (payload) await createRecord(payload);
+            return true;
+        },
+        [createRecord, pending],
+    );
 
     const handleClipboard = useGridClipboardActions(gridRef, onClipboardStateChange);
     const handleSelection = useCallback(
@@ -347,7 +401,7 @@ export function MappingsUsersSection({
                     assets={NO_REFERENCES}
                     deliveryBases={NO_REFERENCES}
                     onCommit={commit}
-                    onPlaceholderCommit={async () => false}
+                    onPlaceholderCommit={commitPlaceholderPatch}
                     onCommitFailed={refresh}
                     onSelectedRowsChange={(selection) => setSelectedIds(selection.ids)}
                     onValidationError={gridWarnings.onValidationError}
@@ -363,38 +417,6 @@ export function MappingsUsersSection({
                     onReleaseLease={(keys) => room.releaseLeases(keys)}
                 />
             </GridErrorBoundary>
-            <AddRecordModal
-                isOpen={createOpen}
-                onOpenChange={setCreateOpen}
-                title="Добавить пользователя"
-                description="Пользователь появится в проекте с выбранной ролью."
-                fields={ADD_FIELDS}
-                defaults={{ role: "admin" }}
-                isPending={pending}
-                validate={(values) =>
-                    !z.email().safeParse(trimmedText(values.email)).success
-                        ? "Введите корректный email."
-                        : values.emailCustom !== true && !trimmedText(values.fullname)
-                          ? "Введите ФИО."
-                          : null
-                }
-                onSubmit={async (values) => {
-                    setPending(true);
-                    try {
-                        await createMappingsUser({
-                            email: trimmedText(values.email),
-                            fullname: trimmedText(values.fullname) || null,
-                            role: values.role === "blocked" ? "blocked" : "admin",
-                        });
-                        setCreateOpen(false);
-                        refresh();
-                        void refreshUndo();
-                        toast.success("Пользователь добавлен");
-                    } finally {
-                        setPending(false);
-                    }
-                }}
-            />
             <DeleteRecordDialog
                 isOpen={deleteOpen}
                 isPending={pending}
