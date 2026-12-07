@@ -556,9 +556,12 @@ of in a separate brief.
 - [ ] **Deep sorted-row pagination (if contract-changing)** — only if
   measurements show OFFSET is material and a cursor would alter the grid/API
   contract.
-- [ ] **Count/aggregate cache versioning (if needed)** — after query
-  measurement; any data-revision protocol must cover every mutation path
-  transactionally.
+- [x] **Count/aggregate cache versioning (if needed)** — resolved without a
+  cache: the aggregate read is now two-step (`/plan/aggregate-keys` pages the
+  index-only group keys, `/plan/aggregate-values` computes values only for the
+  displayed chunk). Measured at 250k groups: full read 65 s (over the 60 s
+  statement timeout), keys page 0.74 s, 50-key values 0.30 s. No revision
+  protocol is needed because nothing is cached. See `docs/GRID.md`.
 
 - [ ] **Frontend refactor prompt — remaining stages (not covered).** The
   current audit prompt `frontend-refactor-agent-prompt.md` is only partly

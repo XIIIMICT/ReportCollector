@@ -2191,6 +2191,20 @@ export interface RawMaterialsMetaRead {
 }
 
 /**
+ * RenovationAggregateKeysRead
+ * One page of whole-plan group keys plus the total group count.
+ *
+ * Keys are the cheap index-only part of the aggregate read: the ~200 value
+ * expressions are evaluated separately, only for the keys a client displays.
+ */
+export interface RenovationAggregateKeysRead {
+    /** Keys */
+    keys: string[];
+    /** Total */
+    total: number;
+}
+
+/**
  * RenovationAggregateRowRead
  * One read-only virtual row aggregating a whole plan group.
  */
@@ -2203,6 +2217,23 @@ export interface RenovationAggregateRowRead {
     id: string;
     /** Values */
     values: Record<string, string | number | boolean>;
+}
+
+/**
+ * RenovationAggregateValuesQuery
+ * The group keys whose values the client currently renders (a grid chunk).
+ */
+export interface RenovationAggregateValuesQuery {
+    /**
+     * Keys
+     * @maxItems 1000
+     * @minItems 1
+     */
+    keys: string[];
+    /** Plan Id */
+    plan_id?: string | null;
+    /** State */
+    state?: "working" | "pending_approval" | "archived" | null;
 }
 
 /**

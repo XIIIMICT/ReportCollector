@@ -201,6 +201,26 @@ class RenovationAggregateRowRead(BaseModel):
     values: dict[str, str | float | bool]
 
 
+class RenovationAggregateKeysRead(BaseModel):
+    """
+    One page of whole-plan group keys plus the total group count.
+
+    Keys are the cheap index-only part of the aggregate read: the ~200 value
+    expressions are evaluated separately, only for the keys a client displays.
+    """
+
+    keys: list[str]
+    total: int
+
+
+class RenovationAggregateValuesQuery(BaseModel):
+    """The group keys whose values the client currently renders (a grid chunk)."""
+
+    plan_id: UUID | None = None
+    state: Literal["working", "pending_approval", "archived"] | None = None
+    keys: list[str] = Field(min_length=1, max_length=1000)
+
+
 class RenovationPlanSummaryRead(BaseModel):
     """Numeric totals of the filtered plan (the pinned summary row)."""
 

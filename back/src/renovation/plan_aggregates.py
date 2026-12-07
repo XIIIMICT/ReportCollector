@@ -11,7 +11,7 @@ untouched, and the aggregates do not depend on header filters or sorting.
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import String, func
+from sqlalchemy import String, and_, func, or_
 from sqlalchemy.dialects.postgresql import aggregate_order_by
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -21,7 +21,11 @@ from src.renovation.models import RAsset
 from src.renovation.plan import RenovationPlan, RenovationPlanRow, RPlanState
 from src.renovation.plan_queries import _plan_by_state
 from src.renovation.schemas import RenovationAggregateRowRead
-from src.renovation.service_common import _reference_labels, plan_row_group_key
+from src.renovation.service_common import (
+    _reference_labels,
+    parse_plan_group_key,
+    plan_row_group_key,
+)
 
 # Grouping columns (form positions 10, 11 and 16).
 _GROUP_FIELDS = ("process_position", "inventory_number", "work_category_id")
@@ -73,31 +77,21 @@ async def count_plan_aggregate_groups(
     return int((await session.exec(select(func.count()).select_from(grouped))).one())
 
 
-async def read_plan_aggregates(
-    session: AsyncSession,
-    assets: list[RAsset],
-    *,
-    plan_id: UUID | None = None,
-    state: RPlanState = RPlanState.WORKING,
-) -> list[RenovationAggregateRowRead]:
-    """One row per (position 10, 11, 16) group over the whole plan version."""
-    plan = await _plan_for_aggregates(session, plan_id, state)
-    if plan is None:
-        return []
-    label_map = await _reference_labels(session)
-    asset_ids = [asset.id for asset in assets]
+def _aggregate_expressions() -> tuple[list[Any], dict[str, RenovationFieldMeta]]:
+    """
+    Build the ~200 value expressions shared by every aggregate query.
 
-    group_columns = [getattr(RenovationPlanRow, name) for name in _GROUP_FIELDS]
+    DISTINCT values joined by comma is the «select distinct» contract. Use
+    array_agg(DISTINCT x ORDER BY x) rather than string_agg: PostgreSQL gives
+    string_agg no order guarantee, so comma-joined labels could change between
+    identical requests. Cast to text so UUID, numeric and text columns all
+    produce one string expression.
+    """
 
-    # DISTINCT values joined by comma is the «select distinct» contract. Use
-    # array_agg(DISTINCT x ORDER BY x) rather than string_agg: PostgreSQL gives
-    # string_agg no order guarantee, so comma-joined labels could change between
-    # identical requests. Cast to text so UUID, numeric and text columns all
-    # produce one string expression.
     def ordered_distinct(expression: Any) -> Any:  # noqa: ANN401
         return func.array_agg(aggregate_order_by(func.distinct(expression), expression))
 
-    aggregates = []
+    aggregates: list[Any] = []
     field_by_key: dict[str, RenovationFieldMeta] = {}
     for meta in field_metas():
         if meta.db_name in _SKIP_FIELDS:
@@ -117,14 +111,15 @@ async def read_plan_aggregates(
             expression = ordered_distinct(func.cast(getattr(RenovationPlanRow, meta.db_name), String))
         aggregates.append(expression.label(meta.db_name))
         field_by_key[meta.db_name] = meta
+    return aggregates, field_by_key
 
-    query = (
-        select(*group_columns, func.count().label("group_count"), *aggregates)
-        .outerjoin(RAsset, col(RAsset.id) == col(RenovationPlanRow.asset_id))
-        .where(_plan_asset_condition(plan, asset_ids))
-        .group_by(*group_columns)
-        .order_by(*group_columns)
-    )
+
+def _rows_to_aggregates(
+    rows: Any,  # noqa: ANN401
+    field_by_key: dict[str, RenovationFieldMeta],
+    label_map: dict[UUID, str],
+) -> list[RenovationAggregateRowRead]:
+    """Map grouped SQL rows to read models (shared by full and keyed reads)."""
 
     def joined_from_array(raw: object) -> str | None:
         if not isinstance(raw, (list, tuple)):
@@ -132,7 +127,6 @@ async def read_plan_aggregates(
         parts = sorted({str(part) for part in raw if part is not None and str(part) != ""})
         return ",".join(parts) if parts else None
 
-    rows = (await session.exec(query)).all()
     result: list[RenovationAggregateRowRead] = []
     for row in rows:
         values: dict[str, str | float | bool] = {"__row_type": "Агрегирующая"}
@@ -176,3 +170,91 @@ async def read_plan_aggregates(
             )
         )
     return result
+
+
+def _group_key_condition(keys: list[str]) -> Any:  # noqa: ANN401
+    """Restrict a GROUP BY to the given composite keys (index-friendly)."""
+    clauses = []
+    for key in keys:
+        process_position, inventory_number, work_category_id = parse_plan_group_key(key)
+        parts = [
+            col(RenovationPlanRow.process_position).is_(None)
+            if process_position is None
+            else col(RenovationPlanRow.process_position) == process_position,
+            col(RenovationPlanRow.inventory_number).is_(None)
+            if inventory_number is None
+            else col(RenovationPlanRow.inventory_number) == inventory_number,
+            col(RenovationPlanRow.work_category_id).is_(None)
+            if work_category_id is None
+            else col(RenovationPlanRow.work_category_id) == UUID(work_category_id),
+        ]
+        clauses.append(and_(*parts))
+    return or_(*clauses)
+
+
+async def read_plan_aggregates(
+    session: AsyncSession,
+    assets: list[RAsset],
+    *,
+    plan_id: UUID | None = None,
+    state: RPlanState = RPlanState.WORKING,
+    keys: list[str] | None = None,
+) -> list[RenovationAggregateRowRead]:
+    """
+    One row per (position 10, 11, 16) group over the whole plan version.
+
+    `keys` restricts the read to the groups a client currently displays; the
+    value expressions then run over only those groups instead of the whole plan.
+    """
+    plan = await _plan_for_aggregates(session, plan_id, state)
+    if plan is None:
+        return []
+    label_map = await _reference_labels(session)
+    asset_ids = [asset.id for asset in assets]
+
+    group_columns = [getattr(RenovationPlanRow, name) for name in _GROUP_FIELDS]
+    aggregates, field_by_key = _aggregate_expressions()
+
+    query = (
+        select(*group_columns, func.count().label("group_count"), *aggregates)
+        .outerjoin(RAsset, col(RAsset.id) == col(RenovationPlanRow.asset_id))
+        .where(_plan_asset_condition(plan, asset_ids))
+        .group_by(*group_columns)
+        .order_by(*group_columns)
+    )
+    if keys is not None:
+        if not keys:
+            return []
+        query = query.where(_group_key_condition(keys))
+
+    rows = (await session.exec(query)).all()
+    return _rows_to_aggregates(rows, field_by_key, label_map)
+
+
+async def read_aggregate_group_keys(
+    session: AsyncSession,
+    assets: list[RAsset],
+    *,
+    plan_id: UUID | None = None,
+    state: RPlanState = RPlanState.WORKING,
+    offset: int = 0,
+    limit: int = 50,
+) -> tuple[list[str], int]:
+    """One page of distinct group keys plus the total (index-only, no values)."""
+    plan = await _plan_for_aggregates(session, plan_id, state)
+    if plan is None:
+        return [], 0
+    asset_ids = [asset.id for asset in assets]
+    group_columns = [getattr(RenovationPlanRow, name) for name in _GROUP_FIELDS]
+    query = (
+        select(*group_columns)
+        .where(_plan_asset_condition(plan, asset_ids))
+        .group_by(*group_columns)
+        .order_by(*group_columns)
+        .offset(offset)
+        .limit(limit)
+    )
+    rows = (await session.exec(query)).all()
+    keys = [plan_row_group_key(*[str(value) if value is not None else None for value in row]) for row in rows]
+    total = await count_plan_aggregate_groups(session, assets, plan_id=plan.id, state=state)
+    return keys, total

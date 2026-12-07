@@ -20,12 +20,17 @@ from src.renovation.constants import RENOVATION_PROJECT_KEY
 from src.renovation.plan import (
     RPlanState,
 )
-from src.renovation.plan_aggregates import read_plan_aggregates
+from src.renovation.plan_aggregates import (
+    read_aggregate_group_keys,
+    read_plan_aggregates,
+)
 from src.renovation.plan_reads import PlanFullReadTooLargeError
 from src.renovation.schemas import (
     PLAN_FULL_READ_ERROR_MESSAGE,
     PlanFullReadTooLargeDetail,
+    RenovationAggregateKeysRead,
     RenovationAggregateRowRead,
+    RenovationAggregateValuesQuery,
     RenovationDiffRead,
     RenovationFacetsRead,
     RenovationMetaRead,
@@ -209,6 +214,53 @@ async def get_renovation_aggregate_rows(
         plan_id=plan_id,
         state=state if state is not None else RPlanState.WORKING,
     )
+
+
+@router.get("/plan/aggregate-keys", response_model=RenovationAggregateKeysRead)
+async def get_renovation_aggregate_keys(
+    session: SessionDependency,
+    access: AccessDependency,
+    plan_id: Annotated[UUID | None, Query()] = None,
+    state: Annotated[RPlanState | None, Query()] = None,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int, Query(ge=1, le=1000)] = 50,
+) -> RenovationAggregateKeysRead:
+    """
+    One page of whole-plan group keys plus the total group count.
+
+    Index-only and cheap at any plan size: the ~200 aggregate value expressions
+    are evaluated separately by `/plan/aggregate-values` for the keys a client
+    actually renders.
+    """
+    effective_state = state if state is not None else RPlanState.WORKING
+    keys, total = await read_aggregate_group_keys(
+        session,
+        access.assets,
+        plan_id=plan_id,
+        state=effective_state,
+        offset=offset,
+        limit=limit,
+    )
+    return RenovationAggregateKeysRead(keys=keys, total=total)
+
+
+@router.post("/plan/aggregate-values", response_model=list[RenovationAggregateRowRead])
+async def post_renovation_aggregate_values(
+    session: SessionDependency,
+    access: AccessDependency,
+    payload: RenovationAggregateValuesQuery,
+) -> list[RenovationAggregateRowRead]:
+    """Aggregate values for one chunk of group keys, not for the whole plan."""
+    try:
+        return await read_plan_aggregates(
+            session,
+            access.assets,
+            plan_id=payload.plan_id,
+            state=RPlanState(payload.state) if payload.state is not None else RPlanState.WORKING,
+            keys=payload.keys,
+        )
+    except ValueError as error:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(error)) from error
 
 
 @router.get(

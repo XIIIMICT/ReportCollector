@@ -763,6 +763,49 @@ async def test_aggregate_non_span_dates_are_iso_not_list_reprs(db_session: Async
     assert group.values["required_materials_delivery_date"] == "2026-12-02"
 
 
+async def test_aggregate_keys_paginate_and_report_total(client: AsyncClient) -> None:
+    """The key page is cheap and its total matches the full group count."""
+    first = await client.get(
+        "/api/renovation/plan/aggregate-keys",
+        headers=ADMIN_HEADERS,
+        params={"offset": 0, "limit": 1},
+    )
+    assert first.status_code == 200, first.text
+    page = first.json()
+    assert len(page["keys"]) == 1
+    assert page["total"] >= 1
+    second = await client.get(
+        "/api/renovation/plan/aggregate-keys",
+        headers=ADMIN_HEADERS,
+        params={"offset": 1, "limit": 1},
+    )
+    assert second.status_code == 200, second.text
+    assert second.json()["keys"][0] != page["keys"][0]
+
+
+async def test_aggregate_values_only_for_requested_keys(client: AsyncClient) -> None:
+    """A chunk's values request returns exactly the groups it asked for."""
+    page = (
+        await client.get(
+            "/api/renovation/plan/aggregate-keys",
+            headers=ADMIN_HEADERS,
+            params={"offset": 0, "limit": 2},
+        )
+    ).json()
+    keys = page["keys"]
+    response = await client.post("/api/renovation/plan/aggregate-values", headers=ADMIN_HEADERS, json={"keys": keys})
+    assert response.status_code == 200, response.text
+    groups = response.json()
+    assert [group["groupKey"] for group in groups] == keys
+
+
+async def test_aggregate_values_reject_malformed_key(client: AsyncClient) -> None:
+    response = await client.post(
+        "/api/renovation/plan/aggregate-values", headers=ADMIN_HEADERS, json={"keys": ["bad-key"]}
+    )
+    assert response.status_code == 422, response.text
+
+
 async def test_plan_rows_position_range(client: AsyncClient) -> None:
     """The row-number («№») range narrows the window and the total."""
     everything = await client.get(
