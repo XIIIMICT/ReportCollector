@@ -143,8 +143,20 @@
     min-height: 0 !important;
     border: 0 !important;
     border-radius: 0 !important;
-    background: transparent !important;
     box-shadow: none !important;
+}
+/* The draft cell keeps rendering its own text underneath the editor overlay.
+   A transparent input showed BOTH copies at once (with different padding), so
+   typing looked like the text was layered onto itself. Opaque fill, the same
+   one RevoGrid gives its built-in text editor (`revogr-edit input`), hides the
+   cell text completely. */
+.grid-user-editor,
+.grid-user-editor__group,
+.grid-user-editor__input,
+.grid-user-editor__input:focus,
+.grid-user-editor__input[data-focused="true"],
+.grid-user-editor__input[data-hovered="true"] {
+    background-color: var(--rg-theme-background) !important;
 }
 .grid-user-editor {
     gap: 0;
