@@ -51,10 +51,11 @@ import {
     type RenovationUndoResult,
 } from "@/shared/api/renovation";
 import {
-    getRenovationAggregateKeys,
-    getRenovationAggregateValues,
-    type RenovationAggregateKeys,
+    getRenovationTreeChildren,
+    getRenovationTreeRoots,
+    locateRenovationTreePosition,
     type RenovationAggregateRow,
+    type RenovationTreeQueryInput,
 } from "@/shared/api/renovation-plan-api";
 import {
     isProjectAdmin,
@@ -197,6 +198,10 @@ function aggregateGridRow(aggregate: RenovationAggregateRow): RenovationGridRow 
         ...aggregate.values,
         id,
         parentId: null,
+        // tree.remote decides whether a root is expandable from `count` and
+        // `hasChildren`; without them no branch ever loads its details.
+        count: aggregate.count,
+        hasChildren: aggregate.count > 0,
         __id: id,
         __aggregate: true,
         __position: 0,
@@ -447,11 +452,11 @@ export function RenovationWorkspace({
     useEffect(() => {
         setApproveVersions(null);
     }, [versions]);
-    // ── Remote plan metadata (the grid loads its own chunks) ────────────────
-    // The workspace no longer owns a sliding window of rows: the grid's
-    // InfinityScrollPlugin does. What is still needed here is the scope the
-    // rows belong to — the plan version, its filtered size (the plugin's
-    // `total`), the baseline boundary and the summary row.
+    // ── Remote plan metadata (the tree loads its own branches) ──────────────
+    // The workspace no longer owns a sliding window of rows: the grid's native
+    // `tree.remote` does. What is still needed here is the scope the rows
+    // belong to — the plan version, its filtered size (for the counters), the
+    // baseline boundary and the summary row.
     const [planError, setPlanError] = useState<string | null>(null);
     // Numeric totals of the filtered plan — the pinned summary row.
     const [summaryValues, setSummaryValues] = useState<Record<string, number> | null>(null);
@@ -459,25 +464,35 @@ export function RenovationWorkspace({
     const [planTotals, setPlanTotals] = useState<{ total: number; totalAll: number | null } | null>(
         null,
     );
-    // Only the TOTAL of whole-plan groups is needed for the status bar. Fetching
-    // one key page is index-only; the ~200 value expressions are deferred to the
-    // chunk loader, which asks for values only for the keys it renders.
-    const { data: aggregateKeys } = useAsyncData<RenovationAggregateKeys>(
-        () => getRenovationAggregateKeys(viewPlanId ?? undefined, 0, 1),
-        [reloadKey, viewPlanId],
+    // Shared query part of every tree read. The loader adds offset/limit and,
+    // for children, the parent id; the position lookup adds the plan «№».
+    const treeQueryBase = useMemo<Omit<RenovationTreeQueryInput, "offset" | "limit">>(
+        () => ({
+            planId: viewPlanId ?? undefined,
+            asset: assetFilter,
+            filters: activeColumnFilters,
+            sorting: activeSorting,
+        }),
+        [activeColumnFilters, activeSorting, assetFilter, viewPlanId],
+    );
+    // Only the TOTAL of filtered groups is needed for the status bar: one root
+    // page with `limit: 1` evaluates no ~200-value aggregate expressions.
+    const { data: treeGroupTotal } = useAsyncData<number>(
+        async () => (await getRenovationTreeRoots({ ...treeQueryBase, offset: 0, limit: 1 })).total,
+        [treeQueryBase, reloadKey],
     );
     // The server only counts detail rows; the status bar counts what the grid
     // actually shows. Keep both counters in one place so the nested-rows switch
-    // cannot disagree with the rows the loader returns.
+    // cannot disagree with the rows the tree loads.
     const planTotalsFromPage = useCallback(
         (page: { total: number; totalAll?: number | null }) => {
-            const aggregateCount = aggregateKeys?.total ?? 0;
+            const aggregateCount = treeGroupTotal ?? 0;
             return {
                 total: (showNestedRows ? page.total : 0) + aggregateCount,
                 totalAll: (page.totalAll ?? page.total) + aggregateCount,
             };
         },
-        [aggregateKeys, showNestedRows],
+        [showNestedRows, treeGroupTotal],
     );
     // Highest column number in the form («Предприятие» is 1). The strip numbers
     // are FIXED (the workbook ordinal shifted by one), unlike the sequential row
@@ -662,7 +677,7 @@ export function RenovationWorkspace({
         };
     }, [viewPlanId, assetFilter, activeColumnFilters, discardInvalidPlanQuery, isPlanSection]);
 
-    // ── Row-scope loading (InfinityScrollPlugin's loadData) ────────────────
+    // ── Row-scope loading (native tree.remote branches) ──────────────────
     // One chunk of the filtered plan in «№» order. The offset/limit are rows
     // of the FILTERED scope, which is exactly what the server pages by, so a
     // row's grid index equals its offset — that is what lets the grid jump to
@@ -676,115 +691,82 @@ export function RenovationWorkspace({
                 asset: assetFilter,
                 filters: activeColumnFilters,
                 sorting: activeSorting,
-                // The nested-rows switch changes the loader's output shape, so
-                // toggling it must reload from chunk 0 like a scope change.
-                showNestedRows,
             }),
-        [activeColumnFilters, activeSorting, assetFilter, showNestedRows, viewPlanId],
+        [activeColumnFilters, activeSorting, assetFilter, viewPlanId],
     );
     const scopeKeyRef = useRef(scopeKey);
     scopeKeyRef.current = scopeKey;
+    // The switch is a VIEW toggle: it never changes the root scope, only
+    // whether children are fetched. The loader reads the live value.
+    const showNestedRowsRef = useRef(showNestedRows);
+    showNestedRowsRef.current = showNestedRows;
     // The diff of the version being viewed, by row id. Assigned below with the
-    // diff itself and read by `loadRows`, so a chunk that arrives before (or
+    // diff itself and read by the loader, so a chunk that arrives before (or
     // after) the diff still carries the right `__rowState`/`__changedFields`.
     const diffByRowIdRef = useRef<Map<string, RenovationDiffRow>>(new Map());
 
-    const loadRows = useCallback(
+    /**
+     * The single `loadData` given to RevoGrid's native `tree.remote`.
+     *
+     * `parentId === null` asks for ROOTS (virtual aggregate groups); any other
+     * id is a group key and asks for its CHILDREN. The server applies the same
+     * filters/sorting to both, so a group never appears with only part of its
+     * matching details at a chunk boundary — that atomicity is why the tree is
+     * remote instead of the old InfinityScroll + manual projection.
+     */
+    const loadTreeBranch = useCallback(
         async (
             offset: number,
             limit: number,
+            parentId: string | null,
+            signal?: AbortSignal,
         ): Promise<{ rows: RenovationGridRow[]; total: number }> => {
             const requestedScope = scopeKeyRef.current;
-            // The switch hides ONLY detail rows; aggregate rows are always shown.
-            const keepAggregates = true;
-            const keepDetails = showNestedRows;
-
-            // Nested rows off: page the cheap KEYS endpoint (no detail window, no
-            // whole-plan value expressions), then fetch values for this chunk.
-            if (!keepDetails) {
-                const keyPage = await getRenovationAggregateKeys(
-                    viewPlanId ?? undefined,
-                    offset,
-                    limit,
-                );
-                if (scopeKeyRef.current !== requestedScope) return { rows: [], total: 0 };
-                if (keyPage.keys.length === 0) return { rows: [], total: keyPage.total };
-                const values = await getRenovationAggregateValues(
-                    keyPage.keys,
-                    viewPlanId ?? undefined,
-                );
-                if (scopeKeyRef.current !== requestedScope) return { rows: [], total: 0 };
-                const byKey = new Map(values.map((item) => [item.groupKey, item]));
-                return {
-                    rows: keyPage.keys.flatMap((key) => {
-                        const aggregate = byKey.get(key);
-                        return aggregate ? [aggregateGridRow(aggregate)] : [];
-                    }),
-                    total: keyPage.total,
-                };
-            }
-
-            let page;
+            const query: RenovationTreeQueryInput = { ...treeQueryBase, offset, limit };
             try {
-                page = await getRenovationPlanRows(
-                    offset,
-                    limit,
-                    viewPlanId ?? undefined,
-                    assetFilter,
-                    activeColumnFilters,
-                    activeSorting,
-                );
+                if (parentId === null) {
+                    const page = await getRenovationTreeRoots(query);
+                    if (signal?.aborted || scopeKeyRef.current !== requestedScope) {
+                        return { rows: [], total: 0 };
+                    }
+                    return { rows: page.rows.map(aggregateGridRow), total: page.total };
+                }
+                if (!showNestedRowsRef.current) return { rows: [], total: 0 };
+                const groupKey = parentId.slice("aggregate:".length);
+                const page = await getRenovationTreeChildren(query, groupKey);
+                if (signal?.aborted || scopeKeyRef.current !== requestedScope) {
+                    return { rows: [], total: 0 };
+                }
+                const diffByRowId = diffByRowIdRef.current;
+                return {
+                    rows: page.rows.map((row) => {
+                        const gridRow = toRenovationGridRow(row, diffByRowId);
+                        gridRow.id = row.id;
+                        gridRow.parentId = parentId;
+                        return gridRow;
+                    }),
+                    total: page.total,
+                };
             } catch (reason) {
                 if (discardInvalidPlanQuery(reason)) return { rows: [], total: 0 };
                 throw reason;
             }
-            if (scopeKeyRef.current !== requestedScope) return { rows: [], total: 0 };
-            const diffByRowId = diffByRowIdRef.current;
-            const rows: RenovationGridRow[] = [];
-            const groupKeys = keepAggregates
-                ? [
-                      ...new Set(
-                          page.rows
-                              .map((row) => row.groupKey)
-                              .filter((key): key is string => Boolean(key)),
-                      ),
-                  ]
-                : [];
-            const byGroup = new Map<string, RenovationAggregateRow>();
-            if (groupKeys.length > 0) {
-                const values = await getRenovationAggregateValues(
-                    groupKeys,
-                    viewPlanId ?? undefined,
-                );
-                if (scopeKeyRef.current !== requestedScope) return { rows: [], total: 0 };
-                for (const item of values) byGroup.set(item.groupKey, item);
-            }
-            const inserted = new Set<string>();
-            const addAggregate = (key: string) => {
-                const aggregate = byGroup.get(key);
-                if (!aggregate || inserted.has(key)) return;
-                inserted.add(key);
-                rows.push(aggregateGridRow(aggregate));
-            };
-            for (const row of page.rows) {
-                const key = row.groupKey;
-                if (keepAggregates && key) addAggregate(key);
-                const gridRow = toRenovationGridRow(row, diffByRowId);
-                gridRow.id = row.id;
-                gridRow.parentId = keepAggregates && key ? `aggregate:${key}` : null;
-                rows.push(gridRow);
-            }
-            return { rows, total: page.total };
         },
-        [
-            activeColumnFilters,
-            activeSorting,
-            assetFilter,
-            discardInvalidPlanColumn,
-            discardInvalidPlanQuery,
-            showNestedRows,
-            viewPlanId,
-        ],
+        [discardInvalidPlanQuery, treeQueryBase],
+    );
+
+    /** Resolve a remembered plan «№» to the source index inside the tree. */
+    const locatePosition = useCallback(
+        async (position: number): Promise<number | null> => {
+            const location = await locateRenovationTreePosition(position, {
+                ...treeQueryBase,
+                offset: 0,
+                limit: 1,
+            });
+            if (location === null) return null;
+            return showNestedRowsRef.current ? location.sourceIndex : location.rootIndex;
+        },
+        [treeQueryBase],
     );
 
     const { data: diff } = useAsyncData<RenovationDiff | null>(
@@ -1417,15 +1399,16 @@ export function RenovationWorkspace({
             try {
                 const rows = await gridRef.current?.getLoadedRows();
                 if (cancelled || !rows || rows.length === 0) return;
-                const first = rows[0];
-                const last = rows[rows.length - 1];
-                if (!first || !last) return;
-                // One contiguous read of the loaded span (the plugin evicts
-                // outside its buffer, so the span stays bounded). The offsets
-                // are the grid indexes (`__index` — the filtered offset), not
-                // the stored plan positions: after filtering they differ.
-                const start = first.__index ?? first.__position - 1;
-                const end = last.__index ?? last.__position - 1;
+                // The tree interleaves aggregate parents with their details, so
+                // SOURCE indexes are no longer filtered offsets. Plan «№» values
+                // still are: read one contiguous span of detail rows, skipping
+                // the virtual aggregates (their values are recomputed server-side).
+                const details = rows.filter((row) => !row.__aggregate && row.__position > 0);
+                if (details.length === 0) return;
+                const first = details[0]!;
+                const last = details[details.length - 1]!;
+                const start = first.__position - 1;
+                const end = last.__position - 1;
                 const page = await getRenovationPlanRows(
                     start,
                     end - start + 1,
@@ -1798,7 +1781,13 @@ export function RenovationWorkspace({
     // the aggregate rows. Mirrors the «Настройка акциза» switch in КППК.
     const nestedRowsSwitch = (
         <ToolbarFilters placement="inline" visible={isPlanSection}>
-            <Switch isSelected={showNestedRows} onChange={setShowNestedRows}>
+            <Switch
+                isSelected={showNestedRows}
+                onChange={(visible) => {
+                    setShowNestedRows(visible);
+                    void gridRef.current?.setNestedRowsVisible(visible);
+                }}
+            >
                 <Switch.Content>
                     <Switch.Control>
                         <Switch.Thumb />
@@ -2067,7 +2056,9 @@ export function RenovationWorkspace({
                                         planKey={viewPlanId ?? ""}
                                         totalRows={planTotals.total}
                                         totalRowsAll={planTotals.totalAll ?? planTotals.total}
-                                        loadRows={loadRows}
+                                        loadBranch={loadTreeBranch}
+                                        locatePosition={locatePosition}
+                                        showNestedRows={showNestedRows}
                                         loadedRows={loadedRows}
                                         assetFilter={assetFilterSet}
                                         blockFilter={blockFilter}

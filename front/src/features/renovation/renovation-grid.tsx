@@ -14,7 +14,7 @@ import {
     type RowHeaders,
     type VNode,
 } from "@revolist/react-datagrid";
-import { InfinityScrollPlugin, TreeDataPlugin, type TreeConfig } from "@revolist/rv-pro-trial";
+import { TreeDataPlugin, type TreeConfig } from "@revolist/rv-pro-trial";
 import {
     forwardRef,
     Fragment,
@@ -30,7 +30,6 @@ import {
 } from "react";
 
 import "@revolist/rv-pro-trial/styles.css";
-import { createChunkLoader } from "@/features/renovation/chunk-loader";
 import {
     ASSET_COLUMN_PROP,
     ASSET_COLUMN_WIDTH,
@@ -40,9 +39,7 @@ import {
     HEADER_LEVEL_COUNT,
     HEADER_LEVEL_HEIGHT,
     HEADER_LEVEL_HEIGHT_STORAGE_KEY,
-    INFINITY_BUFFER_ROWS,
     INFINITY_CHUNK_ROWS,
-    INFINITY_PRELOAD_THRESHOLD,
     MAX_COLUMN_WIDTH,
     MIN_COLUMN_WIDTH,
     MISSING_COMPONENT,
@@ -137,21 +134,15 @@ import { renovationRowStats } from "./renovation-stats";
  * sibling of the hidden column-header element), the 52px corner is covered
  * by the overlay's opaque corner.
  *
- * Rows come from RevoGrid Pro's InfinityScrollPlugin: the grid keeps one
- * sparse array of `total` slots and loads chunks through `loadData` as the
- * user scrolls, evicting the far ones. `source` is therefore NOT a prop —
- * the plugin owns it; the workspace only feeds `total` (and the identity of
- * the row scope) and pushes live cell updates into loaded rows.
+ * Rows come from RevoGrid Pro's native `tree.remote`: TreeDataPlugin owns a
+ * sparse `source` where roots are virtual aggregate groups and children are
+ * their detail rows. Each branch is loaded from the server as a whole, so an
+ * aggregate is never shown with only part of its group at a chunk boundary.
+ * `source` is therefore NOT a prop — the plugin owns it; the workspace only
+ * feeds the scope identity and pushes live cell updates into loaded rows.
  */
 
 export const RENOVATION_PLAN_ROWS_TABLE = "r_plan_rows";
-
-const PLAN_TREE_CONFIG: TreeConfig = {
-    idField: "id",
-    parentIdField: "parentId",
-    rootParentId: null,
-    expandAll: true,
-};
 
 /** Stable empty pinned strip — a fresh `[]` per render makes revo-grid reprocess the pinned row. */
 const EMPTY_PINNED_SOURCE: RenovationGridRow[] = [];
@@ -171,9 +162,9 @@ export type RenovationGridRow = {
     /** The row's sequential number in the filtered scope, shown on the copy. */
     __pinNumber?: number;
     /**
-     * Row index in the remote source (0-based) — the offset of the row in the
-     * FILTERED plan, which is also the index the server pages by. Assigned when
-     * the plugin loads the row; the workspace uses it to patch that exact slot.
+     * Row index in the remote tree source (0-based), assigned when the plugin
+     * holds the row. Roots and their expanded children interleave, so this is
+     * NOT the plan «№»; live patches and range selection address this slot.
      */
     __index?: number;
     __position: number;
@@ -205,19 +196,26 @@ export type RenovationGridProps = {
      * plan/version does not share rows, so only this key clears the pins.
      */
     planKey: string;
-    /** Filtered row count — `total` for the remote loader (0 = nothing to load). */
+    /** Logical row count for the status bar and jump clamping (0 = empty scope). */
     totalRows: number;
     /** Whole-plan row count, independent of asset/header filters. */
     totalRowsAll: number;
     /**
-     * Loads one chunk of the scope. `offset`/`limit` are rows of the FILTERED
-     * plan in the server's current order, so a row's grid index equals its offset
-     * (see `RenovationGridHandle.scrollToPosition`).
+     * Native `tree.remote` loader. `parentId === null` asks for the root branch
+     * (aggregate groups); any other id asks for that group's detail rows. The
+     * server applies filters/sorting to both, so a group is never shown with
+     * only part of its details at a chunk boundary.
      */
-    loadRows: (
+    loadBranch: (
         offset: number,
         limit: number,
+        parentId: string | null,
+        signal?: AbortSignal,
     ) => Promise<{ rows: RenovationGridRow[]; total: number }>;
+    /** Resolve a plan «№» to the tree's source index (for «go to row»/restore). */
+    locatePosition?: (position: number) => Promise<number | null>;
+    /** Whether aggregate branches may load their detail children. */
+    showNestedRows: boolean;
     /**
      * The loaded rows that match the client-side asset filter, in grid order.
      * Only used for display-mode reports (stats, selection labels); the grid
@@ -334,8 +332,10 @@ export type RenovationGridHandle = {
      * ones back through `rowPatches` — no full source reset, no flicker.
      */
     getLoadedRows: () => Promise<RenovationGridRow[]>;
-    /** Re-run tree projection after InfinityScrollPlugin replaces a chunk. */
+    /** Reapply the tree projection (no-op with native remote loading). */
     refreshTree: () => Promise<void>;
+    /** Expand or collapse every aggregate branch (the toolbar view switch). */
+    setNestedRowsVisible: (visible: boolean) => void;
     /** Scroll to a row by its sequential number in the filtered scope (1-based). */
     scrollToPosition: (position: number) => Promise<void>;
     /**
@@ -362,7 +362,9 @@ function RenovationGridInner(
         planKey,
         totalRows,
         totalRowsAll,
-        loadRows,
+        loadBranch,
+        locatePosition,
+        showNestedRows,
         loadedRows,
         assetFilter,
         blockFilter,
@@ -1343,8 +1345,9 @@ function RenovationGridInner(
 
     // Grid row index → loaded row. The remote source is sparse (unloaded slots
     // are `{}`), so a compact array cannot be indexed by the grid's rowIndex —
-    // this map carries the authoritative `__index` (the filtered offset). The
-    // grid index is also the visible sequential number minus one.
+    // this map carries the authoritative `__index` (the tree SOURCE index:
+    // aggregate roots and their expanded details interleave). The visible
+    // sequential number is `row.__position`, not the source index.
     const rowsByIndex = useMemo(() => {
         const map = new Map<number, RenovationGridRow>();
         for (const row of loadedRows) {
@@ -1826,22 +1829,23 @@ function RenovationGridInner(
         rowValuesRef.current = new Map(loadedRows.map((row) => [row.__id, { ...row }]));
     }, [loadedRows]);
 
-    // ── Remote rows (InfinityScrollPlugin) ──────────────────────────────────
-    // The plugin owns `source`: it keeps a sparse array of `total` slots and
-    // fills/evicts chunks through `loadData`. A row's index in that array is
-    // its offset in the filtered plan, so `scrollToRow(position - 1)` lands on
-    // a «№» exactly. The config is rebuilt when the scope (plan + filters)
-    // (including sorting) changes — assigning a new object makes the plugin reload from the first
-    // chunk, which is what a version/filter switch must do.
+    // ── Remote rows (native tree.remote) ───────────────────────────────────
+    // TreeDataPlugin owns a sparse `source`: roots are aggregate groups,
+    // children are their detail rows. Rebuilding the config on a scope change
+    // resets both branches to chunk 0; toggling «Просмотр вложенных строк»
+    // only expands/collapses branches — it never changes the root scope.
     const scopeKeyRef = useRef(scopeKey);
     scopeKeyRef.current = scopeKey;
-    const loadRowsRef = useRef(loadRows);
-    loadRowsRef.current = loadRows;
+    const loadBranchRef = useRef(loadBranch);
+    loadBranchRef.current = loadBranch;
     const onLoadedRowsChangeRef = useRef(onLoadedRowsChange);
     onLoadedRowsChangeRef.current = onLoadedRowsChange;
-    const refreshTreeRef = useRef<(() => Promise<void>) | null>(null);
-    const treeRefreshedRef = useRef("");
+    const showNestedRowsRef = useRef(showNestedRows);
+    showNestedRowsRef.current = showNestedRows;
+    const initialNestedRowsRef = useRef(showNestedRows);
+    /** One-time expansion after the first remote root page lands. */
     const treeExpandedRef = useRef(false);
+    const expandTreeRef = useRef<(() => void) | null>(null);
     const onCenterPositionChangeRef = useRef(onCenterPositionChange);
     onCenterPositionChangeRef.current = onCenterPositionChange;
     /**
@@ -1892,37 +1896,43 @@ function RenovationGridInner(
     totalRowsRef.current = totalRows;
     const summaryHeightRef = useRef(summaryHeight);
     summaryHeightRef.current = summaryHeight;
-    /** The chunk loader — supersedes an in-flight request on a newer one. */
-    const chunkLoaderRef = useRef<ReturnType<typeof createChunkLoader<RenovationGridRow>> | null>(
-        null,
-    );
-    if (chunkLoaderRef.current === null) {
-        chunkLoaderRef.current = createChunkLoader<RenovationGridRow>((offset, limit) =>
-            loadRowsRef.current(offset, limit),
-        );
-    }
-    const chunkLoader = chunkLoaderRef.current;
-    const infinityScroll = useMemo(
+    /**
+     * The native remote-tree config. `parentId: null` asks for roots (the
+     * aggregate groups); a group id asks for its children. Both carry the
+     * same filters/sorting, so the server loads a whole group's matching
+     * details together — no aggregate with a partial group at a chunk edge.
+     *
+     * The object identity changes with `scopeKey` so a plan/filter/sort switch
+     * reloads from chunk 0. Pro's Query cache is disabled for the same reason
+     * it was disabled for infinity scroll: scope ownership lives in the
+     * workspace, and a cache keyed on a stable loader could resurrect rows
+     * from the previous scope.
+     */
+    const treeConfig = useMemo<TreeConfig>(
         () => ({
-            chunkSize: INFINITY_CHUNK_ROWS,
-            bufferSize: INFINITY_BUFFER_ROWS,
-            preloadThreshold: INFINITY_PRELOAD_THRESHOLD,
-            total: totalRows,
-            // Pro 4.x pipes `loadData` through its built-in Query cache by default
-            // (staleTime, retries, cross-view sharing). Our scope ownership lives
-            // in the workspace: `scopeKey` identifies plan + filters, stale-scope
-            // answers are dropped, and loaded rows are patched in place. The
-            // loader identity is stable across scopes, so a cache keyed on it
-            // could resurrect rows from the previous scope. Bypass it: every
-            // read goes to the app-owned loader. See docs/GRID.md.
-            query: false as const,
-            // Never resolve a superseded chunk empty and never reject one as
-            // "cancelled": the plugin would either mark it loaded forever or
-            // surface an unhandled AbortError. See `chunk-loader.ts`.
-            loadData: chunkLoader,
+            idField: "id",
+            parentIdField: "parentId",
+            rootParentId: null,
+            // The remote model marks a root expandable when its `count > 0`
+            // and mirrors that into `hasChildren`.
+            hasChildrenField: "hasChildren",
+            expandAll: initialNestedRowsRef.current,
+            remote: {
+                chunkSize: INFINITY_CHUNK_ROWS,
+                query: false as const,
+                loadChildren: async (request, signal) => {
+                    const page = await loadBranchRef.current(
+                        request.start,
+                        request.limit,
+                        request.parentId === null ? null : String(request.parentId),
+                        signal,
+                    );
+                    return { rows: page.rows, childCount: page.total };
+                },
+            },
         }),
         // oxlint-disable-next-line react-hooks/exhaustive-deps
-        [chunkLoader, scopeKey, totalRows],
+        [scopeKey],
     );
     // Live updates: patch already-loaded rows in place. A full source reset
     // would evict the loaded window and re-fetch it (the flicker this grid had
@@ -2315,13 +2325,13 @@ function RenovationGridInner(
             rows.push(row);
         }
         onLoadedRowsChangeRef.current?.(rows);
-        // InfinityScrollPlugin owns `source`, so the tree plugin's source
-        // watcher never sees a replacement chunk. Project explicitly once per
-        // distinct window; the guard stops the resulting re-render looping.
-        const firstId = rows[0]?.__id ?? "";
-        if (treeRefreshedRef.current !== firstId) {
-            treeRefreshedRef.current = firstId;
-            void refreshTreeRef.current?.();
+        // `expandAll` in the config runs before any remote root exists, so it
+        // cannot expand what has not loaded yet. Expand once the first root
+        // page lands; the flag keeps later chunk reports from re-expanding
+        // branches the user has collapsed by hand.
+        if (rows.length > 0 && showNestedRowsRef.current && !treeExpandedRef.current) {
+            treeExpandedRef.current = true;
+            expandTreeRef.current?.();
         }
         return rows.length;
     }, [gridAdapter]);
@@ -2591,15 +2601,18 @@ function RenovationGridInner(
     }, [getLoadedRows]);
 
     // The visible number is the sequential ordinal in the filtered scope
-    // (1-based); the grid index is that number minus one, and the plugin maps
-    // it to the owning chunk (loading it on demand). The shared jump helper
-    // retries until the viewport actually lands.
+    // (1-based). With a remote tree, SOURCE indexes interleave aggregate roots
+    // and their details, so the workspace resolves «№» → source index on the
+    // server; the shared jump helper then loads the owning branch on demand.
     const scrollToPlanPosition = useCallback(
         (position: number): Promise<void> => {
-            jumpToRow(Math.max(0, position - 1));
+            void (async () => {
+                const target = locatePosition ? await locatePosition(position) : position - 1;
+                if (target !== null) jumpToRow(Math.max(0, target));
+            })();
             return Promise.resolve();
         },
-        [jumpToRow],
+        [jumpToRow, locatePosition],
     );
 
     const applyGridRange = useCallback(
@@ -3241,24 +3254,38 @@ function RenovationGridInner(
         };
     }, [endLevelResize, endResize]);
 
-    const refreshTree = useCallback(async () => {
+    const getTreePlugin = useCallback(async (): Promise<TreeDataPlugin | null> => {
         const grid = gridRef.current;
-        if (!grid) return;
+        if (!grid) return null;
         const plugins = await grid.getPlugins();
-        const tree = plugins.find(
-            (plugin): plugin is TreeDataPlugin => plugin instanceof TreeDataPlugin,
+        return (
+            plugins.find((plugin): plugin is TreeDataPlugin => plugin instanceof TreeDataPlugin) ??
+            null
         );
-        if (!tree) return;
-        // The manual projection (InfinityScrollPlugin owns `source`) does not
-        // apply `expandAll` from the config; do it once, then preserve the
-        // user's collapsed groups across later chunk refreshes.
-        if (!treeExpandedRef.current) {
-            treeExpandedRef.current = true;
-            tree.expandAll();
-        }
-        await tree.updateTree("rgRow");
     }, []);
-    refreshTreeRef.current = refreshTree;
+
+    // With native remote loading there is no manual projection to redo — a
+    // refresh asks the remote controller to re-read both branches.
+    const refreshTree = useCallback(async () => {
+        const tree = await getTreePlugin();
+        await tree?.remote?.refresh();
+    }, [getTreePlugin]);
+
+    /** Expand or collapse all aggregate branches (the toolbar view switch). */
+    const setNestedRowsVisible = useCallback(
+        (visible: boolean) => {
+            treeExpandedRef.current = visible;
+            void (async () => {
+                const tree = await getTreePlugin();
+                if (!tree) return;
+                if (visible) tree.expandAll();
+                else tree.collapseAll();
+                await gridRef.current?.refresh("rgRow");
+            })();
+        },
+        [getTreePlugin],
+    );
+    expandTreeRef.current = () => void setNestedRowsVisible(true);
 
     useImperativeHandle(
         forwardedRef,
@@ -3269,6 +3296,7 @@ function RenovationGridInner(
             getVisibleRowIds,
             getLoadedRows,
             refreshTree,
+            setNestedRowsVisible,
             scrollToPosition: scrollToPlanPosition,
             scrollToColumn: scrollToPlanColumn,
             resetColumnWidths: resetWidths,
@@ -3283,6 +3311,7 @@ function RenovationGridInner(
             resetWidths,
             scrollToPlanColumn,
             scrollToPlanPosition,
+            setNestedRowsVisible,
         ],
     );
 
@@ -4073,11 +4102,10 @@ function RenovationGridInner(
                     ref={gridRef}
                     className="renovation-grid"
                     columns={columns}
-                    // The plugin owns `source` (a sparse array of `total` slots
-                    // filled chunk by chunk); `infinityScroll` is its config.
-                    plugins={[InfinityScrollPlugin, TreeDataPlugin]}
-                    tree={PLAN_TREE_CONFIG}
-                    infinityScroll={infinityScroll}
+                    // TreeDataPlugin owns `source` (aggregate roots + their
+                    // detail children), loaded through `tree.remote`.
+                    plugins={[TreeDataPlugin]}
+                    tree={treeConfig}
                     // Commit a typed value when focus leaves the cell, not just
                     // on Enter/Tab — same contract as the shared DataGrid.
                     applyOnClose

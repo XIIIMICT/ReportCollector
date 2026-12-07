@@ -12,8 +12,14 @@ Sections: [System diagram](#system-diagram) · [Services and compose profiles](#
   only preceding filters; all active filters combine with AND for rows/totals.
 - Renovation sends header constraints, date zones and facet search in JSON to
   `POST /plan/rows/query`, `/plan/summary/query` and `/plan/facets/query`.
-  Ordered plan-column sorting is sent in the same rows/export JSON contract;
-  PostgreSQL orders the complete filtered scope before the virtualized window.
+  The plan grid's native remote tree reads its two branches through
+  `POST /plan/tree/roots/query` (aggregate groups) and
+  `POST /plan/tree/children/query` (one group's matching details); both carry
+  the same header filters/sorting so an aggregate never appears with only part
+  of its group. `POST /plan/tree/locate?position=` maps a plan «№» to a tree
+  source index for jumps. Ordered plan-column sorting is sent in the same
+  rows/export JSON contract; PostgreSQL orders the complete filtered scope
+  before the virtualized window.
   Toolbar scope stays in the URL. Legacy GET reads remain available without
   header constraints; a `filters` query parameter is rejected with 422.
 - Shared `DataGrid` suppresses index-based merges whenever filtering or sorting

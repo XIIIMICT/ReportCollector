@@ -33,7 +33,8 @@ describe("renovation workspace view helpers", () => {
                 sorting: [{ column: "c", direction: "asc" }] as typeof emptyScope.sorting,
             }),
         ).not.toBe(base);
-        expect(renovationGridScopeKey({ ...emptyScope, showNestedRows: false })).not.toBe(base);
+        // «Просмотр вложенных строк» is a VIEW toggle, not part of the scope:
+        // it expands/collapses branches instead of reloading the root query.
     });
 
     test("validationColumn extracts the Russian column name from either message form", () => {

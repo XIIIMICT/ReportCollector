@@ -275,6 +275,49 @@ class RenovationPlanQuery(BaseModel):
     search_max: float | None = None
 
 
+class RenovationTreeQuery(BaseModel):
+    """
+    One branch of the plan's remote tree.
+
+    `parent_id` is null for ROOTS (the virtual aggregate groups) and is a group
+    key for CHILDREN (that group's detail rows). Both branches carry the same
+    header filters/sorting: a group exists only while at least one of its
+    details matches, and its children are exactly the matching details.
+    """
+
+    parent_id: str | None = None
+    offset: int = Field(default=0, ge=0)
+    limit: int = Field(default=100, ge=1, le=1000)
+    filters: list[RenovationColumnFilter] = Field(default_factory=list, max_length=256)
+    sorting: list[RenovationSortColumn] = Field(default_factory=list, max_length=256)
+    tz: str | None = None
+
+
+class RenovationTreeRootsRead(BaseModel):
+    """A page of virtual aggregate rows (tree roots) plus the group count."""
+
+    rows: list[RenovationAggregateRowRead]
+    total: int
+
+
+class RenovationTreeChildrenRead(BaseModel):
+    """A page of one group's detail rows (tree children) plus their count."""
+
+    rows: list[RenovationPlanRowRead]
+    total: int
+
+
+class RenovationTreeLocationRead(BaseModel):
+    """Where a plan row number sits in the expanded tree's source indices."""
+
+    rootIndex: int
+    childIndex: int
+    groupKey: str | None = None
+    # Index of the detail row in the fully expanded source: roots first, each
+    # followed by its children. Collapsed trees use `rootIndex` instead.
+    sourceIndex: int
+
+
 class RenovationRowAddRequest(BaseModel):
     """A new working-plan row (the asset is the only required field)."""
 

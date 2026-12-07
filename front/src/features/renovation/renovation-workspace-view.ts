@@ -21,15 +21,12 @@ export function renovationGridScopeKey(params: {
     asset: string | null;
     filters: ColumnFilter[];
     sorting: RenovationSortColumn[];
-    /** Whether detail rows load under their aggregate (the toolbar switch). */
-    showNestedRows?: boolean;
 }): string {
     return JSON.stringify([
         params.planId ?? "working",
         params.asset ?? "",
         params.filters,
         params.sorting,
-        params.showNestedRows ?? true,
     ]);
 }
 
@@ -51,6 +48,8 @@ export function toRenovationGridRow(
         ...row.values,
         work_or_repair_code: row.renovationId,
         id: row.id,
+        // tree.remote validates every child row for a boolean child marker.
+        hasChildren: false,
         position: row.position,
         revision: row.revision,
         createdAt: row.createdAt,
