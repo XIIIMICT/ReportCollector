@@ -57,6 +57,31 @@ export async function getRenovationAggregateRows(
     return requestJson(`/api/renovation/plan/aggregate-rows${query}`);
 }
 
+/** One page of whole-plan group keys plus the total (cheap, index-only). */
+export type RenovationAggregateKeys = {
+    keys: string[];
+    total: number;
+};
+
+export async function getRenovationAggregateKeys(
+    planId: string | undefined,
+    offset: number,
+    limit: number,
+): Promise<RenovationAggregateKeys> {
+    const params = new URLSearchParams({ offset: String(offset), limit: String(limit) });
+    if (planId) params.set("plan_id", planId);
+    return requestJson(`/api/renovation/plan/aggregate-keys?${params.toString()}`);
+}
+
+/** Aggregate values for one chunk of keys (not for the whole plan). */
+export async function getRenovationAggregateValues(
+    keys: string[],
+    planId?: string,
+): Promise<RenovationAggregateRow[]> {
+    if (keys.length === 0) return [];
+    return requestWrite("/api/renovation/plan/aggregate-values", "POST", { keys, plan_id: planId });
+}
+
 export async function getRenovationMeta(): Promise<RenovationMeta> {
     return requestJson("/api/renovation/meta");
 }

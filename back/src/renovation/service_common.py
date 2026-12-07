@@ -209,6 +209,15 @@ def plan_row_group_key(
     return "\u0001".join((process_position or "", inventory_number or "", work_category_id or ""))
 
 
+def parse_plan_group_key(key: str) -> tuple[str | None, str | None, str | None]:
+    """Split a composite group key back into its three (nullable) parts."""
+    parts = key.split("\u0001")
+    if len(parts) != 3:
+        msg = "Некорректный ключ группы."
+        raise ValueError(msg)
+    return (parts[0] or None, parts[1] or None, parts[2] or None)
+
+
 def _plan_row_read(
     row: RenovationPlanRow,
     asset: RAsset | None,

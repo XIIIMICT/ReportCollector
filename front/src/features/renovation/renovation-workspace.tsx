@@ -24,7 +24,6 @@ import {
     addRenovationRow,
     approveRenovationPlan,
     deleteRenovationRow,
-    getRenovationAggregateRows,
     getRenovationDiff,
     getRenovationMeta,
     getRenovationPlanRows,
@@ -51,7 +50,12 @@ import {
     type RenovationSortColumn,
     type RenovationUndoResult,
 } from "@/shared/api/renovation";
-import type { RenovationAggregateRow } from "@/shared/api/renovation-plan-api";
+import {
+    getRenovationAggregateKeys,
+    getRenovationAggregateValues,
+    type RenovationAggregateKeys,
+    type RenovationAggregateRow,
+} from "@/shared/api/renovation-plan-api";
 import {
     isProjectAdmin,
     ReportCollectorApiError,
@@ -185,6 +189,26 @@ export type RenovationWorkspaceProps = {
 };
 
 const WORKING_VERSION_ID = "__working";
+
+/** Virtual aggregate read model → a read-only tree-parent grid row. */
+function aggregateGridRow(aggregate: RenovationAggregateRow): RenovationGridRow {
+    const id = `aggregate:${aggregate.groupKey}`;
+    return {
+        ...aggregate.values,
+        id,
+        parentId: null,
+        __id: id,
+        __aggregate: true,
+        __position: 0,
+        __assetId: null,
+        __assetName: String(aggregate.values["col_002"] ?? ""),
+        __renovationId: null,
+        __rowState: "unchanged",
+        __changedFields: [],
+        __missingComponents: [],
+        __invalidFields: [],
+    } as RenovationGridRow;
+}
 
 export function RenovationWorkspace({
     currentUser,
@@ -434,8 +458,11 @@ export function RenovationWorkspace({
     const [planTotals, setPlanTotals] = useState<{ total: number; totalAll: number | null } | null>(
         null,
     );
-    const { data: aggregates } = useAsyncData<RenovationAggregateRow[]>(
-        () => getRenovationAggregateRows(viewPlanId ?? undefined),
+    // Only the TOTAL of whole-plan groups is needed for the status bar. Fetching
+    // one key page is index-only; the ~200 value expressions are deferred to the
+    // chunk loader, which asks for values only for the keys it renders.
+    const { data: aggregateKeys } = useAsyncData<RenovationAggregateKeys>(
+        () => getRenovationAggregateKeys(viewPlanId ?? undefined, 0, 1),
         [reloadKey, viewPlanId],
     );
     // The server only counts detail rows; the status bar counts what the grid
@@ -443,7 +470,7 @@ export function RenovationWorkspace({
     // cannot disagree with the facet that produced it.
     const planTotalsFromPage = useCallback(
         (page: { total: number; totalAll?: number | null }) => {
-            const aggregateCount = aggregates?.length ?? 0;
+            const aggregateCount = aggregateKeys?.total ?? 0;
             const keepDetails = rowTypeFilter === null || rowTypeFilter.values.includes("Обычная");
             const keepAggregates =
                 rowTypeFilter === null || rowTypeFilter.values.includes("Агрегирующая");
@@ -452,7 +479,7 @@ export function RenovationWorkspace({
                 totalAll: (page.totalAll ?? page.total) + aggregateCount,
             };
         },
-        [aggregates, rowTypeFilter],
+        [aggregateKeys, rowTypeFilter],
     );
     // Highest column number in the form («Предприятие» is 1). The strip numbers
     // are FIXED (the workbook ordinal shifted by one), unlike the sequential row
@@ -680,6 +707,35 @@ export function RenovationWorkspace({
             limit: number,
         ): Promise<{ rows: RenovationGridRow[]; total: number }> => {
             const requestedScope = scopeKeyRef.current;
+            const keepAggregates =
+                rowTypeFilter === null || rowTypeFilter.values.includes("Агрегирующая");
+            const keepDetails = rowTypeFilter === null || rowTypeFilter.values.includes("Обычная");
+
+            // Aggregates only: page the cheap KEYS endpoint (no detail window, no
+            // whole-plan value expressions), then fetch values for this chunk.
+            if (!keepDetails) {
+                const keyPage = await getRenovationAggregateKeys(
+                    viewPlanId ?? undefined,
+                    offset,
+                    limit,
+                );
+                if (scopeKeyRef.current !== requestedScope) return { rows: [], total: 0 };
+                if (keyPage.keys.length === 0) return { rows: [], total: keyPage.total };
+                const values = await getRenovationAggregateValues(
+                    keyPage.keys,
+                    viewPlanId ?? undefined,
+                );
+                if (scopeKeyRef.current !== requestedScope) return { rows: [], total: 0 };
+                const byKey = new Map(values.map((item) => [item.groupKey, item]));
+                return {
+                    rows: keyPage.keys.flatMap((key) => {
+                        const aggregate = byKey.get(key);
+                        return aggregate ? [aggregateGridRow(aggregate)] : [];
+                    }),
+                    total: keyPage.total,
+                };
+            }
+
             let page;
             try {
                 page = await getRenovationPlanRows(
@@ -696,40 +752,32 @@ export function RenovationWorkspace({
             }
             if (scopeKeyRef.current !== requestedScope) return { rows: [], total: 0 };
             const diffByRowId = diffByRowIdRef.current;
-            const byGroup = new Map((aggregates ?? []).map((item) => [item.groupKey, item]));
-            const inserted = new Set<string>();
             const rows: RenovationGridRow[] = [];
-            const keepAggregates =
-                rowTypeFilter === null || rowTypeFilter.values.includes("Агрегирующая");
-            const keepDetails = rowTypeFilter === null || rowTypeFilter.values.includes("Обычная");
+            const groupKeys = keepAggregates
+                ? [
+                      ...new Set(
+                          page.rows
+                              .map((row) => row.groupKey)
+                              .filter((key): key is string => Boolean(key)),
+                      ),
+                  ]
+                : [];
+            const byGroup = new Map<string, RenovationAggregateRow>();
+            if (groupKeys.length > 0) {
+                const values = await getRenovationAggregateValues(
+                    groupKeys,
+                    viewPlanId ?? undefined,
+                );
+                if (scopeKeyRef.current !== requestedScope) return { rows: [], total: 0 };
+                for (const item of values) byGroup.set(item.groupKey, item);
+            }
+            const inserted = new Set<string>();
             const addAggregate = (key: string) => {
                 const aggregate = byGroup.get(key);
                 if (!aggregate || inserted.has(key)) return;
                 inserted.add(key);
-                const parentId = `aggregate:${key}`;
-                rows.push({
-                    ...aggregate.values,
-                    id: parentId,
-                    parentId: null,
-                    __id: parentId,
-                    __aggregate: true,
-                    __position: 0,
-                    __assetId: null,
-                    __assetName: String(aggregate.values["col_002"] ?? ""),
-                    __renovationId: null,
-                    __rowState: "unchanged",
-                    __changedFields: [],
-                    __missingComponents: [],
-                    __invalidFields: [],
-                } as RenovationGridRow);
+                rows.push(aggregateGridRow(aggregate));
             };
-            if (!keepDetails) {
-                // Filtering to aggregates only: the server still returns detail
-                // windows (it cannot see the virtual column), so show just the
-                // synthesized rows once, not one copy per chunk.
-                if (offset === 0) for (const key of byGroup.keys()) addAggregate(key);
-                return { rows, total: byGroup.size };
-            }
             for (const row of page.rows) {
                 const key = row.groupKey;
                 if (keepAggregates && key) addAggregate(key);
@@ -743,7 +791,6 @@ export function RenovationWorkspace({
         [
             activeColumnFilters,
             activeSorting,
-            aggregates,
             assetFilter,
             discardInvalidPlanColumn,
             discardInvalidPlanQuery,
