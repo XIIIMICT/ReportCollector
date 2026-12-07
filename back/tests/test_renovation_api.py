@@ -724,7 +724,7 @@ async def test_aggregate_duration_is_date_span_not_sum(db_session: AsyncSession)
 
 
 async def test_aggregate_text_values_are_deterministically_ordered(db_session: AsyncSession) -> None:
-    """Repeated reads of one group return the same comma-joined labels."""
+    """Repeated reads of one group return the same «, »-joined labels."""
     rows = list((await db_session.exec(select(RenovationPlanRow).order_by(col(RenovationPlanRow.position)))).all())
     assert len(rows) >= 2
     first, second = rows[0], rows[1]
@@ -738,7 +738,7 @@ async def test_aggregate_text_values_are_deterministically_ordered(db_session: A
     for _ in range(3):
         groups = await read_plan_aggregates(db_session, assets, plan_id=plan.id)
         group = next(item for item in groups if item.count == 2)
-        assert group.values["work_description"] == "А,Б"
+        assert group.values["work_description"] == "А, Б"
 
 
 async def test_aggregate_non_span_dates_are_iso_not_list_reprs(db_session: AsyncSession) -> None:

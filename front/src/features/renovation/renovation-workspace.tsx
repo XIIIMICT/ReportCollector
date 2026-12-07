@@ -1,6 +1,6 @@
 "use client";
 
-import { toast } from "@heroui/react";
+import { Switch, toast } from "@heroui/react";
 import { CheckCircle, Send, Upload } from "iconoir-react";
 import {
     createElement,
@@ -267,13 +267,14 @@ export function RenovationWorkspace({
     );
     // Flat filter list for the rows API; a column with nothing kept selects
     // nothing, which the server treats as "no rows" (never "all").
-    // «Тип строки» is a VIRTUAL column: the server can only see detail rows, so
-    // its filter is applied when aggregate rows are inserted into a chunk (below)
-    // and never sent as a SQL predicate.
-    const rowTypeFilter = useMemo(() => columnFilters["__row_type"] ?? null, [columnFilters]);
+    // Whether detail rows are shown is a VIEW toggle, not a column filter: the
+    // toolbar switch decides it and every other column filter stays independent.
+    const [showNestedRows, setShowNestedRows] = useState(true);
     const activeColumnFilters = useMemo(
         () =>
             Object.entries(columnFilters)
+                // A filter saved before the switch replaced the funnel would
+                // otherwise still constrain the server query.
                 .filter(([column]) => column !== "__row_type")
                 .map(([column, filter]) => ({
                     column,
@@ -466,20 +467,17 @@ export function RenovationWorkspace({
         [reloadKey, viewPlanId],
     );
     // The server only counts detail rows; the status bar counts what the grid
-    // actually shows. Keep both counters in one place so the row-type filter
-    // cannot disagree with the facet that produced it.
+    // actually shows. Keep both counters in one place so the nested-rows switch
+    // cannot disagree with the rows the loader returns.
     const planTotalsFromPage = useCallback(
         (page: { total: number; totalAll?: number | null }) => {
             const aggregateCount = aggregateKeys?.total ?? 0;
-            const keepDetails = rowTypeFilter === null || rowTypeFilter.values.includes("Обычная");
-            const keepAggregates =
-                rowTypeFilter === null || rowTypeFilter.values.includes("Агрегирующая");
             return {
-                total: (keepDetails ? page.total : 0) + (keepAggregates ? aggregateCount : 0),
+                total: (showNestedRows ? page.total : 0) + aggregateCount,
                 totalAll: (page.totalAll ?? page.total) + aggregateCount,
             };
         },
-        [aggregateKeys, rowTypeFilter],
+        [aggregateKeys, showNestedRows],
     );
     // Highest column number in the form («Предприятие» is 1). The strip numbers
     // are FIXED (the workbook ordinal shifted by one), unlike the sequential row
@@ -676,23 +674,13 @@ export function RenovationWorkspace({
             renovationGridScopeKey({
                 planId: viewPlanId,
                 asset: assetFilter,
-                filters: [
-                    ...activeColumnFilters,
-                    // The virtual column is filtered in `loadRows`, but it must
-                    // still change the scope so the grid reloads from chunk 0.
-                    ...(rowTypeFilter
-                        ? [
-                              {
-                                  column: "__row_type",
-                                  values: rowTypeFilter.values,
-                                  includeNulls: rowTypeFilter.includeNulls,
-                              },
-                          ]
-                        : []),
-                ],
+                filters: activeColumnFilters,
                 sorting: activeSorting,
+                // The nested-rows switch changes the loader's output shape, so
+                // toggling it must reload from chunk 0 like a scope change.
+                showNestedRows,
             }),
-        [activeColumnFilters, activeSorting, assetFilter, rowTypeFilter, viewPlanId],
+        [activeColumnFilters, activeSorting, assetFilter, showNestedRows, viewPlanId],
     );
     const scopeKeyRef = useRef(scopeKey);
     scopeKeyRef.current = scopeKey;
@@ -707,11 +695,11 @@ export function RenovationWorkspace({
             limit: number,
         ): Promise<{ rows: RenovationGridRow[]; total: number }> => {
             const requestedScope = scopeKeyRef.current;
-            const keepAggregates =
-                rowTypeFilter === null || rowTypeFilter.values.includes("Агрегирующая");
-            const keepDetails = rowTypeFilter === null || rowTypeFilter.values.includes("Обычная");
+            // The switch hides ONLY detail rows; aggregate rows are always shown.
+            const keepAggregates = true;
+            const keepDetails = showNestedRows;
 
-            // Aggregates only: page the cheap KEYS endpoint (no detail window, no
+            // Nested rows off: page the cheap KEYS endpoint (no detail window, no
             // whole-plan value expressions), then fetch values for this chunk.
             if (!keepDetails) {
                 const keyPage = await getRenovationAggregateKeys(
@@ -794,7 +782,7 @@ export function RenovationWorkspace({
             assetFilter,
             discardInvalidPlanColumn,
             discardInvalidPlanQuery,
-            rowTypeFilter,
+            showNestedRows,
             viewPlanId,
         ],
     );
@@ -1811,6 +1799,22 @@ export function RenovationWorkspace({
         </ToolbarFilters>
     );
 
+    // «Просмотр вложенных строк»: a view toggle, not a column filter. On it
+    // (the default) every aggregate loads with its detail rows; off shows only
+    // the aggregate rows. Mirrors the «Настройка акциза» switch in КППК.
+    const nestedRowsSwitch = (
+        <ToolbarFilters placement="inline" visible={isPlanSection}>
+            <Switch isSelected={showNestedRows} onChange={setShowNestedRows}>
+                <Switch.Content>
+                    <Switch.Control>
+                        <Switch.Thumb />
+                    </Switch.Control>
+                    Просмотр вложенных строк
+                </Switch.Content>
+            </Switch>
+        </ToolbarFilters>
+    );
+
     // Form tabs — the same strip as «Сырьё», right after the version and block
     // selectors. Only a multi-section user (an admin) gets a strip; the empty
     // wrapper still absorbs the free width so the view strip stays on the right.
@@ -1834,6 +1838,7 @@ export function RenovationWorkspace({
         <div className="table-toolbar">
             {versionPicker}
             {blockFilterSelect}
+            {nestedRowsSwitch}
             {sectionTabsStrip}
             <ViewStrip
                 headerPinned={headerPinned}

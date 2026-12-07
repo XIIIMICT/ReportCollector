@@ -21,12 +21,15 @@ export function renovationGridScopeKey(params: {
     asset: string | null;
     filters: ColumnFilter[];
     sorting: RenovationSortColumn[];
+    /** Whether detail rows load under their aggregate (the toolbar switch). */
+    showNestedRows?: boolean;
 }): string {
     return JSON.stringify([
         params.planId ?? "working",
         params.asset ?? "",
         params.filters,
         params.sorting,
+        params.showNestedRows ?? true,
     ]);
 }
 
