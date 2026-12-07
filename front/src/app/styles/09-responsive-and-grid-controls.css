@@ -131,6 +131,48 @@
     border-color: transparent !important;
 }
 
+/* The users' email cell editor is a plain Input with a suggestions popover
+   underneath it. Strip the ComboBox's field chrome (border, shadow, padding,
+   focus fill) so the cell reads as an ordinary text field; the popover stays a
+   normal HeroUI panel because it is portaled out of the cell. */
+.grid-user-editor,
+.grid-user-editor__group,
+.grid-user-editor__input {
+    width: 100% !important;
+    height: 100% !important;
+    min-height: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+}
+.grid-user-editor {
+    gap: 0;
+}
+.grid-user-editor__group {
+    display: flex;
+    align-items: center;
+}
+.grid-user-editor__input,
+.grid-user-editor__input:focus,
+.grid-user-editor__input[data-focused="true"],
+.grid-user-editor__input[data-hovered="true"] {
+    padding: 0 6px !important;
+    font: inherit;
+    color: inherit;
+}
+/* Keep the trigger in the DOM as the popover's anchor, but hide its chevron —
+   the cell must look like a text field, not a form control. */
+.grid-user-editor__trigger,
+.grid-user-editor__trigger [data-slot="combo-box-trigger-default-icon"] {
+    opacity: 0 !important;
+    pointer-events: none !important;
+}
+.grid-user-editor__popover {
+    max-height: 20rem;
+    overflow-y: auto;
+}
+
 .profile-pill__avatar {
     flex: 0 0 auto;
 }
