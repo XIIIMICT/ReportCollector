@@ -887,12 +887,6 @@ export function RenovationWorkspace({
         resetColumnWidths: () => void;
         resetFiltersSorting: () => void;
     }>({ resetColumnWidths: () => {}, resetFiltersSorting: () => {} });
-    // The users dictionary creates records through a modal (role-dependent
-    // fields) — the section delegates the action up like delete/export.
-    const [dictUserCreateState, setDictUserCreateState] = useState<{
-        canCreate: boolean;
-        onCreate: () => void;
-    }>({ canCreate: false, onCreate: () => {} });
     // Display toggles of the project's grids (rendered in the view strip): one
     // pair for the plan and the dictionaries, remembered between sessions —
     // the same mechanism as every other project (`useViewState`).
@@ -1956,14 +1950,6 @@ export function RenovationWorkspace({
             onPress: () => setExportDialogOpen(true),
             onCancel: dictExportState.cancel,
         }),
-        ...(dictUserCreateState.canCreate
-            ? buildAddRowAction({
-                  show: true,
-                  label: "Добавить пользователя",
-                  disabled: isFullscreenPending,
-                  onAdd: dictUserCreateState.onCreate,
-              })
-            : []),
         ...buildReplaceAction({
             show: dictReplaceState.canReplace || dictReplaceState.blockedReason !== null,
             disabled: !dictReplaceState.canReplace || isFullscreenPending,
@@ -2182,7 +2168,6 @@ export function RenovationWorkspace({
                             onReplaceState={setDictReplaceState}
                             onExportState={setDictExportState}
                             onResetState={setDictResetState}
-                            onUserCreateState={setDictUserCreateState}
                             headerPinned={headerPinned}
                             showServiceColumns={showServiceColumns}
                             onShowServiceColumnsChange={setShowServiceColumns}

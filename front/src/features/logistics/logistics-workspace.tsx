@@ -32,7 +32,6 @@ import { useMediaQuery } from "@/shared/hooks/use-media-query";
 import { ActionBar, type ActionItem } from "@/shared/ui/action-bar";
 import {
     NO_ROW_SELECTED_REASON,
-    buildAddRowAction,
     buildClipboardActions,
     buildDeleteAction,
     buildExportAction,
@@ -231,10 +230,6 @@ export function LogisticsWorkspace({
         blockedReason: string | null;
         onDelete: () => void;
     }>({ canDelete: false, blockedReason: null, onDelete: () => {} });
-    const [userCreateState, setUserCreateState] = useState<{
-        canCreate: boolean;
-        onCreate: () => void;
-    }>({ canCreate: false, onCreate: () => {} });
     const { data: authConfig } = useAsyncData<AuthConfig | null>(getAuthConfig, []);
     const keycloakEnabled = authConfig?.keycloakEnabled === true;
     const {
@@ -350,14 +345,6 @@ export function LogisticsWorkspace({
             onUndo: undoActions.onUndo,
             onRedo: undoActions.onRedo,
         }),
-        ...(isUsersTab
-            ? buildAddRowAction({
-                  show: userCreateState.canCreate,
-                  label: "Добавить пользователя",
-                  disabled: isFullscreenPending,
-                  onAdd: userCreateState.onCreate,
-              })
-            : []),
         ...(isUsersTab || isRatesTab
             ? buildDeleteAction({
                   show: true,
@@ -559,7 +546,6 @@ export function LogisticsWorkspace({
                             onClipboardStateChange={handleClipboardState}
                             onResetState={setGridResetState}
                             onDeleteState={setDeleteState}
-                            onUserCreateState={setUserCreateState}
                             onExportState={setExportState}
                             onUndoStateChange={setUndoActions}
                             onRoomChange={setSectionRoom}

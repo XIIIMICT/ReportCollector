@@ -68,8 +68,21 @@ describe("section policy", () => {
         // The shared rule: export is available to every member, dictionaries
         // included — the member reads the same rows the export renders.
         expect(exportAvailableFor("kppkUsers", false)).toBe(true);
-        expect(sectionPolicy("kppkUsers").rowOps).toBe("dialog");
         expect(sectionPolicy("kppkRealizationPlan").rowOps).toBe("none");
         expect(sectionPolicy("kppkRealizationFact").rowOps).toBe("none");
+    });
+
+    test("users dictionaries create through the trailing placeholder row", () => {
+        // Every users dictionary uses the same creation affordance as the
+        // other admin dictionaries — no separate «Добавить пользователя» dialog.
+        for (const section of [
+            "users",
+            "renovationUsers",
+            "kppkUsers",
+            "logisticsUsers",
+            "mappingsUsers",
+        ] as const) {
+            expect(sectionPolicy(section).rowOps).toBe("placeholder");
+        }
     });
 });

@@ -32,8 +32,16 @@ export function isCellReadOnly(
         // rejects it anyway — but the user must not be led into the error).
         (row.lockedCells?.includes(descriptor.key) ?? false) ||
         descriptor.readOnly === true ||
+        // Creation fields live only in the trailing placeholder row. Existing
+        // rows keep their immutable identity fields.
+        (descriptor.placeholderOnly === true && row.isPlaceholder !== true) ||
+        (descriptor.placeholderReadOnly === true && row.isPlaceholder === true) ||
+        // A suggested user's ФИО is derived from the picker and cannot be
+        // retyped; a custom email leaves it editable (and optional).
+        (descriptor.key === "fullname" && row.fullnameLocked === true) ||
         (context.keycloakEnabled &&
             (section === "users" || section === "kppkUsers") &&
+            !(row.isPlaceholder === true && descriptor.placeholderOnly === true) &&
             (descriptor.key === "email" || descriptor.key === "fullname")) ||
         (descriptor.key === "resetPassword" && row.resetPassword === true)
     );

@@ -212,6 +212,8 @@ export type CreateDictionaryPayload = {
     assetNames?: string[];
     isActive?: boolean;
     resetPassword?: boolean;
+    /** Set when the email was typed by hand rather than picked from suggestions. */
+    emailCustom?: boolean;
 };
 
 export async function createDictionaryRecord(

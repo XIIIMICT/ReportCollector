@@ -54,6 +54,13 @@ export type GridEnterNavigationInput<TRow> = {
     globalRange: (range: RangeArea, viewportType?: string) => RangeArea;
     /** Every column, including the pinned ones. */
     columnCount: number;
+    /**
+     * Open the target cell's own editor after a suppressed rightward move.
+     * Without this, suppressing `focusNext()` leaves RevoGrid's built-in text
+     * editor mounted on the new cell, so a dictionary cell shows a stale text
+     * input instead of its SmartSelect. Called once the range has advanced.
+     */
+    openTargetEditor?: (cell: { x: number; y: number }) => void;
     /** Use when the grid keeps only a sparse loaded set of rows. */
     getSourceRows?: () => Promise<TRow[]>;
 };
@@ -69,6 +76,7 @@ export function useGridEnterNavigation<TRow>({
     shouldMoveRightForPick,
     globalRange,
     columnCount,
+    openTargetEditor,
     getSourceRows,
 }: GridEnterNavigationInput<TRow>) {
     const enterMarkRef = useRef(false);
@@ -81,6 +89,7 @@ export function useGridEnterNavigation<TRow>({
         shouldMoveRightForPick,
         globalRange,
         columnCount,
+        openTargetEditor,
         getSourceRows,
     });
     inputRef.current = {
@@ -92,6 +101,7 @@ export function useGridEnterNavigation<TRow>({
         shouldMoveRightForPick,
         globalRange,
         columnCount,
+        openTargetEditor,
         getSourceRows,
     };
 
@@ -182,6 +192,25 @@ export function useGridEnterNavigation<TRow>({
                 const next = { x: nextX, y: range.y };
                 await input.applyGridRange(next, next);
                 input.updateSelectionRange({ x: next.x, y: next.y, x1: next.x, y1: next.y });
+
+                // `preventFocus` stops RevoGrid from closing the source editor.
+                // Replay its own Escape cancel path on the overlay: that clears
+                // the editor's `currentEditor` so it does not render the old
+                // cell's text on the target cell when the next editor opens.
+                const overlay = gridRef.current?.querySelector("revogr-overlay-selection");
+                if (overlay) {
+                    const EventCtor =
+                        overlay.ownerDocument.defaultView?.KeyboardEvent ?? KeyboardEvent;
+                    overlay.dispatchEvent(
+                        new EventCtor("keydown", {
+                            key: "Escape",
+                            code: "Escape",
+                            bubbles: true,
+                            composed: true,
+                        }),
+                    );
+                }
+                input.openTargetEditor?.(next);
             })();
         };
 

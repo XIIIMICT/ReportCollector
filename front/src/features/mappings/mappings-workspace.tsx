@@ -34,7 +34,6 @@ import { useApplySavedThemeOnMount } from "@/shared/hooks/use-apply-saved-theme"
 import { ActionBar, type ActionItem } from "@/shared/ui/action-bar";
 import {
     NO_ROW_SELECTED_REASON,
-    buildAddRowAction,
     buildClipboardActions,
     buildDeleteAction,
     buildExportAction,
@@ -199,10 +198,6 @@ export function MappingsWorkspace({
         blockedReason: string | null;
         onDelete: () => void;
     }>({ canDelete: false, blockedReason: null, onDelete: () => {} });
-    const [userCreateState, setUserCreateState] = useState<{
-        canCreate: boolean;
-        onCreate: () => void;
-    }>({ canCreate: false, onCreate: () => {} });
     const {
         headerPinned,
         rowHeight,
@@ -285,12 +280,6 @@ export function MappingsWorkspace({
             canRedo: undoActions.canRedo,
             onUndo: undoActions.onUndo,
             onRedo: undoActions.onRedo,
-        }),
-        ...buildAddRowAction({
-            show: isUsersTab,
-            label: "Добавить пользователя",
-            disabled: isFullscreenPending || !userCreateState.canCreate,
-            onAdd: userCreateState.onCreate,
         }),
         ...buildDeleteAction({
             show: isEditableMappingTab || isUsersTab,
@@ -418,7 +407,6 @@ export function MappingsWorkspace({
                             onResetState={setGridResetState}
                             onUndoStateChange={setUndoActions}
                             onDeleteState={setDeleteState}
-                            onUserCreateState={setUserCreateState}
                             onExportState={setExportState}
                             onRoomChange={setSectionRoom}
                         />

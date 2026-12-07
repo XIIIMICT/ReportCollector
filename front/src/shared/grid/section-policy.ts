@@ -44,7 +44,7 @@ export type ExportMode = "member" | "admin" | "none";
 export type RowOpsMode =
     /** the trailing «+» placeholder row creates a record */
     | "placeholder"
-    /** records are created through a dialog (users) */
+    /** records are created through an explicit action outside the grid */
     | "dialog"
     /** rows are added through the plan's «Добавить строку» dialog */
     | "plan"
@@ -115,18 +115,18 @@ const SECTION_POLICIES: Record<PolicySectionId, SectionPolicy> = {
     rawMaterials: DICTIONARY,
     assets: DICTIONARY,
     deliveryBases: DICTIONARY,
-    users: { ...DICTIONARY, rowOps: "dialog" },
+    users: DICTIONARY,
     // ── «Ремонт» ─────────────────────────────────────────────────────────
     renovationPlan: PLAN,
     renovationAssets: DICTIONARY,
-    renovationUsers: { ...DICTIONARY, rowOps: "dialog" },
+    renovationUsers: DICTIONARY,
     // ── «КППК» ───────────────────────────────────────────────────────────
     // Admin-edited source-copy dictionaries: every member reads, exports, and
     // collaborates; undo mirrors the edit rule (a member has no edits to undo).
     kppkPositions: DICTIONARY,
     kppkRaws: DICTIONARY,
     kppkOrgs: DICTIONARY,
-    kppkUsers: { ...DICTIONARY, rowOps: "dialog" },
+    kppkUsers: DICTIONARY,
     // «Реализация» (Таблицы.xlsx): the rows come from the source copies —
     // no placeholders; the editing stays admin-only like every «КППК» surface.
     kppkRealizationPlan: { ...DICTIONARY, rowOps: "none" },
@@ -139,8 +139,8 @@ const SECTION_POLICIES: Record<PolicySectionId, SectionPolicy> = {
     logisticsTransportTypes: READ_ONLY,
     logisticsOrgs: READ_ONLY,
     // Ours, though: the users dictionary collaborates and journals like every
-    // other project's one, with the dialog-owned create action.
-    logisticsUsers: { ...DICTIONARY, rowOps: "dialog" },
+    // other project's one, with the same trailing placeholder row.
+    logisticsUsers: DICTIONARY,
     // The main form: collaborative members with undo/redo, and export; no
     // generic placeholder action — the draft row is owned by the rates
     // section, so `rowOps` is "none". Kept on ONE line: the backend parity
@@ -154,7 +154,7 @@ const SECTION_POLICIES: Record<PolicySectionId, SectionPolicy> = {
     mappingsOrgs: READ_ONLY,
     mappingsRows: { ...FORM, export: "member" },
     mappingsProducers: { ...FORM, export: "member" },
-    mappingsUsers: { ...DICTIONARY, rowOps: "dialog" },
+    mappingsUsers: DICTIONARY,
 };
 
 const CATALOG_POLICY: SectionPolicy = DICTIONARY;

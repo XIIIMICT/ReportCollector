@@ -80,6 +80,19 @@ def test_undo_mirrors_the_edit_rights() -> None:
     assert undo_mode("kppkRaws") == "admin"
 
 
+def test_users_create_through_the_trailing_placeholder_row() -> None:
+    # Every users dictionary shares the dictionary policy, including the
+    # trailing placeholder row — there is no separate creation dialog.
+    for section in (
+        "users",
+        "renovationUsers",
+        "kppkUsers",
+        "logisticsUsers",
+        "mappingsUsers",
+    ):
+        assert section_policy(section).row_ops == "placeholder", section
+
+
 def test_frontend_policy_matches_every_backend_mode() -> None:
     source = (Path(__file__).parents[2] / "front/src/shared/grid/section-policy.ts").read_text(encoding="utf-8")
     definitions: dict[str, dict[str, str | bool]] = {}
