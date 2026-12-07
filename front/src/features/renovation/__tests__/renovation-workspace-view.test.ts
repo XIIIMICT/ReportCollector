@@ -33,6 +33,7 @@ describe("renovation workspace view helpers", () => {
                 sorting: [{ column: "c", direction: "asc" }] as typeof emptyScope.sorting,
             }),
         ).not.toBe(base);
+        expect(renovationGridScopeKey({ ...emptyScope, showNestedRows: false })).not.toBe(base);
     });
 
     test("validationColumn extracts the Russian column name from either message form", () => {

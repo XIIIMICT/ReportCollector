@@ -354,7 +354,7 @@ def _row_xml(
             continue
         if meta.cell_type == "reference":
             # Detail rows carry a UUID; virtual aggregate rows carry an already
-            # resolved, comma-joined label. Both must render as text.
+            # resolved, ", "-joined label. Both must render as text.
             try:
                 display_value = reference_labels.get(UUID(str(value)))
             except ValueError:

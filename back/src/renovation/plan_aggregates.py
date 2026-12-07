@@ -81,9 +81,9 @@ def _aggregate_expressions() -> tuple[list[Any], dict[str, RenovationFieldMeta]]
     """
     Build the ~200 value expressions shared by every aggregate query.
 
-    DISTINCT values joined by comma is the «select distinct» contract. Use
+    DISTINCT values joined by «, » is the «select distinct» contract. Use
     array_agg(DISTINCT x ORDER BY x) rather than string_agg: PostgreSQL gives
-    string_agg no order guarantee, so comma-joined labels could change between
+    string_agg no order guarantee, so joined labels could change between
     identical requests. Cast to text so UUID, numeric and text columns all
     produce one string expression.
     """
@@ -125,7 +125,7 @@ def _rows_to_aggregates(
         if not isinstance(raw, (list, tuple)):
             return None
         parts = sorted({str(part) for part in raw if part is not None and str(part) != ""})
-        return ",".join(parts) if parts else None
+        return ", ".join(parts) if parts else None
 
     result: list[RenovationAggregateRowRead] = []
     for row in rows:
@@ -151,7 +151,7 @@ def _rows_to_aggregates(
                 labels = {label_map.get(UUID(str(part))) for part in parts if part}
                 labels.discard(None)
                 if labels:
-                    values[db_name] = ",".join(sorted(str(label) for label in labels))
+                    values[db_name] = ", ".join(sorted(str(label) for label in labels))
             elif meta.cell_type == "number":
                 values[db_name] = float(raw)
             else:

@@ -937,7 +937,8 @@ function RenovationGridInner(
                 level: 0,
                 fromPosition: 0,
                 toPosition: 1,
-                filterColumn: "__row_type",
+                // Row type is a view toggle (the toolbar switch), not a column
+                // filter — no funnel on this header.
                 pinned: rowTypePinned,
             });
         }
