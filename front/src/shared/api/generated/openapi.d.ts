@@ -3145,6 +3145,82 @@ export interface RenovationSortColumn {
 }
 
 /**
+ * RenovationTreeChildrenRead
+ * A page of one group's detail rows (tree children) plus their count.
+ */
+export interface RenovationTreeChildrenRead {
+    /** Rows */
+    rows: RenovationPlanRowRead[];
+    /** Total */
+    total: number;
+}
+
+/**
+ * RenovationTreeLocationRead
+ * Where a plan row number sits in the expanded tree's source indices.
+ */
+export interface RenovationTreeLocationRead {
+    /** Childindex */
+    childIndex: number;
+    /** Groupkey */
+    groupKey?: string | null;
+    /** Rootindex */
+    rootIndex: number;
+    /** Sourceindex */
+    sourceIndex: number;
+}
+
+/**
+ * RenovationTreeQuery
+ * One branch of the plan's remote tree.
+ *
+ * `parent_id` is null for ROOTS (the virtual aggregate groups) and is a group
+ * key for CHILDREN (that group's detail rows). Both branches carry the same
+ * header filters/sorting: a group exists only while at least one of its
+ * details matches, and its children are exactly the matching details.
+ */
+export interface RenovationTreeQuery {
+    /**
+     * Filters
+     * @maxItems 256
+     */
+    filters?: RenovationColumnFilter[];
+    /**
+     * Limit
+     * @min 1
+     * @max 1000
+     * @default 100
+     */
+    limit?: number;
+    /**
+     * Offset
+     * @min 0
+     * @default 0
+     */
+    offset?: number;
+    /** Parent Id */
+    parent_id?: string | null;
+    /**
+     * Sorting
+     * @maxItems 256
+     */
+    sorting?: RenovationSortColumn[];
+    /** Tz */
+    tz?: string | null;
+}
+
+/**
+ * RenovationTreeRootsRead
+ * A page of virtual aggregate rows (tree roots) plus the group count.
+ */
+export interface RenovationTreeRootsRead {
+    /** Rows */
+    rows: RenovationAggregateRowRead[];
+    /** Total */
+    total: number;
+}
+
+/**
  * RenovationUpdateRead
  * PATCH result: applied edits plus recalculated formula cells and IDs.
  */

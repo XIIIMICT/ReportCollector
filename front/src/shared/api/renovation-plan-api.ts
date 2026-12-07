@@ -73,6 +73,89 @@ export async function getRenovationAggregateKeys(
     return requestJson(`/api/renovation/plan/aggregate-keys?${params.toString()}`);
 }
 
+/** One branch read of the plan's native remote tree (RevoGrid `tree.remote`). */
+export type RenovationTreeQueryInput = {
+    planId?: string | undefined;
+    asset?: string | null;
+    filters?: RenovationColumnFilter[] | null;
+    sorting?: RenovationSortColumn[] | null;
+    offset: number;
+    limit: number;
+    parentId?: string | null;
+};
+
+export type RenovationTreeRoots = {
+    rows: RenovationAggregateRow[];
+    total: number;
+};
+
+export type RenovationTreeChildren = {
+    rows: RenovationPlanRow[];
+    total: number;
+};
+
+export type RenovationTreeLocation = {
+    rootIndex: number;
+    childIndex: number;
+    groupKey: string | null;
+    sourceIndex: number;
+};
+
+function treeRequestBody(query: RenovationTreeQueryInput, parentId?: string | null) {
+    return {
+        parent_id: parentId ?? null,
+        offset: query.offset,
+        limit: query.limit,
+        filters: query.filters ?? [],
+        sorting: query.sorting ?? [],
+        tz: browserTimeZone(),
+    };
+}
+
+function treeQueryParams(query: RenovationTreeQueryInput): URLSearchParams {
+    const params = new URLSearchParams();
+    if (query.planId) params.set("plan_id", query.planId);
+    if (query.asset) params.set("asset", query.asset);
+    return params;
+}
+
+/** Tree roots: one page of virtual aggregate groups plus the group count. */
+export async function getRenovationTreeRoots(
+    query: RenovationTreeQueryInput,
+): Promise<RenovationTreeRoots> {
+    return requestWrite(
+        `/api/renovation/plan/tree/roots/query?${treeQueryParams(query).toString()}`,
+        "POST",
+        treeRequestBody(query),
+    );
+}
+
+/** Tree children: one group's matching detail rows plus their count. */
+export async function getRenovationTreeChildren(
+    query: RenovationTreeQueryInput,
+    parentId: string,
+): Promise<RenovationTreeChildren> {
+    return requestWrite(
+        `/api/renovation/plan/tree/children/query?${treeQueryParams(query).toString()}`,
+        "POST",
+        treeRequestBody(query, parentId),
+    );
+}
+
+/** Resolve a plan «№» to the source index of its expanded tree branch. */
+export async function locateRenovationTreePosition(
+    position: number,
+    query: RenovationTreeQueryInput,
+): Promise<RenovationTreeLocation | null> {
+    const params = treeQueryParams(query);
+    params.set("position", String(position));
+    return requestWrite(
+        `/api/renovation/plan/tree/locate?${params.toString()}`,
+        "POST",
+        treeRequestBody(query),
+    );
+}
+
 /** Aggregate values for one chunk of keys (not for the whole plan). */
 export async function getRenovationAggregateValues(
     keys: string[],

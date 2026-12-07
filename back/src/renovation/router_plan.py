@@ -25,6 +25,11 @@ from src.renovation.plan_aggregates import (
     read_plan_aggregates,
 )
 from src.renovation.plan_reads import PlanFullReadTooLargeError
+from src.renovation.plan_tree import (
+    locate_tree_position,
+    read_tree_children,
+    read_tree_roots,
+)
 from src.renovation.schemas import (
     PLAN_FULL_READ_ERROR_MESSAGE,
     PlanFullReadTooLargeDetail,
@@ -42,6 +47,10 @@ from src.renovation.schemas import (
     RenovationPlanVersionRead,
     RenovationRowAssignRequest,
     RenovationRowCreateRequest,
+    RenovationTreeChildrenRead,
+    RenovationTreeLocationRead,
+    RenovationTreeQuery,
+    RenovationTreeRootsRead,
     RenovationUpdateRead,
     RenovationUpdateRequest,
 )
@@ -261,6 +270,93 @@ async def post_renovation_aggregate_values(
         )
     except ValueError as error:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(error)) from error
+
+
+@router.post("/plan/tree/roots/query", response_model=RenovationTreeRootsRead)
+async def post_renovation_tree_roots(
+    session: SessionDependency,
+    access: AccessDependency,
+    plan_id: Annotated[UUID | None, Query()] = None,
+    state: Annotated[RPlanState | None, Query()] = None,
+    asset: Annotated[str | None, Query()] = None,
+    payload: RenovationTreeQuery | None = None,
+) -> RenovationTreeRootsRead:
+    """
+    Root branch of the remote tree: one page of virtual aggregate groups.
+
+    A group exists only while at least one of its details matches the header
+    filters. Its aggregate values still describe the WHOLE plan group.
+    """
+    payload = payload or RenovationTreeQuery()
+    rows, total = await read_tree_roots(
+        session,
+        access.assets,
+        plan_id=plan_id,
+        state=state if state is not None else RPlanState.WORKING,
+        offset=payload.offset,
+        limit=payload.limit,
+        asset_name=asset,
+        filters=payload.filters,
+        time_zone=payload.tz,
+    )
+    return RenovationTreeRootsRead(rows=rows, total=total)
+
+
+@router.post("/plan/tree/children/query", response_model=RenovationTreeChildrenRead)
+async def post_renovation_tree_children(
+    session: SessionDependency,
+    access: AccessDependency,
+    plan_id: Annotated[UUID | None, Query()] = None,
+    state: Annotated[RPlanState | None, Query()] = None,
+    asset: Annotated[str | None, Query()] = None,
+    payload: RenovationTreeQuery | None = None,
+) -> RenovationTreeChildrenRead:
+    """Child branch of the remote tree: one group's matching detail rows."""
+    payload = payload or RenovationTreeQuery()
+    if not payload.parent_id:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Нужен ключ группы.")
+    try:
+        rows, total = await read_tree_children(
+            session,
+            access.assets,
+            plan_id=plan_id,
+            state=state if state is not None else RPlanState.WORKING,
+            group_key=payload.parent_id,
+            offset=payload.offset,
+            limit=payload.limit,
+            asset_name=asset,
+            filters=payload.filters,
+            sorting=payload.sorting,
+            time_zone=payload.tz,
+        )
+    except ValueError as error:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(error)) from error
+    return RenovationTreeChildrenRead(rows=rows, total=total)
+
+
+@router.post("/plan/tree/locate", response_model=RenovationTreeLocationRead | None)
+async def post_renovation_tree_locate(
+    session: SessionDependency,
+    access: AccessDependency,
+    position: Annotated[int, Query(ge=1)],
+    plan_id: Annotated[UUID | None, Query()] = None,
+    state: Annotated[RPlanState | None, Query()] = None,
+    asset: Annotated[str | None, Query()] = None,
+    payload: RenovationTreeQuery | None = None,
+) -> RenovationTreeLocationRead | None:
+    """Resolve a plan «№» to the source index of its expanded tree branch."""
+    payload = payload or RenovationTreeQuery()
+    return await locate_tree_position(
+        session,
+        access.assets,
+        plan_id=plan_id,
+        state=state if state is not None else RPlanState.WORKING,
+        position=position,
+        asset_name=asset,
+        filters=payload.filters,
+        sorting=payload.sorting,
+        time_zone=payload.tz,
+    )
 
 
 @router.get(

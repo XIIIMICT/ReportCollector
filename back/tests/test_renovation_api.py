@@ -806,6 +806,79 @@ async def test_aggregate_values_reject_malformed_key(client: AsyncClient) -> Non
     assert response.status_code == 422, response.text
 
 
+async def test_remote_tree_roots_and_children_match(client: AsyncClient) -> None:
+    """A root is an aggregate; its children are exactly its detail rows."""
+    roots = await client.post(
+        "/api/renovation/plan/tree/roots/query",
+        headers=ADMIN_HEADERS,
+        json={"offset": 0, "limit": 10},
+    )
+    assert roots.status_code == 200, roots.text
+    page = roots.json()
+    assert page["total"] >= 1
+    assert len(page["rows"]) >= 1
+    root = page["rows"][0]
+    assert root["id"].startswith("aggregate:")
+    group_key = root["groupKey"]
+
+    children = await client.post(
+        "/api/renovation/plan/tree/children/query",
+        headers=ADMIN_HEADERS,
+        json={"parent_id": group_key, "offset": 0, "limit": 100},
+    )
+    assert children.status_code == 200, children.text
+    child_page = children.json()
+    assert child_page["total"] >= 1
+    assert all(row["groupKey"] == group_key for row in child_page["rows"])
+
+    # No detail of the group is lost between the root and the child branch.
+    details = (
+        await client.get("/api/renovation/plan/rows", headers=ADMIN_HEADERS, params={"offset": 0, "limit": 100})
+    ).json()["rows"]
+    assert child_page["total"] == sum(1 for row in details if row["groupKey"] == group_key)
+
+
+async def test_remote_tree_filters_prune_whole_groups(client: AsyncClient) -> None:
+    """A filter keeps only groups with a matching detail, and matching children."""
+    payload = {"filters": [{"column": "process_position", "values": ["Шкаф ПЛК"]}]}
+    roots = await client.post(
+        "/api/renovation/plan/tree/roots/query",
+        headers=ADMIN_HEADERS,
+        json={"offset": 0, "limit": 10, **payload},
+    )
+    assert roots.status_code == 200, roots.text
+    page = roots.json()
+    assert page["total"] == 1
+    group_key = page["rows"][0]["groupKey"]
+
+    children = await client.post(
+        "/api/renovation/plan/tree/children/query",
+        headers=ADMIN_HEADERS,
+        json={"parent_id": group_key, "offset": 0, "limit": 10, **payload},
+    )
+    assert children.status_code == 200, children.text
+    assert children.json()["total"] == 1
+    assert children.json()["rows"][0]["values"]["process_position"] == "Шкаф ПЛК"
+
+
+async def test_remote_tree_position_resolves_to_a_branch(client: AsyncClient) -> None:
+    located = await client.post("/api/renovation/plan/tree/locate?position=2", headers=ADMIN_HEADERS, json={})
+    assert located.status_code == 200, located.text
+    data = located.json()
+    assert data["rootIndex"] >= 0
+    assert data["childIndex"] >= 0
+    assert data["sourceIndex"] == data["rootIndex"] + 1 + data["childIndex"]
+    detail = (
+        await client.post(
+            "/api/renovation/plan/rows/query",
+            headers=ADMIN_HEADERS,
+            params={"offset": 1, "limit": 1},
+            json={},
+        )
+    ).json()["rows"][0]
+    assert data["groupKey"] == detail["groupKey"]
+
+
 async def test_plan_rows_position_range(client: AsyncClient) -> None:
     """The row-number («№») range narrows the window and the total."""
     everything = await client.get(
