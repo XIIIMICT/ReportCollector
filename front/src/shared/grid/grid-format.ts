@@ -23,6 +23,7 @@ export const SECTION_LABELS: Record<StaticSectionId, string> & Partial<Record<Se
         kppkRealizationPlan: "Реализация",
         kppkRealizationFact: "Реализация",
         kppkCost: "Себестоимость",
+        logisticsProductGroups: "Номенклатура",
         logisticsCountries: "Страны",
         logisticsTransportTypes: "Типы ТС и перевозки",
         logisticsOrgs: "Активы",

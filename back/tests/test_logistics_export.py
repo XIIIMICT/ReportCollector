@@ -176,6 +176,38 @@ async def test_dictionary_export_renders_countries(client: AsyncClient) -> None:
     assert ("РФ", "Россия") in values
 
 
+async def test_country_export_accepts_the_new_card_columns(client: AsyncClient) -> None:
+    keys = ("shortname", "fullname", "alpha2", "alpha3", "sng", "ts", "brics", "eu")
+    response = await _export(
+        client,
+        {
+            "section": "logisticsCountries",
+            "columns": [{"key": key, "headerPath": [key], "width": 20} for key in keys],
+        },
+    )
+    assert response.status_code == 200, response.text
+    sheet = load_workbook(BytesIO(response.content)).active
+    assert sheet.title == "Страны"
+    assert sheet.cell(row=1, column=2).value == "fullname"
+    assert sheet.cell(row=2, column=2).value == "Российская Федерация"
+
+
+async def test_nomenclature_export(client: AsyncClient) -> None:
+    response = await _export(
+        client,
+        {
+            "section": "logisticsProductGroups",
+            "columns": [
+                {"key": key, "headerPath": [key], "width": 20} for key in ("level", "itemType", "code", "name", "uom")
+            ],
+        },
+    )
+    assert response.status_code == 200, response.text
+    sheet = load_workbook(BytesIO(response.content)).active
+    assert sheet.title == "Номенклатура"
+    assert sheet.max_row > 1
+
+
 async def test_transport_type_export_merges_the_grouping_column(client: AsyncClient) -> None:
     response = await _export(
         client,

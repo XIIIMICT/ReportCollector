@@ -440,8 +440,9 @@ async def _ensure_test_dict(conn) -> None:
         "ALTER TABLE products ADD COLUMN IF NOT EXISTS updated_at timestamptz",
         (
             "CREATE TABLE IF NOT EXISTS countries "
-            "(id uuid PRIMARY KEY, shortname text NOT NULL, alpha2 text NULL, "
-            "ts boolean NULL, sng boolean NULL, deleted_at timestamptz NULL)"
+            "(id uuid PRIMARY KEY, shortname text NOT NULL, fullname text NULL, "
+            "alpha2 text NULL, alpha3 text NULL, sng boolean NULL, ts boolean NULL, "
+            "brics boolean NULL, eu boolean NULL, deleted_at timestamptz NULL)"
         ),
         (
             "CREATE TABLE IF NOT EXISTS transport_types "
@@ -467,11 +468,11 @@ async def _ensure_test_dict(conn) -> None:
         ),
         ("UPDATE orgs SET deleted_at = now() WHERE id = '00000000-0000-0000-0000-000000000103'"),
         (
-            "INSERT INTO countries (id, shortname, alpha2, ts, sng) VALUES "
-            "('00000000-0000-0000-0000-000000000201', 'Россия', 'RU', false, false), "
-            "('00000000-0000-0000-0000-000000000202', 'Беларусь', 'BY', false, true), "
-            "('00000000-0000-0000-0000-000000000203', 'Германия', 'DE', false, false), "
-            "('00000000-0000-0000-0000-000000000204', 'Архивная страна', 'XX', false, false) "
+            "INSERT INTO countries (id, shortname, fullname, alpha2, alpha3, sng, ts, brics, eu) VALUES "
+            "('00000000-0000-0000-0000-000000000201', 'Россия', 'Российская Федерация', 'RU', 'RUS', false, false, true, false), "
+            "('00000000-0000-0000-0000-000000000202', 'Беларусь', 'Республика Беларусь', 'BY', 'BLR', true, true, false, false), "
+            "('00000000-0000-0000-0000-000000000203', 'Германия', 'ФРГ', 'DE', 'DEU', false, false, false, true), "
+            "('00000000-0000-0000-0000-000000000204', 'Архивная страна', 'Архив', 'XX', 'XXX', false, false, false, false) "
             "ON CONFLICT (id) DO NOTHING"
         ),
         ("UPDATE countries SET deleted_at = now() WHERE id = '00000000-0000-0000-0000-000000000204'"),

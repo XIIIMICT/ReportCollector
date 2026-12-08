@@ -70,10 +70,17 @@ def _fallback_countries() -> list[LogisticsCountryRowRead]:
     return [
         LogisticsCountryRowRead(
             id=f"fallback-country:{index}",
-            shortname=name,
+            shortname=shortname,
+            fullname=fullname,
+            alpha2=alpha2,
+            alpha3=alpha3,
+            sng=sng,
+            ts=ts,
+            brics=brics,
+            eu=eu,
             market=country_market(alpha2, ts, sng),
         )
-        for index, (name, alpha2, ts, sng) in enumerate(FALLBACK_COUNTRIES, start=1)
+        for index, (shortname, fullname, alpha2, alpha3, sng, ts, brics, eu) in enumerate(FALLBACK_COUNTRIES, start=1)
     ]
 
 
@@ -106,7 +113,7 @@ async def read_countries(session: AsyncSession) -> LogisticsDictionaryRead[Logis
     rows = (
         await session.exec(  # ty: ignore[no-matching-overload]
             text(
-                f"SELECT id, shortname, alpha2, ts, sng "  # noqa: S608 — identifier is whitelisted
+                f"SELECT id, shortname, fullname, alpha2, alpha3, sng, ts, brics, eu "  # noqa: S608 — identifier is whitelisted
                 f"FROM {_qualified(LOGISTICS_SOURCE_SCHEMA, 'countries')} "
                 "WHERE deleted_at IS NULL ORDER BY shortname"
             )
@@ -117,7 +124,14 @@ async def read_countries(session: AsyncSession) -> LogisticsDictionaryRead[Logis
             [
                 LogisticsCountryRowRead(
                     id=str(row.id),
-                    shortname=row.shortname,
+                    shortname=row.shortname or "",
+                    fullname=row.fullname or "",
+                    alpha2=row.alpha2 or "",
+                    alpha3=row.alpha3 or "",
+                    sng=bool(row.sng),
+                    ts=bool(row.ts),
+                    brics=bool(row.brics),
+                    eu=bool(row.eu),
                     market=country_market(row.alpha2, row.ts, row.sng),
                 )
                 for row in rows

@@ -1,6 +1,7 @@
 import { requestJson, requestWrite } from "@/shared/api/api-error";
 import type {
     LogisticsCountryRowRead,
+    LogisticsDictionaryReadMappingsNomenclatureRowRead,
     LogisticsHazardClassRowRead,
     LogisticsOrgRowRead,
     LogisticsPriceKind,
@@ -27,11 +28,17 @@ import type { ExportColumn } from "@/shared/grid/grid-config";
  * warns about it instead of presenting the values as real data.
  */
 
-export type LogisticsSectionId = "logisticsCountries" | "logisticsTransportTypes" | "logisticsOrgs";
+export type LogisticsSectionId =
+    | "logisticsProductGroups"
+    | "logisticsCountries"
+    | "logisticsTransportTypes"
+    | "logisticsOrgs";
 
 export type LogisticsSource = "external" | "fallback";
 
 export type LogisticsCountryRow = LogisticsCountryRowRead;
+export type LogisticsNomenclatureRow =
+    LogisticsDictionaryReadMappingsNomenclatureRowRead["rows"][number];
 export type LogisticsTransportRow = LogisticsTransportRowRead;
 export type LogisticsOrgRow = LogisticsOrgRowRead;
 export type LogisticsHazardClassRow = LogisticsHazardClassRowRead;
@@ -81,6 +88,12 @@ export type LogisticsDictionary<T> = {
     source: LogisticsSource;
     rows: T[];
 };
+
+export async function getLogisticsNomenclature(): Promise<
+    LogisticsDictionary<LogisticsNomenclatureRow>
+> {
+    return requestJson("/api/logistics/dictionaries/nomenclature");
+}
 
 export async function getLogisticsCountries(): Promise<LogisticsDictionary<LogisticsCountryRow>> {
     return requestJson("/api/logistics/dictionaries/countries");
@@ -173,6 +186,7 @@ export async function deleteLogisticsRate(id: string): Promise<void> {
 
 export type LogisticsExportSection =
     | "logisticsRates"
+    | "logisticsProductGroups"
     | "logisticsCountries"
     | "logisticsTransportTypes"
     | "logisticsOrgs"

@@ -63,6 +63,7 @@ SECTION_POLICIES: dict[str, SectionPolicy] = {
     # «Логистика»: read straight from the external `dict` schema — nothing is
     # authored, journaled or shared there — but every grid is EXPORTABLE (like
     # every other dictionary).
+    "logisticsProductGroups": _READ_ONLY,
     "logisticsCountries": _READ_ONLY,
     "logisticsTransportTypes": _READ_ONLY,
     "logisticsOrgs": _READ_ONLY,

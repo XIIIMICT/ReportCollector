@@ -947,15 +947,50 @@ export interface LocalLoginResponse {
 
 /**
  * LogisticsCountryRowRead
- * One country: the short name and the computed sales market.
+ * One country: the corporate `dict.countries` card and its computed market.
  */
 export interface LogisticsCountryRowRead {
+    /**
+     * Alpha2
+     * @default ""
+     */
+    alpha2?: string;
+    /**
+     * Alpha3
+     * @default ""
+     */
+    alpha3?: string;
+    /**
+     * Brics
+     * @default false
+     */
+    brics?: boolean;
+    /**
+     * Eu
+     * @default false
+     */
+    eu?: boolean;
+    /**
+     * Fullname
+     * @default ""
+     */
+    fullname?: string;
     /** Id */
     id: string;
     /** Market */
     market: "РФ" | "БЗ" | "ДЗ";
     /** Shortname */
     shortname: string;
+    /**
+     * Sng
+     * @default false
+     */
+    sng?: boolean;
+    /**
+     * Ts
+     * @default false
+     */
+    ts?: boolean;
 }
 
 /** LogisticsDictionaryRead[LogisticsCountryRowRead] */
@@ -978,6 +1013,14 @@ export interface LogisticsDictionaryReadLogisticsOrgRowRead {
 export interface LogisticsDictionaryReadLogisticsTransportRowRead {
     /** Rows */
     rows: LogisticsTransportRowRead[];
+    /** Source */
+    source: "external" | "fallback";
+}
+
+/** LogisticsDictionaryRead[MappingsNomenclatureRowRead] */
+export interface LogisticsDictionaryReadMappingsNomenclatureRowRead {
+    /** Rows */
+    rows: MappingsNomenclatureRowRead[];
     /** Source */
     source: "external" | "fallback";
 }
@@ -1011,6 +1054,7 @@ export interface LogisticsExportViewRequest {
     /** Section */
     section:
         | "logisticsRates"
+        | "logisticsProductGroups"
         | "logisticsCountries"
         | "logisticsTransportTypes"
         | "logisticsOrgs"

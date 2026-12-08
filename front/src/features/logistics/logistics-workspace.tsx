@@ -1,7 +1,7 @@
 "use client";
 
 import { Input } from "@heroui/react";
-import { CellMergePlugin } from "@revolist/rv-pro-trial";
+import { CellMergePlugin, TreeDataPlugin, type TreeConfig } from "@revolist/rv-pro-trial";
 import { useCallback, useEffect, useState } from "react";
 
 import { transportTypeMerges, countryMarketMerges } from "@/features/logistics/logistics-merge";
@@ -12,10 +12,12 @@ import { type AuthConfig, getAuthConfig } from "@/shared/api/auth-config";
 import {
     exportLogisticsTable,
     getLogisticsCountries,
+    getLogisticsNomenclature,
     getLogisticsOrgs,
     getLogisticsTransportTypes,
     type LogisticsCountryRow,
     type LogisticsDictionary,
+    type LogisticsNomenclatureRow,
     type LogisticsOrgRow,
     type LogisticsRole,
     type LogisticsSectionId,
@@ -47,7 +49,7 @@ import {
     type ReadonlyDictionaryExportView,
 } from "@/shared/ui/readonly-dictionary-section";
 import { SmartSelect } from "@/shared/ui/smart-select";
-import { updateClipboardActions, type ClipboardActions } from "@/shared/ui/text-helpers";
+import { toGridRow, updateClipboardActions, type ClipboardActions } from "@/shared/ui/text-helpers";
 import { ToolbarFilters } from "@/shared/ui/toolbar-filters";
 import { useFullscreenPanels } from "@/shared/ui/use-fullscreen-panels";
 import { readToolbarFilters, useToolbarFilters } from "@/shared/ui/use-toolbar-filters";
@@ -81,7 +83,27 @@ const EMPTY_EXPORT_STATE: LogisticsExportState = {
 
 const LOGISTICS_PROJECT_KEY = "logistics";
 
-type LogisticsRow = LogisticsCountryRow | LogisticsTransportRow | LogisticsOrgRow;
+// The «Номенклатура» tab is the same flat parent-linked tree as in «Мэппинги».
+const NOMENCLATURE_TREE_CONFIG: TreeConfig = {
+    idField: "id",
+    parentIdField: "parentId",
+    rootParentId: null,
+    expandAll: true,
+};
+// Stable identity: RevoGrid re-registers plugins when this array changes.
+const NOMENCLATURE_PLUGINS = [TreeDataPlugin];
+// The tree plugin trims collapsed descendants; keep the original source number
+// on each row so «№» still identifies the same record after a collapse.
+const withSourceRowNumber = (row: LogisticsRow, index: number) => ({
+    ...toGridRow(row),
+    __sourceRowNumber: index + 1,
+});
+
+type LogisticsRow =
+    | LogisticsCountryRow
+    | LogisticsNomenclatureRow
+    | LogisticsTransportRow
+    | LogisticsOrgRow;
 
 type LogisticsDictionaryTab = WorkspaceTab & {
     section: LogisticsSectionId;
@@ -106,11 +128,18 @@ const LOGISTICS_TABS: readonly LogisticsTab[] = [
         reportMonth: null,
     },
     {
+        id: "logisticsProductGroups",
+        section: "logisticsProductGroups",
+        label: "Номенклатура",
+        reportMonth: null,
+        separatorBefore: true,
+        load: getLogisticsNomenclature,
+    },
+    {
         id: "logisticsCountries",
         section: "logisticsCountries",
         label: "Страны",
         reportMonth: null,
-        separatorBefore: true,
         load: getLogisticsCountries,
     },
     {
@@ -664,7 +693,10 @@ function LogisticsDictionarySection({
             headerPinned={headerPinned}
             rowHeight={rowHeight}
             fillDirection={fillDirection}
-            mergePlugins={MERGE_PLUGINS}
+            toGridRow={withSourceRowNumber}
+            plugins={section === "logisticsProductGroups" ? NOMENCLATURE_PLUGINS : undefined}
+            treeConfig={section === "logisticsProductGroups" ? NOMENCLATURE_TREE_CONFIG : undefined}
+            mergePlugins={section === "logisticsProductGroups" ? undefined : MERGE_PLUGINS}
             buildCellMerge={buildCellMerge}
             onGridStatsChange={onGridStatsChange}
             onSelectionLabelChange={onSelectionLabelChange}

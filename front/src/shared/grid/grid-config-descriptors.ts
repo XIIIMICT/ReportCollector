@@ -182,6 +182,14 @@ export const DESCRIPTORS: Partial<Record<SectionId, ColumnDescriptor[]>> = {
     // «Логистика»: read-only dictionaries backed by the external `dict` schema.
     // The values belong to another system, so the grid never edits them; the
     // transport view merges the type cell over its vehicle types.
+    // «Номенклатура» is the same corporate dict tree as in «Мэппинги».
+    logisticsProductGroups: [
+        { ...fixed("level", "Уровень", 90), kind: "number" },
+        { ...fixed("itemType", "Тип", 110), tree: true },
+        { ...fixed("code", "Код", 110), tree: true },
+        { ...fixed("name", "Наименование", 420), tree: true },
+        fixed("uom", "Единица измерения", 180),
+    ],
     logisticsCountries: [
         {
             key: "market",
@@ -191,14 +199,21 @@ export const DESCRIPTORS: Partial<Record<SectionId, ColumnDescriptor[]>> = {
             fixed: true,
             calculatedText: true,
         },
-        fixed("shortname", "Страна", 320),
+        fixed("shortname", "Краткое наименование", 320),
+        fixed("fullname", "Полное наименование", 340),
+        fixed("alpha2", "Альфа-2", 100),
+        fixed("alpha3", "Альфа-3", 100),
+        { ...fixed("sng", "СНГ", 90), kind: "boolean" },
+        { ...fixed("ts", "ЕАЭС", 90), kind: "boolean" },
+        { ...fixed("brics", "БРИКС", 90), kind: "boolean" },
+        { ...fixed("eu", "ЕС", 90), kind: "boolean" },
     ],
     logisticsTransportTypes: [
         fixed("transportType", "Тип перевозки", 320),
         fixed("vehicleType", "Тип подвижного состава", 420),
     ],
     logisticsOrgs: [
-        fixed("branch", "Филиал", 200),
+        fixed("branch", "Ветка", 200),
         fixed("shortname", "Краткое наименование", 260),
         fixed("fullname", "Полное наименование", 340),
         fixed("inn", "ИНН", 150),
@@ -275,7 +290,7 @@ export const DESCRIPTORS: Partial<Record<SectionId, ColumnDescriptor[]>> = {
     // Like «Логистика»: the ONLY organization column is `prefix_ru`; the tab is
     // «Активы» and the column shows its abbreviation.
     mappingsOrgs: [
-        fixed("branch", "Филиал", 200),
+        fixed("branch", "Ветка", 200),
         fixed("shortname", "Краткое наименование", 260),
         fixed("fullname", "Полное наименование", 340),
         fixed("inn", "ИНН", 150),

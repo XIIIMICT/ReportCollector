@@ -526,3 +526,37 @@ test("mappings workspace opens the main table and read-only dictionaries", async
     }
     await expectNoWcagViolations(page, "mappings workspace");
 });
+
+test("logistics dictionaries show nomenclature, the country card and «Ветка»", async ({ page }) => {
+    await loginAsTestUser(page, "admin");
+    await page.goto("/logistics");
+    const nomenclature = page.getByRole("tab", { name: "Номенклатура", exact: true });
+    await expect(nomenclature).toBeVisible({ timeout: 30000 });
+    const tabs = await page.locator('[role="tab"]').allTextContents();
+    // The new tab sits immediately before «Страны», like in the mappings form.
+    expect(tabs.indexOf("Номенклатура")).toBeLessThan(tabs.indexOf("Страны"));
+
+    await nomenclature.click();
+    await expect(page.locator("revogr-data .rgCell").first()).toBeVisible({ timeout: 30000 });
+
+    await page.getByRole("tab", { name: "Страны", exact: true }).click();
+    for (const label of [
+        "Краткое наименование",
+        "Полное наименование",
+        "Альфа-2",
+        "Альфа-3",
+        "СНГ",
+        "ЕАЭС",
+        "БРИКС",
+        "ЕС",
+    ]) {
+        await expect(
+            page.locator("revo-grid").getByText(label, { exact: true }).first(),
+        ).toBeVisible();
+    }
+
+    await page.getByRole("tab", { name: "Активы", exact: true }).click();
+    await expect(
+        page.locator("revo-grid").getByText("Ветка", { exact: true }).first(),
+    ).toBeVisible();
+});

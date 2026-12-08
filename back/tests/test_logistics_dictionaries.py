@@ -104,6 +104,18 @@ async def test_countries_fall_back_to_the_demo_list(client: AsyncClient, monkeyp
         ("Казахстан", "БЗ"),
         ("Германия", "ДЗ"),
     ]
+    russia = body["rows"][0]
+    assert (russia["fullname"], russia["alpha2"], russia["alpha3"]) == (
+        "Российская Федерация",
+        "RU",
+        "RUS",
+    )
+    assert (russia["sng"], russia["ts"], russia["brics"], russia["eu"]) == (
+        False,
+        False,
+        True,
+        False,
+    )
     assert all(row["id"].startswith("fallback-country:") for row in body["rows"])
 
 
@@ -136,29 +148,34 @@ async def test_countries_read_shortnames_and_market(client: AsyncClient, db_sess
     await db_session.execute(
         text(
             f'CREATE TABLE "{schema}".countries '
-            "(id uuid PRIMARY KEY, shortname text NOT NULL, alpha2 text NULL, "
-            "ts boolean NULL, sng boolean NULL, deleted_at timestamptz NULL)"
+            "(id uuid PRIMARY KEY, shortname text NOT NULL, fullname text NULL, "
+            "alpha2 text NULL, alpha3 text NULL, sng boolean NULL, ts boolean NULL, "
+            "brics boolean NULL, eu boolean NULL, deleted_at timestamptz NULL)"
         )
     )
     rows = [
-        (uuid4(), "Россия", "RU", False, False, None),
-        (uuid4(), "Казахстан", "KZ", True, False, None),
-        (uuid4(), "Беларусь", "BY", False, True, None),
-        (uuid4(), "Германия", "DE", False, False, None),
-        (uuid4(), "Архив", "RU", False, False, ARCHIVED_AT),
+        (uuid4(), "Россия", "Российская Федерация", "RU", "RUS", False, False, True, False, None),
+        (uuid4(), "Казахстан", "Казахстан", "KZ", "KAZ", True, False, False, False, None),
+        (uuid4(), "Беларусь", "Беларусь", "BY", "BLR", False, True, False, False, None),
+        (uuid4(), "Германия", "Германия", "DE", "DEU", False, False, False, True, None),
+        (uuid4(), "Архив", "Архив", "RU", "RUS", False, False, False, False, ARCHIVED_AT),
     ]
-    for row_id, shortname, alpha2, ts, sng, deleted_at in rows:
+    for row_id, shortname, fullname, alpha2, alpha3, ts, sng, brics, eu, deleted_at in rows:
         await db_session.execute(
             text(
                 f'INSERT INTO "{schema}".countries '
-                "(id, shortname, alpha2, ts, sng, deleted_at) "
-                "VALUES (:id, :shortname, :alpha2, :ts, :sng, :deleted_at)"
+                "(id, shortname, fullname, alpha2, alpha3, ts, sng, brics, eu, deleted_at) "
+                "VALUES (:id, :shortname, :fullname, :alpha2, :alpha3, :ts, :sng, :brics, :eu, :deleted_at)"
             ).bindparams(
                 id=row_id,
                 shortname=shortname,
+                fullname=fullname,
                 alpha2=alpha2,
+                alpha3=alpha3,
                 ts=ts,
                 sng=sng,
+                brics=brics,
+                eu=eu,
                 deleted_at=deleted_at,
             ),
         )
@@ -172,6 +189,33 @@ async def test_countries_read_shortnames_and_market(client: AsyncClient, db_sess
         ("Казахстан", "БЗ"),
         ("Германия", "ДЗ"),
     ]
+    russia, germany = body["rows"][0], body["rows"][3]
+    assert (russia["fullname"], russia["alpha2"], russia["alpha3"]) == (
+        "Российская Федерация",
+        "RU",
+        "RUS",
+    )
+    assert (russia["sng"], russia["ts"], russia["brics"], russia["eu"]) == (
+        False,
+        False,
+        True,
+        False,
+    )
+    assert (germany["sng"], germany["ts"], germany["brics"], germany["eu"]) == (
+        False,
+        False,
+        False,
+        True,
+    )
+
+
+async def test_logistics_nomenclature_matches_mappings(client: AsyncClient) -> None:
+    """The new tab reads the same corporate dict tree as «Мэппинги»."""
+    response = await client.get("/api/logistics/dictionaries/nomenclature", headers=ADMIN_HEADERS)
+    assert response.status_code == 200
+    body = response.json()
+    assert body.keys() >= {"source", "rows"}
+    assert all({"id", "itemType", "code", "name", "parentId"} <= row.keys() for row in body["rows"])
 
 
 async def test_an_empty_external_table_is_not_replaced_by_the_fallback(
@@ -182,8 +226,9 @@ async def test_an_empty_external_table_is_not_replaced_by_the_fallback(
     await db_session.execute(
         text(
             f'CREATE TABLE "{schema}".countries '
-            "(id uuid PRIMARY KEY, shortname text NOT NULL, alpha2 text NULL, "
-            "ts boolean NULL, sng boolean NULL, deleted_at timestamptz NULL)"
+            "(id uuid PRIMARY KEY, shortname text NOT NULL, fullname text NULL, "
+            "alpha2 text NULL, alpha3 text NULL, sng boolean NULL, ts boolean NULL, "
+            "brics boolean NULL, eu boolean NULL, deleted_at timestamptz NULL)"
         )
     )
     response = await client.get("/api/logistics/dictionaries/countries", headers=ADMIN_HEADERS)

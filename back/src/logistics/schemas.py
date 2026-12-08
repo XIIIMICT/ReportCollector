@@ -14,10 +14,17 @@ from .models import LogisticsPriceKind  # noqa: TC001 — Pydantic needs the run
 
 
 class LogisticsCountryRowRead(BaseModel):
-    """One country: the short name and the computed sales market."""
+    """One country: the corporate `dict.countries` card and its computed market."""
 
     id: str
     shortname: str
+    fullname: str = ""
+    alpha2: str = ""
+    alpha3: str = ""
+    sng: bool = False
+    ts: bool = False
+    brics: bool = False
+    eu: bool = False
     # RU → РФ; ts or sng → БЗ; otherwise ДЗ. Computed by the reader, never stored.
     market: Literal["РФ", "БЗ", "ДЗ"]
 
@@ -198,6 +205,7 @@ class LogisticsExportViewRequest(BaseModel):
 
     section: Literal[
         "logisticsRates",
+        "logisticsProductGroups",
         "logisticsCountries",
         "logisticsTransportTypes",
         "logisticsOrgs",
