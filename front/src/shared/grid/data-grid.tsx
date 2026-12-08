@@ -27,6 +27,7 @@ import {
 } from "react";
 
 import type { CellUpdate } from "@/shared/api/raw-materials";
+import { findCreatedFocusCell } from "@/shared/grid/created-row-focus";
 import {
     columnMenuItems,
     GridContextMenu,
@@ -169,6 +170,12 @@ export type DataGridHandle = {
     resetColumnWidths: () => void;
     /** Clear every column filter and the user sorting. */
     resetFiltersSorting: () => Promise<void>;
+    /**
+     * After a create, keep the range on the next cell to the right IN THE NEW
+     * ROW. The target is an id: the row may move anywhere under an active sort,
+     * so the screen index of the placeholder is never reused.
+     */
+    focusCreatedRow: (rowId: string, columnKey: string) => void;
 };
 
 type Props = {
@@ -2743,6 +2750,60 @@ function DataGridInner(
         onReleaseLease,
         clearGridSelection,
     });
+    /**
+     * A create re-sorts the source, so the placeholder's screen y becomes some
+     * other row (or the fresh placeholder). Hold the target by ID until the
+     * reloaded rows arrive, then resolve it through the VISIBLE source — the
+     * `rows` prop is raw and unsorted (front/AGENTS.md, landmine 2).
+     */
+    const pendingCreatedFocusRef = useRef<{ rowId: string; columnKey: string } | null>(null);
+    const resolvingCreatedFocusRef = useRef(false);
+    const resolveCreatedFocus = useCallback(async () => {
+        const target = pendingCreatedFocusRef.current;
+        if (!target || resolvingCreatedFocusRef.current) return;
+        resolvingCreatedFocusRef.current = true;
+        try {
+            // RevoGrid applies the new source in its own render pass; a plain
+            // rows change is not enough for getVisibleSource to be current.
+            for (let attempt = 0; attempt < 40; attempt += 1) {
+                const visible = await getVisibleRows();
+                const cell = findCreatedFocusCell(
+                    visible,
+                    target.rowId,
+                    flatColumns,
+                    target.columnKey,
+                );
+                if (cell) {
+                    const { x, y } = cell;
+                    // Clear first: a column rebuild caches the live focus in
+                    // `pendingColumnFocusRestore` and would repaint the old cell.
+                    await gridAdapter.clearRange();
+                    updateSelectionRange(null);
+                    await applyGridRange({ x, y }, { x, y });
+                    updateSelectionRange({ x, y, x1: x, y1: y });
+                    void gridAdapter.scrollToCell(y, x).catch(() => undefined);
+                    pendingCreatedFocusRef.current = null;
+                    return;
+                }
+                await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+            }
+            // Keep the target pending: a slow reload must not turn into a range
+            // on the placeholder's old screen index.
+        } finally {
+            resolvingCreatedFocusRef.current = false;
+        }
+    }, [applyGridRange, flatColumns, getVisibleRows, gridAdapter, updateSelectionRange]);
+    const focusCreatedRow = useCallback(
+        (rowId: string, columnKey: string) => {
+            pendingCreatedFocusRef.current = { rowId, columnKey };
+            void resolveCreatedFocus();
+        },
+        [resolveCreatedFocus],
+    );
+    useEffect(() => {
+        if (pendingCreatedFocusRef.current) void resolveCreatedFocus();
+    }, [resolveCreatedFocus, rows]);
+
     // The handle reads the CURRENT callbacks through a ref instead of being
     // rebuilt: React detaches and re-attaches a handle whose identity changed, and
     // on a Stencil host that re-attachment rewrites the element's props, which
@@ -2754,6 +2815,7 @@ function DataGridInner(
         clearSelection: clearGridSelection,
         resetColumnWidths,
         resetFiltersSorting: resetGridView,
+        focusCreatedRow,
     });
     handleRef.current = {
         getExportState,
@@ -2762,6 +2824,7 @@ function DataGridInner(
         clearSelection: clearGridSelection,
         resetColumnWidths,
         resetFiltersSorting: resetGridView,
+        focusCreatedRow,
     };
     clipboardRef.current = { copy: copySelection, paste: pasteIntoSelection };
 
@@ -2774,6 +2837,7 @@ function DataGridInner(
             clearSelection: (...args) => handleRef.current.clearSelection(...args),
             resetColumnWidths: (...args) => handleRef.current.resetColumnWidths(...args),
             resetFiltersSorting: (...args) => handleRef.current.resetFiltersSorting(...args),
+            focusCreatedRow: (...args) => handleRef.current.focusCreatedRow(...args),
         }),
         [],
     );

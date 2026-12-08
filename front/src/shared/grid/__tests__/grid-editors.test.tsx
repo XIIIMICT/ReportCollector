@@ -243,6 +243,46 @@ test("user editor opens a focused plain input with its suggestions popover", asy
     expect(suggestion).toBeTruthy();
 });
 
+test("picking a user fills the bare email and never patches the display label", async () => {
+    const patches: Record<string, unknown>[] = [];
+    render(
+        <UserEmailEditor
+            column={
+                {
+                    prop: "email",
+                    model: { email: "" },
+                    column: {
+                        name: "Email",
+                        projectKey: "raw",
+                        onUserPicked: (patch: Record<string, unknown>) => patches.push(patch),
+                    },
+                } as unknown as EditorType["column"]
+            }
+            save={() => {}}
+            close={() => {}}
+        />,
+    );
+    const input = (await screen.findByPlaceholderText("Email или ФИО")) as HTMLInputElement;
+    const suggestion = await screen.findByRole("option", {
+        name: "Иванов Иван (ivanov@test.local)",
+    });
+    fireEvent.pointerDown(suggestion);
+    fireEvent.pointerUp(suggestion);
+    fireEvent.click(suggestion);
+    // react-aria resets the controlled input to the option's textValue after
+    // the pick. That reset must be ignored: one picked-user patch, bare email.
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    expect(patches).toEqual([
+        {
+            email: "ivanov@test.local",
+            fullname: "Иванов Иван",
+            fullnameLocked: true,
+            emailCustom: false,
+        },
+    ]);
+    expect(input.value).toBe("ivanov@test.local");
+});
+
 test("user editor keeps the popover open while the async option list is empty", async () => {
     render(
         <UserEmailEditor

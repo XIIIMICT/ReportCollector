@@ -188,8 +188,9 @@ export const DESCRIPTORS: Partial<Record<SectionId, ColumnDescriptor[]>> = {
         { ...fixed("itemType", "Тип", 110), tree: true },
         { ...fixed("code", "Код", 110), tree: true },
         { ...fixed("name", "Наименование", 420), tree: true },
-        // Group-only flags; a product row carries the empty defaults.
-        { ...fixed("isHazardous", "Опасный", 100), kind: "boolean" },
+        // Group-only flags. A product row carries null for «Опасный»: the
+        // nullable boolean renders a genuinely empty cell, not an empty box.
+        { ...fixed("isHazardous", "Опасный", 100), kind: "boolean", allowsNull: true },
         fixed("tariffNomenclature", "ЕТСНГ", 120),
         fixed("uom", "Единица измерения", 180),
     ],

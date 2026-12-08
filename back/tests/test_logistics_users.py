@@ -170,8 +170,11 @@ async def test_only_a_blocked_member_can_be_deleted_and_nobody_deletes_themselve
 
     listed = (await client.get("/api/logistics/users", headers=ADMIN_HEADERS)).json()
     me = next(row for row in listed if row["email"] == "admin@example.ru")
-    self_patch = await client.patch(f"/api/logistics/users/{me['id']}", headers=ADMIN_HEADERS, json={"fullname": "Я"})
+    # The role is editable for everyone else, so a 409 here proves the SELF
+    # guard rather than the universal ФИО rejection.
+    self_patch = await client.patch(f"/api/logistics/users/{me['id']}", headers=ADMIN_HEADERS, json={"role": "blocked"})
     assert self_patch.status_code == 409
+    assert "собственную запись" in self_patch.json()["detail"]
     self_delete = await client.delete(f"/api/logistics/users/{me['id']}", headers=ADMIN_HEADERS)
     assert self_delete.status_code == 409
 

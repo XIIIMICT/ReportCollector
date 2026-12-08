@@ -259,8 +259,9 @@ async def test_logistics_nomenclature_matches_mappings(client: AsyncClient) -> N
     soda = next(row for row in body["rows"] if row["name"] == "Сода кальцинированная")
     assert (soda["itemType"], soda["isHazardous"], soda["tariffNomenclature"]) == ("Группа", True, "2113")
     product = next(row for row in body["rows"] if row["itemType"] == "Продукт")
-    # The flags belong to groups only; a product never inherits them.
-    assert (product["isHazardous"], product["tariffNomenclature"]) == (False, "")
+    # The flags belong to groups only: a product's hazard cell is null (an
+    # empty cell in the grid, not an unchecked checkbox), its code is empty.
+    assert (product["isHazardous"], product["tariffNomenclature"]) == (None, "")
 
 
 async def test_regions_are_grouped_by_district_and_hide_deleted_subjects(client: AsyncClient) -> None:

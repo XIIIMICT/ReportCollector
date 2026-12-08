@@ -53,8 +53,10 @@ class MappingsNomenclatureRowRead(DictServiceFields):
     uom: str | None = None
     # Group-only flags: the rates grid derives «Опасный»/«ЕТСНГ» from the
     # chosen group, and the «Номенклатура» tab shows them next to the group.
-    # A product row always carries the defaults (empty/false).
-    isHazardous: bool = False
+    # A product row carries null for the hazard flag so the boolean cell is
+    # genuinely empty (no unchecked checkbox), as in the plan's nullable
+    # «Наличие МТР». Its nomenclature text stays empty.
+    isHazardous: bool | None = None
     tariffNomenclature: str = ""
 
 

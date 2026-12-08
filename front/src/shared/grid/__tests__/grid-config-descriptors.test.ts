@@ -207,9 +207,11 @@ describe("getEditableKeys", () => {
         }
         expect(getEditableKeys("logisticsCountries", true, true).size).toBe(0);
         expect(getEditableKeys("logisticsProductGroups", true, true).size).toBe(0);
-        const groups = DESCRIPTORS.logisticsProductGroups?.map((column) => column.key) ?? [];
-        expect(groups).toContain("isHazardous");
-        expect(groups).toContain("tariffNomenclature");
+        const groupColumns = DESCRIPTORS.logisticsProductGroups ?? [];
+        expect(groupColumns.map((column) => column.key)).toContain("isHazardous");
+        expect(groupColumns.map((column) => column.key)).toContain("tariffNomenclature");
+        // Product rows carry null: no unchecked checkbox placeholder there.
+        expect(groupColumns.find((column) => column.key === "isHazardous")?.allowsNull).toBe(true);
         expect(getEditableKeys("kppkUsers", true, true).has("orgNames")).toBe(false);
     });
 });

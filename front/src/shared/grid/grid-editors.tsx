@@ -133,6 +133,7 @@ export function UserEmailEditor({ column, save, close }: EditorType) {
     const [options, setOptions] = useState<UserSuggestion[]>([]);
     const [loading, setLoading] = useState(false);
     const chosenEmailRef = useRef<string | null>(null);
+    const chosenLabelRef = useRef<string | null>(null);
 
     useEffect(() => {
         if (!projectKey) return;
@@ -168,25 +169,32 @@ export function UserEmailEditor({ column, save, close }: EditorType) {
                 menuTrigger="focus"
                 inputValue={inputValue}
                 onInputChange={(next) => {
+                    // react-aria resets a CONTROLLED input to the picked item's
+                    // `textValue` («ФИО (email)») right after `onSelectionChange`.
+                    // That reset is not typing: ignoring it keeps the bare
+                    // address in the cell and prevents a second patch from
+                    // replacing it with an invalid email (which killed creation).
+                    if (next === chosenEmailRef.current || next === chosenLabelRef.current) {
+                        return;
+                    }
                     setInputValue(next);
+                    chosenEmailRef.current = null;
+                    chosenLabelRef.current = null;
                     // Typing a custom email is ONE atomic draft patch: address
                     // + the flags that keep ФИО optional/editable. Doing it in a
                     // single patch (instead of `save` + a second patch) avoids
                     // two concurrent commits racing into two creations.
-                    if (next !== chosenEmailRef.current) {
-                        chosenEmailRef.current = null;
-                        if (onUserPicked) {
-                            onUserPicked({
-                                email: next,
-                                // A previously picked suggestion's name must not
-                                // leak into a now-custom address.
-                                fullname: "",
-                                emailCustom: true,
-                                fullnameLocked: false,
-                            });
-                        } else {
-                            save(next);
-                        }
+                    if (onUserPicked) {
+                        onUserPicked({
+                            email: next,
+                            // A previously picked suggestion's name must not
+                            // leak into a now-custom address.
+                            fullname: "",
+                            emailCustom: true,
+                            fullnameLocked: false,
+                        });
+                    } else {
+                        save(next);
                     }
                 }}
                 onSelectionChange={(key) => {
@@ -194,6 +202,9 @@ export function UserEmailEditor({ column, save, close }: EditorType) {
                     const picked = options.find((option) => option.email === String(key));
                     if (!picked) return;
                     chosenEmailRef.current = picked.email;
+                    chosenLabelRef.current = picked.fullname
+                        ? `${picked.fullname} (${picked.email})`
+                        : picked.email;
                     setInputValue(picked.email);
                     onUserPicked?.({
                         email: picked.email,

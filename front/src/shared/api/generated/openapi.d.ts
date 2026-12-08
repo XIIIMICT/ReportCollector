@@ -1669,11 +1669,8 @@ export interface MappingsNomenclatureRowRead {
     createdAt?: string | null;
     /** Id */
     id: string;
-    /**
-     * Ishazardous
-     * @default false
-     */
-    isHazardous?: boolean;
+    /** Ishazardous */
+    isHazardous?: boolean | null;
     /** Itemtype */
     itemType: "Группа" | "Продукт";
     /**

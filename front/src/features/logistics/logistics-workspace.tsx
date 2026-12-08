@@ -623,6 +623,7 @@ export function LogisticsWorkspace({
                     ) : selectedTab.section === "logisticsUsers" ? (
                         <LogisticsUsersSection
                             key={selectedTab.id}
+                            currentUserEmail={user.email}
                             keycloakEnabled={keycloakEnabled}
                             headerPinned={headerPinned}
                             rowHeight={rowHeight}
