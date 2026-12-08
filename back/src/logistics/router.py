@@ -21,6 +21,8 @@ from src.collab.undo import UndoOutcome, redo_last_undo, undo_last_edit
 from src.common.export import ExportValidationError
 from src.database import get_session
 from src.downloads import XLSX_MEDIA_TYPE
+from src.mappings.dictionaries import read_nomenclature
+from src.mappings.schemas import MappingsNomenclatureRowRead
 
 from .constants import LOGISTICS_PROJECT_KEY, LOGISTICS_SECTION_RATES, LOGISTICS_SECTION_USERS
 from .core import LogisticsNotFoundError, LogisticsSourceUnavailableError, LogisticsValidationError
@@ -127,6 +129,19 @@ AccessDependency = Annotated[LogisticsAccess, Depends(require_logistics_access)]
 EditorDependency = Annotated[LogisticsAccess, Depends(require_logistics_editor)]
 
 
+@router.get(
+    "/dictionaries/nomenclature",
+    response_model=LogisticsDictionaryRead[MappingsNomenclatureRowRead],
+)
+async def get_nomenclature(
+    session: SessionDependency,
+    _access: AccessDependency,
+) -> LogisticsDictionaryRead[MappingsNomenclatureRowRead]:
+    """Return the «Номенклатура» tree — the same corporate `dict` rows as «Мэппинги»."""
+    payload = await read_nomenclature(session)
+    return LogisticsDictionaryRead[MappingsNomenclatureRowRead](source=payload.source, rows=payload.rows)
+
+
 @router.get("/dictionaries/countries", response_model=LogisticsDictionaryRead[LogisticsCountryRowRead])
 async def get_countries(
     session: SessionDependency,
@@ -200,6 +215,8 @@ async def _export_rows(
                 asset_ids=scope,
             )
         )
+    elif request.section == "logisticsProductGroups":
+        rows = list((await read_nomenclature(session)).rows)
     elif request.section == "logisticsCountries":
         rows = list((await read_countries(session)).rows)
     elif request.section == "logisticsTransportTypes":

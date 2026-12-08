@@ -135,6 +135,7 @@ const SECTION_POLICIES: Record<PolicySectionId, SectionPolicy> = {
     // ── «Логистика» ──────────────────────────────────────────────────────
     // The external dictionaries are read straight from the `dict` schema:
     // nothing is authored, journaled or shared there (they still export).
+    logisticsProductGroups: READ_ONLY,
     logisticsCountries: READ_ONLY,
     logisticsTransportTypes: READ_ONLY,
     logisticsOrgs: READ_ONLY,

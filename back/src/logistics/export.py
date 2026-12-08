@@ -31,6 +31,7 @@ if TYPE_CHECKING:
 
 SECTION_SHEET_NAMES: dict[str, str] = {
     "logisticsRates": "Ставки",
+    "logisticsProductGroups": "Номенклатура",
     "logisticsCountries": "Страны",
     "logisticsTransportTypes": "Типы ТС и перевозки",
     "logisticsOrgs": "Активы",
@@ -73,7 +74,23 @@ ALLOWED_KEYS: dict[str, frozenset[str]] = {
             "updatedBy",
         }
     ),
-    "logisticsCountries": frozenset({"shortname", "market", "createdAt", "updatedAt", "updatedBy"}),
+    "logisticsProductGroups": frozenset({"level", "itemType", "code", "name", "uom"}),
+    "logisticsCountries": frozenset(
+        {
+            "shortname",
+            "fullname",
+            "alpha2",
+            "alpha3",
+            "sng",
+            "ts",
+            "brics",
+            "eu",
+            "market",
+            "createdAt",
+            "updatedAt",
+            "updatedBy",
+        }
+    ),
     "logisticsTransportTypes": frozenset({"transportType", "vehicleType", "createdAt", "updatedAt", "updatedBy"}),
     "logisticsOrgs": frozenset(
         {

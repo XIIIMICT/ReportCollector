@@ -91,13 +91,19 @@ Phase 1 is the dictionaries of the corporate logistics database plus the main
 **`dict`** schema (`back/dicts.sql`) and the API only reads them — no migration
 creates them, no seeder writes them, and no endpoint mutates them. The DB role
 needs SELECT on `dict.countries`, `dict.transport_types`, `dict.vehicle_types`,
-`dict.transport_types_vehicle_types` and `dict.orgs`, and REFERENCES on them for
-migration `0035` (the rates table's foreign keys).
+`dict.transport_types_vehicle_types`, `dict.orgs`, `dict.product_groups` and
+`dict.products` (the last two feed the «Номенклатура» tab, shared with
+«Мэппинги»), and REFERENCES on them for migration `0035` (the rates table's
+foreign keys).
 
 - **Rows** (`back/src/logistics/dictionaries.py`): every read filters
-  `deleted_at IS NULL` on every table it touches. «Страны» returns `shortname`
-  and the computed `market` (`alpha2="RU"` → «РФ»; `ts` or `sng` → «БЗ»;
-  otherwise «ДЗ»); «Активы» returns full `dict.orgs` rows (`branch`, `shortname`,
+  `deleted_at IS NULL` on every table it touches. «Номенклатура»
+  (`logisticsProductGroups`, immediately before «Страны») reuses the mappings
+  reader: `GET /api/logistics/dictionaries/nomenclature` projects the same
+  `dict.product_groups` + `dict.products` tree (see the «Мэппинги» section).
+  «Страны» returns `shortname`, `fullname`, `alpha2`, `alpha3`, the membership
+  flags `sng`/`ts`/`brics`/`eu` and the computed `market` (`alpha2="RU"` → «РФ»;
+  `ts` or `sng` → «БЗ»; otherwise «ДЗ»); «Активы» returns full `dict.orgs` rows (`branch`, `shortname`,
   `fullname`, `inn`, `prefix_ru`, `prefix_en`, `entry_date`, `exit_date`, plus
   `created_at`/`updated_at` as hidden service columns), ordered by `prefix_ru`;
   the pickers still show only `prefix_ru`. «Типы ТС и
@@ -248,8 +254,9 @@ value to a product group, unit of measure and organization over a date period.
   tables in dev/CI only. `dict.product_groups` also carries a `code`; the UI
   calls the tab «Номенклатура», shows columns «Тип»/«Код»/«Наименование»/«Единица измерения», and
   labels a group as «Наименование (код)» in the mapping grid and its picker. The
-  organizations tab is «Активы» and shows the full `dict.orgs` card (branch,
-  short/long name, ИНН, Russian and English prefixes, entry/exit dates); the
+  organizations tab is «Активы» and shows the full `dict.orgs` card (`branch` is
+  labelled «Ветка», as in «Логистика»; short/long name, ИНН, Russian and
+  English prefixes, entry/exit dates); the
   mappings pickers still label an active by `prefix_ru`. The unit tab «Единицы
   измерения» shows `dict.uom(code, shortname, fullname)`; all dict rows expose
   `createdAt`/`updatedAt` as hidden service columns. Every dictionary LIST

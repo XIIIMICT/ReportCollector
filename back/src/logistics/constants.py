@@ -21,6 +21,7 @@ LOGISTICS_SOURCE_SCHEMA = get_settings().logistics_dict_schema
 # dictionaries are read-only: the data belongs to the external tables, so they
 # have no collaboration room and no undo journal (but every grid exports).
 # «Пользователи» are ours and collaborate like the other projects' ones.
+LOGISTICS_SECTION_PRODUCT_GROUPS = "logisticsProductGroups"
 LOGISTICS_SECTION_COUNTRIES = "logisticsCountries"
 LOGISTICS_SECTION_TRANSPORT_TYPES = "logisticsTransportTypes"
 LOGISTICS_SECTION_ORGS = "logisticsOrgs"
@@ -28,6 +29,7 @@ LOGISTICS_SECTION_USERS = "logisticsUsers"
 LOGISTICS_SECTION_RATES = "logisticsRates"
 
 LOGISTICS_DICTIONARY_SECTIONS = (
+    LOGISTICS_SECTION_PRODUCT_GROUPS,
     LOGISTICS_SECTION_COUNTRIES,
     LOGISTICS_SECTION_TRANSPORT_TYPES,
     LOGISTICS_SECTION_ORGS,
@@ -39,13 +41,14 @@ LOGISTICS_DICTIONARY_SECTIONS = (
 # An existing but empty table is a real empty dictionary and returns no rows —
 # the fallback must never hide that state.
 #
-# A country is (shortname, alpha2, ts, sng): the last three feed the computed
-# «Рынок» exactly like the external columns do (RU → РФ, ts/sng → БЗ, else ДЗ).
-FALLBACK_COUNTRIES: tuple[tuple[str, str, bool, bool], ...] = (
-    ("Россия", "RU", False, False),
-    ("Беларусь", "BY", False, True),
-    ("Казахстан", "KZ", True, False),
-    ("Германия", "DE", False, False),
+# A country is (shortname, fullname, alpha2, alpha3, sng, ts, brics, eu).
+# `ts`/`sng` feed the computed «Рынок» exactly like the external columns do
+# (RU → РФ, ts/sng → БЗ, else ДЗ).
+FALLBACK_COUNTRIES: tuple[tuple[str, str, str, str, bool, bool, bool, bool], ...] = (
+    ("Россия", "Российская Федерация", "RU", "RUS", False, False, True, False),
+    ("Беларусь", "Республика Беларусь", "BY", "BLR", True, True, False, False),
+    ("Казахстан", "Республика Казахстан", "KZ", "KAZ", True, True, False, False),
+    ("Германия", "Федеративная Республика Германия", "DE", "DEU", False, False, False, True),
 )
 
 # Transport type → its vehicle types, in the order the dictionary lists them.

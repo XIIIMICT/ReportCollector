@@ -29,6 +29,7 @@ const STATIC_SECTIONS = [
     "kppkRaws",
     "kppkOrgs",
     "kppkUsers",
+    "logisticsProductGroups",
     "logisticsCountries",
     "logisticsTransportTypes",
     "logisticsOrgs",

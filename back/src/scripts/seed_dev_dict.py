@@ -50,6 +50,15 @@ _COUNTRY_IDS = {
     "cn": "00000000-0000-0000-0000-000000000206",
     "tr": "00000000-0000-0000-0000-000000000207",
 }
+# (key, shortname, fullname, alpha2, alpha3, sng, ts, brics, eu).
+COUNTRY_ROWS: tuple[tuple[str, str, str, str, str, bool, bool, bool, bool], ...] = (
+    ("ru", "Россия", "Российская Федерация", "RU", "RUS", False, False, True, False),
+    ("by", "Беларусь", "Республика Беларусь", "BY", "BLR", True, True, False, False),
+    ("kz", "Казахстан", "Республика Казахстан", "KZ", "KAZ", True, True, False, False),
+    ("de", "Германия", "Федеративная Республика Германия", "DE", "DEU", False, False, False, True),
+    ("cn", "Китай", "Китайская Народная Республика", "CN", "CHN", False, False, True, False),
+    ("tr", "Турция", "Турецкая Республика", "TR", "TUR", False, False, False, False),
+)
 _ORG_IDS = {
     "bsk": "00000000-0000-0000-0000-000000000101",
     "soda": "00000000-0000-0000-0000-000000000102",
@@ -97,9 +106,13 @@ _COUNTRIES_DDL = """
     CREATE TABLE IF NOT EXISTS "{schema}".countries (
         id uuid PRIMARY KEY,
         shortname text NOT NULL,
+        fullname text NULL,
         alpha2 text NULL,
-        ts boolean NULL,
+        alpha3 text NULL,
         sng boolean NULL,
+        ts boolean NULL,
+        brics boolean NULL,
+        eu boolean NULL,
         created_at timestamptz NOT NULL DEFAULT now(),
         updated_at timestamptz NULL,
         deleted_at timestamptz NULL
@@ -209,14 +222,6 @@ def _ddl(schema: str) -> tuple[str, ...]:
 
 def _demo_rows(schema: str) -> tuple[tuple[str, dict[str, object]], ...]:
     """Return the demo inserts, each idempotent on its fixed id."""
-    countries = (
-        ("ru", "Россия", "RU", False, False),
-        ("by", "Беларусь", "BY", False, True),
-        ("kz", "Казахстан", "KZ", False, True),
-        ("de", "Германия", "DE", False, False),
-        ("cn", "Китай", "CN", False, False),
-        ("tr", "Турция", "TR", False, False),
-    )
     orgs = (
         ("bsk", "БСК", "0200000001"),
         ("soda", "Сода", "0200000002"),
@@ -233,20 +238,24 @@ def _demo_rows(schema: str) -> tuple[tuple[str, dict[str, object]], ...]:
     mappings = (("auto", "tent"), ("auto", "reefer"), ("rail", "gondola"))
     statements: list[tuple[str, dict[str, object]]] = []
     country_sql = f"""
-        INSERT INTO "{schema}".countries (id, shortname, alpha2, ts, sng)
-        VALUES (:id, :shortname, :alpha2, :ts, :sng)
+        INSERT INTO "{schema}".countries (id, shortname, fullname, alpha2, alpha3, sng, ts, brics, eu)
+        VALUES (:id, :shortname, :fullname, :alpha2, :alpha3, :sng, :ts, :brics, :eu)
         ON CONFLICT (id) DO NOTHING
     """
-    for key, shortname, alpha2, ts, sng in countries:
+    for key, shortname, fullname, alpha2, alpha3, sng, ts, brics, eu in COUNTRY_ROWS:
         statements.append(
             (
                 country_sql,
                 {
                     "id": _COUNTRY_IDS[key],
                     "shortname": shortname,
+                    "fullname": fullname,
                     "alpha2": alpha2,
-                    "ts": ts,
+                    "alpha3": alpha3,
                     "sng": sng,
+                    "ts": ts,
+                    "brics": brics,
+                    "eu": eu,
                 },
             )
         )
@@ -393,6 +402,29 @@ async def run(schema: str) -> dict[str, int]:
         # The unit dictionary gained code/fullname in the corporate schema too.
         await conn.execute(text(f'ALTER TABLE "{schema}".uom ADD COLUMN IF NOT EXISTS code varchar(3)'))
         await conn.execute(text(f'ALTER TABLE "{schema}".uom ADD COLUMN IF NOT EXISTS fullname text'))
+        # The country card gained the full name, ISO alpha-3 code and three
+        # more membership flags; upgrade an older fixture and backfill its rows.
+        for column in ("fullname", "alpha3"):
+            await conn.execute(text(f'ALTER TABLE "{schema}".countries ADD COLUMN IF NOT EXISTS {column} text'))
+        for column in ("sng", "ts", "brics", "eu"):
+            await conn.execute(text(f'ALTER TABLE "{schema}".countries ADD COLUMN IF NOT EXISTS {column} boolean'))
+        for key, _shortname, fullname, _alpha2, alpha3, sng, ts, brics, eu in COUNTRY_ROWS:
+            await conn.execute(
+                text(
+                    f'UPDATE "{schema}".countries SET fullname = :fullname, alpha3 = :alpha3, '
+                    "sng = :sng, ts = :ts, brics = :brics, eu = :eu "
+                    "WHERE id = :id AND fullname IS NULL"
+                ),
+                {
+                    "id": _COUNTRY_IDS[key],
+                    "fullname": fullname,
+                    "alpha3": alpha3,
+                    "sng": sng,
+                    "ts": ts,
+                    "brics": brics,
+                    "eu": eu,
+                },
+            )
         for key, code, _shortname, fullname in (
             ("ton", "ТОН", "т", "Тонна"),
             ("piece", "ШТК", "шт", "Штука"),

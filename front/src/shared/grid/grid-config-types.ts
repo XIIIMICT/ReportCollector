@@ -18,6 +18,7 @@ export type SectionId =
     | "kppkRealizationFact"
     | "kppkCost"
     // «Логистика»: read-only dictionaries of the external `dict` schema.
+    | "logisticsProductGroups"
     | "logisticsCountries"
     | "logisticsTransportTypes"
     | "logisticsOrgs"
