@@ -206,6 +206,10 @@ describe("getEditableKeys", () => {
             expect(keys.has("fullname")).toBe(true);
         }
         expect(getEditableKeys("logisticsCountries", true, true).size).toBe(0);
+        expect(getEditableKeys("logisticsProductGroups", true, true).size).toBe(0);
+        const groups = DESCRIPTORS.logisticsProductGroups?.map((column) => column.key) ?? [];
+        expect(groups).toContain("isHazardous");
+        expect(groups).toContain("tariffNomenclature");
         expect(getEditableKeys("kppkUsers", true, true).has("orgNames")).toBe(false);
     });
 });

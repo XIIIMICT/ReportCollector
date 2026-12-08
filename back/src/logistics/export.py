@@ -79,7 +79,9 @@ ALLOWED_KEYS: dict[str, frozenset[str]] = {
             "updatedBy",
         }
     ),
-    "logisticsProductGroups": frozenset({"level", "itemType", "code", "name", "uom"}),
+    "logisticsProductGroups": frozenset(
+        {"level", "itemType", "code", "name", "uom", "isHazardous", "tariffNomenclature"}
+    ),
     "logisticsCountries": frozenset(
         {
             "shortname",

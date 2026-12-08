@@ -307,8 +307,8 @@ async def _external_maps(
         {
             row.id: (
                 f"{row.name} ({row.code})",
-                bool(row.is_hazardous),
-                row.tariff_nomenclature,
+                bool(row.is_hazardous or False),
+                row.tariff_nomenclature or "",
                 row.deleted_at,
             )
             for row in group_rows
