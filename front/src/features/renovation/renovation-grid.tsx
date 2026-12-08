@@ -3254,15 +3254,45 @@ function RenovationGridInner(
         };
     }, [endLevelResize, endResize]);
 
+    /**
+     * RevoGrid Pro treats remotely loaded tree rows as read-only by default and
+     * cancels `beforeeditrender` (and the other edit events) with «Remote trees
+     * are read-only». The plan's DETAIL rows are edited in place, so opt in.
+     * Aggregate rows stay read-only through `cellAllowed` in the edit hooks.
+     *
+     * `setRemoteEditingPolicy` exists at runtime in rv-pro-trial 4.4.0 but is
+     * not declared in its types yet.
+     */
+    type EditableTreePlugin = TreeDataPlugin & {
+        setRemoteEditingPolicy?: (policy: () => boolean) => void;
+    };
     const getTreePlugin = useCallback(async (): Promise<TreeDataPlugin | null> => {
         const grid = gridRef.current;
         if (!grid) return null;
         const plugins = await grid.getPlugins();
-        return (
+        const tree =
             plugins.find((plugin): plugin is TreeDataPlugin => plugin instanceof TreeDataPlugin) ??
-            null
-        );
+            null;
+        if (tree) {
+            const editable = tree as EditableTreePlugin;
+            editable.setRemoteEditingPolicy?.(() => true);
+        }
+        return tree;
     }, []);
+
+    // Plugins mount asynchronously; set the policy once the tree is available.
+    useEffect(() => {
+        let cancelled = false;
+        void (async () => {
+            for (let attempt = 0; attempt < 20 && !cancelled; attempt += 1) {
+                if (await getTreePlugin()) return;
+                await new Promise((resolve) => window.setTimeout(resolve, 50));
+            }
+        })();
+        return () => {
+            cancelled = true;
+        };
+    }, [getTreePlugin]);
 
     // With native remote loading there is no manual projection to redo — a
     // refresh asks the remote controller to re-read both branches.
