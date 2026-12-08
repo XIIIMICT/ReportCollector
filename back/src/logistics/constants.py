@@ -16,6 +16,9 @@ LOGISTICS_PROJECT_NAME = "Логистика"
 # Configurable for tests: they point it at their own schema and never touch the
 # real `dict`. Production keeps the default.
 LOGISTICS_SOURCE_SCHEMA = get_settings().logistics_dict_schema
+# The corporate `raw` dump carrying `planning_currency_rates`; only its USD rows
+# (joined to `dict.currencies`) feed the periods filter and the RUB↔USD cells.
+LOGISTICS_RAW_SCHEMA = get_settings().logistics_raw_schema
 
 # Dictionary ids of the workspace tabs (match the frontend). The external
 # dictionaries are read-only: the data belongs to the external tables, so they
@@ -62,6 +65,14 @@ FALLBACK_ORG_PREFIXES: tuple[str, ...] = (
     "БСК",
     "Сода",
     "Метафракс",
+)
+
+# Product group → (hazardous, tariff class), used only when `dict.product_groups`
+# is absent. They feed the computed «Опасный» and «ЕТСНГ» rate columns.
+FALLBACK_PRODUCT_GROUPS: tuple[tuple[str, str, bool, str], ...] = (
+    ("001", "Аммиак", False, "2111"),
+    ("002", "Карбамид", False, "2112"),
+    ("003", "Сода кальцинированная", True, "2113"),
 )
 
 # Presentation order of the computed country markets.

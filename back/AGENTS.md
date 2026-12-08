@@ -24,21 +24,28 @@ contracts. Keep one home per fact.
   deletes (`deleted_at`) stay valid and show «УДАЛЕНО: …»; physically deleted
   rows are refused. Every read filters `deleted_at IS NULL`.
 - Computed and NOT stored on rates: «Направление» (departure РФ → destination
-  market РФ/БЗ/ДЗ, else destination РФ → Импорт, else Экспорт), «Опасный»
-  (hazard class set), `rub / 83.90` (constant until the source provides a rate),
-  month-over-month net / pseudo-% deviations. Rows are edited in place; only an
+  market РФ/БЗ/ДЗ, else destination РФ → Импорт, else Экспорт), «Опасный» and
+  «ЕТСНГ» (from `dict.product_groups.is_hazardous`/`tariff_class` through the
+  «Номенклатурная группа» reference), `rub / USD rate` (the rate of that month
+  from `raw.planning_currency_rates` joined to `dict.currencies`, `str_code='USD'`),
+  month-over-month net / pseudo-% deviations. Months without a USD rate are not
+  selectable and are refused by the API. Rows are edited in place; only an
   admin deletes them, and the delete is journaled so undo restores the row.
 - `l_rates` collaborates like КППК: room `logisticsRates` per period, undo scope
   `logisticsRates/<period>`; the trailing empty row is a LOCAL draft that inserts
   only when every required field is filled, using the period selected then.
-- `dict` dictionaries (countries, transport/vehicle matrix, org prefixes) are
-  read-only here; `back/dicts.sql`. A missing table returns a demo list with
-  `source="fallback"`. Nothing in this application writes to `dict`: no
-  migration creates it and no seeder touches it (except `just seed-dev-dict`
-  locally/CI). `just seed-logistics` seeds only our side and is idempotent.
-- Migrations `0032`–`0035` create the logistics project, price-kind enum,
-  hazard classes (`l_hazard_classes`, 1..9) and `l_rates`; app-owned tables use
-  the `l_` prefix. Details — `docs/DOMAINS.md`.
+- `dict` dictionaries (countries, transport/vehicle matrix, org prefixes,
+  product groups, currencies) are read-only here; `back/dicts.sql`. A missing
+  table returns a demo list with `source="fallback"`. The FX source
+  `planning_currency_rates` lives in `LOGISTICS_RAW_SCHEMA` (default `raw`);
+  tests point it at their own schema. Nothing in this application writes to
+  `dict` or `raw`: no migration creates them, and no seeder touches them except
+  `just seed-dev-dict` (locally/CI only, creates both sources when absent).
+  `just seed-logistics` seeds only our side and is idempotent.
+- Migrations `0032`–`0035` create the logistics project, price-kind enum and
+  `l_rates`; `0052` replaces the placeholder product/hazard fields with a
+  `dict.product_groups` reference and retires `l_hazard_classes`. App-owned
+  tables use the `l_` prefix. Details — `docs/DOMAINS.md`.
 - **Мэппинги** (`/mappings`, `m_` prefix) is administrator-only: `resolve_mappings_access`
   requires an active `admin` link (`blocked`/no link refused), and the server
   enforces it on every endpoint — the UI placeholder is not a gate. Migration

@@ -26,13 +26,15 @@ from src.mappings.schemas import MappingsNomenclatureRowRead
 
 from .constants import LOGISTICS_PROJECT_KEY, LOGISTICS_SECTION_RATES, LOGISTICS_SECTION_USERS
 from .core import LogisticsNotFoundError, LogisticsSourceUnavailableError, LogisticsValidationError
-from .dictionaries import read_countries, read_hazard_classes, read_orgs, read_transport_types
+from .currency_rates import rate_for_period, read_usd_rates
+from .dictionaries import read_countries, read_orgs, read_product_groups, read_transport_types
 from .export import render_workbook, validate_request
 from .models import LogisticsRate
 from .rates import (
     create_rate,
     delete_rate,
     rate_snapshot,
+    read_rate_periods,
     read_rate_row,
     read_rate_rows,
     read_rate_view,
@@ -42,10 +44,11 @@ from .schemas import (
     LogisticsCountryRowRead,
     LogisticsDictionaryRead,
     LogisticsExportViewRequest,
-    LogisticsHazardClassRowRead,
     LogisticsOrgRowRead,
+    LogisticsProductGroupRowRead,
     LogisticsRateCellUpdate,
     LogisticsRateCreateRequest,
+    LogisticsRatePeriodRead,
     LogisticsRateRowRead,
     LogisticsRateViewRead,
     LogisticsTransportRowRead,
@@ -172,13 +175,13 @@ async def get_orgs(
     return await read_orgs(session)
 
 
-@router.get("/dictionaries/hazard-classes", response_model=list[LogisticsHazardClassRowRead])
-async def get_hazard_classes(
+@router.get("/dictionaries/product-groups", response_model=LogisticsDictionaryRead[LogisticsProductGroupRowRead])
+async def get_product_groups(
     session: SessionDependency,
     _access: AccessDependency,
-) -> list[LogisticsHazardClassRowRead]:
-    """Return the «Класс опасности» dictionary (1..9); no tab yet, used by the main table."""
-    return await read_hazard_classes(session)
+) -> LogisticsDictionaryRead[LogisticsProductGroupRowRead]:
+    """Return the «Номенклатурная группа» options from `dict.product_groups` (read-only)."""
+    return await read_product_groups(session)
 
 
 # ─── Project members ───────────────────────────────────────────────────────
@@ -207,11 +210,16 @@ async def _export_rows(
         if month is None or year is None:
             message = "Для выгрузки ставок выберите месяц и год."
             raise ExportValidationError(message)
+        period = date(year, month, 1)
+        try:
+            rate_for_period(await read_usd_rates(session), period)
+        except LogisticsValidationError as error:
+            raise ExportValidationError(str(error)) from error
         scope = access.asset_ids if access.role == ProjectRole.ASSET_WORKER else None
         rows = list(
             await read_rate_rows(
                 session,
-                period_date=date(year, month, 1),
+                period_date=period,
                 asset_ids=scope,
             )
         )
@@ -297,12 +305,24 @@ async def _record_rate_updates(
     )
 
 
+@router.get("/rates/periods", response_model=list[LogisticsRatePeriodRead])
+async def get_rate_periods(
+    session: SessionDependency,
+    _access: AccessDependency,
+) -> list[LogisticsRatePeriodRead]:
+    """Months with a USD rate — the only periods the toolbar may offer."""
+    try:
+        return await read_rate_periods(session)
+    except LogisticsSourceUnavailableError as error:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(error)) from error
+
+
 @router.get("/rates", response_model=LogisticsRateViewRead)
 async def get_rates(
     session: SessionDependency,
     access: AccessDependency,
     month: Annotated[int, Query(ge=1, le=12)],
-    year: Annotated[int, Query(ge=2025, le=2028)],
+    year: Annotated[int, Query(ge=2000, le=2100)],
 ) -> LogisticsRateViewRead:
     """Return the «Ставки» view of one month/year (a worker sees only their assets)."""
     scope = access.asset_ids if access.role == ProjectRole.ASSET_WORKER else None

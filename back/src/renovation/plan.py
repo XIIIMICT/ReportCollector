@@ -134,13 +134,16 @@ class RenovationPlanRow(UpdaterDisplay, table=True):
         Index("ix_r_plan_rows_plan_equipment_category", "plan_id", "equipment_category"),
         Index("ix_r_plan_rows_plan_equipment_criticality_group_id", "plan_id", "equipment_criticality_group_id"),
         Index("ix_r_plan_rows_plan_work_category_id", "plan_id", "work_category_id"),
-        # Virtual aggregate rows group by these three columns over the whole plan.
+        # Virtual aggregate rows group by the asset and four form columns over
+        # the whole plan (0053 widened the 0051 index from three columns).
         Index(
             "ix_r_plan_rows_aggregate_group",
             "plan_id",
+            "asset_id",
             "process_position",
             "inventory_number",
             "work_category_id",
+            "execution_method_id",
         ),
         Index("ix_r_plan_rows_plan_work_type_id", "plan_id", "work_type_id"),
         Index("ix_r_plan_rows_plan_cost_allocation_type_id", "plan_id", "cost_allocation_type_id"),

@@ -42,7 +42,7 @@ async def _create_rate(client: AsyncClient, *, asset: str = ORG_BSK, tons: float
         json={
             "periodDate": PERIOD,
             "assetId": asset,
-            "hazardClassValue": None,
+            "productGroupId": "00000000-0000-0000-0000-000000000501",
             "countryFromId": COUNTRY_RU,
             "countryToId": COUNTRY_DE,
             "transportTypeId": TRANSPORT_AUTO,
@@ -90,6 +90,38 @@ async def test_rates_export_renders_the_grid_columns(client: AsyncClient) -> Non
     assert sheet.title == "Ставки"
     assert [cell.value for cell in sheet[1]] == ["Актив", "Направление", "Загрузка в ТС, т"]
     assert [cell.value for cell in sheet[2]] == ["БСК", "ДЗ", 20]
+
+
+async def test_rates_export_shows_the_product_group_computed_columns(client: AsyncClient) -> None:
+    await _create_rate(client, tons=20)
+    response = await _export(
+        client,
+        {
+            "section": "logisticsRates",
+            "month": 11,
+            "year": 2026,
+            "columns": [
+                {"key": "productGroupName", "headerPath": ["Номенклатурная группа"], "width": 30},
+                {"key": "dangerous", "headerPath": ["Опасный"], "width": 12},
+                {"key": "etsng", "headerPath": ["ЕТСНГ"], "width": 12},
+            ],
+        },
+    )
+    assert response.status_code == 200, response.text
+    sheet = load_workbook(BytesIO(response.content)).active
+    assert [cell.value for cell in sheet[1]] == ["Номенклатурная группа", "Опасный", "ЕТСНГ"]
+    # The boolean cell is rendered with the grid's localized «Да»/«Нет» text.
+    assert [cell.value for cell in sheet[2]] == ["Аммиак (001)", "Нет", "2111"]
+    retired = await _export(
+        client,
+        {
+            "section": "logisticsRates",
+            "month": 11,
+            "year": 2026,
+            "columns": [{"key": "hazardClassValue", "headerPath": ["Было"], "width": 10}],
+        },
+    )
+    assert retired.status_code == 400
 
 
 async def test_rates_export_formula_mode_writes_live_deviation(client: AsyncClient) -> None:

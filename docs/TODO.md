@@ -417,9 +417,11 @@ in that repo. The target-host drill, off-host backup destination and live
 
 ## Explicit product deferrals
 
-- «Логистика»: the main «Ставки» table is in place, but «Продукт» and both
-  route points are read-only placeholders that stay NULL, and the dollar rate is
-  the constant `83.90` until the corporate source provides it. The «%» deviation
+- «Логистика»: the main «Ставки» table is in place; «Продукт» became the
+  «Номенклатурная группа» reference into `dict.product_groups` and the USD rate
+  now comes from `raw.planning_currency_rates` (only months with a rate are
+  selectable). Both route points are still read-only placeholders that stay NULL.
+  The «%» deviation
   is temporarily the same rub difference as «руб. без НДС» (the division arrives
   with the real formula). Undoing a
   transport-type change restores the transport but not the vehicle type the

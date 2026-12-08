@@ -2,7 +2,7 @@
 
 import { Input } from "@heroui/react";
 import { CellMergePlugin, TreeDataPlugin, type TreeConfig } from "@revolist/rv-pro-trial";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { transportTypeMerges, countryMarketMerges } from "@/features/logistics/logistics-merge";
 import { LogisticsRatesSection } from "@/features/logistics/logistics-rates-section";
@@ -14,6 +14,7 @@ import {
     getLogisticsCountries,
     getLogisticsNomenclature,
     getLogisticsOrgs,
+    getLogisticsRatePeriods,
     getLogisticsTransportTypes,
     type LogisticsCountryRow,
     type LogisticsDictionary,
@@ -174,11 +175,6 @@ const USD_RATE_FORMAT = new Intl.NumberFormat("ru-RU", {
     maximumFractionDigits: 2,
 });
 
-const RATE_YEAR_OPTIONS = ["2025", "2026", "2027", "2028"].map((year) => ({
-    id: year,
-    name: year,
-}));
-
 const EMPTY_UNDO_ACTIONS = {
     canUndo: false,
     canRedo: false,
@@ -194,6 +190,9 @@ function defaultRatePeriod(): { month: string; year: string } {
     }
     return { month: "1", year: "2025" };
 }
+
+/** Stable empty default: inline `[]` would retrigger the period effect. */
+const NO_RATE_PERIODS: import("@/shared/api/logistics").LogisticsRatePeriod[] = [];
 
 const EMPTY_RESET_STATE = {
     resetColumnWidths: () => {},
@@ -248,12 +247,45 @@ export function LogisticsWorkspace({
         const stored = readToolbarFilters("logisticsRates")["year"];
         return typeof stored === "string" ? stored : initialRatePeriod.year;
     });
+    const { data: ratePeriods } = useAsyncData(() => getLogisticsRatePeriods(), []);
     const [undoActions, setUndoActions] = useState(EMPTY_UNDO_ACTIONS);
     const [exportState, setExportState] = useState<LogisticsExportState>(EMPTY_EXPORT_STATE);
     const [exportDialogOpen, setExportDialogOpen] = useState(false);
     const [usdRate, setUsdRate] = useState<number | null>(null);
     const [sectionRoom, setSectionRoom] = useState<CollabRoom | null>(null);
     const { setFilter: setPanelFilter } = useToolbarFilters("logisticsRates");
+    // Only months with a USD rate are selectable. The source is the corporate
+    // `raw.planning_currency_rates` dump, so the toolbar never guesses a period.
+    const availablePeriods = ratePeriods ?? NO_RATE_PERIODS;
+    const rateYearOptions = useMemo(
+        () =>
+            [...new Set(availablePeriods.map((period) => period.year))]
+                .sort((first, second) => second - first)
+                .map((year) => ({ id: String(year), name: String(year) })),
+        [availablePeriods],
+    );
+    const rateMonthOptions = useMemo(() => {
+        const months = new Set(
+            availablePeriods
+                .filter((period) => period.year === Number(rateYear))
+                .map((period) => period.month),
+        );
+        return MONTH_OPTIONS.filter((option) => months.has(Number(option.id)));
+    }, [availablePeriods, rateYear]);
+    useEffect(() => {
+        if (availablePeriods.length === 0) return;
+        const selected = availablePeriods.find(
+            (period) => period.year === Number(rateYear) && period.month === Number(rateMonth),
+        );
+        if (selected !== undefined) return;
+        // A stored URL filter may point at a month without a rate: move to the
+        // newest available period and do not offer data entry for the old one.
+        const newest = availablePeriods[0]!;
+        setRateYear(String(newest.year));
+        setRateMonth(String(newest.month));
+        setPanelFilter("logisticsRates", "year", String(newest.year));
+        setPanelFilter("logisticsRates", "month", String(newest.month));
+    }, [availablePeriods, rateMonth, rateYear, setPanelFilter]);
     const [deleteState, setDeleteState] = useState<{
         canDelete: boolean;
         blockedReason: string | null;
@@ -400,12 +432,13 @@ export function LogisticsWorkspace({
         <>
             <span className="toolbar-filters__caption">Период:</span>
             <SmartSelect
-                options={MONTH_OPTIONS}
+                options={rateMonthOptions}
                 value={rateMonth}
                 placeholder="месяц"
                 compactLabel="мес."
                 compactBelow="sm"
                 ariaLabel="Месяц периода"
+                isDisabled={availablePeriods.length === 0}
                 fullWidth={false}
                 onOpenChange={setToolbarControlOpen}
                 onChange={(value) => {
@@ -415,12 +448,13 @@ export function LogisticsWorkspace({
                 }}
             />
             <SmartSelect
-                options={RATE_YEAR_OPTIONS}
+                options={rateYearOptions}
                 value={rateYear}
                 placeholder="год"
                 compactLabel="год"
                 compactBelow="sm"
                 ariaLabel="Год периода"
+                isDisabled={availablePeriods.length === 0}
                 fullWidth={false}
                 onOpenChange={setToolbarControlOpen}
                 onChange={(value) => {

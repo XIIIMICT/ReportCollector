@@ -275,6 +275,10 @@ export function RenovationWorkspace({
     // Whether detail rows are shown is a VIEW toggle, not a column filter: the
     // toolbar switch decides it and every other column filter stays independent.
     const [showNestedRows, setShowNestedRows] = useState(true);
+    // Expanding every remote branch can take seconds. The switch stays disabled
+    // until the grid's refresh promise settles, so a second toggle cannot race
+    // the first or leave the flag out of sync with what the tree shows.
+    const [nestedRowsPending, setNestedRowsPending] = useState(false);
     const activeColumnFilters = useMemo(
         () =>
             Object.entries(columnFilters)
@@ -1783,9 +1787,14 @@ export function RenovationWorkspace({
         <ToolbarFilters placement="inline" visible={isPlanSection}>
             <Switch
                 isSelected={showNestedRows}
+                isDisabled={nestedRowsPending}
                 onChange={(visible) => {
+                    if (nestedRowsPending) return;
                     setShowNestedRows(visible);
-                    void gridRef.current?.setNestedRowsVisible(visible);
+                    setNestedRowsPending(true);
+                    void Promise.resolve(gridRef.current?.setNestedRowsVisible(visible)).finally(
+                        () => setNestedRowsPending(false),
+                    );
                 }}
             >
                 <Switch.Content>

@@ -35,7 +35,6 @@ TABLE_COMMENTS: dict[str, str] = {
     "kppk_realization_plan": "КППК → Реализация, бизнес-план и оперплан; копия raw.kppk_f_realization_plan.",
     "kppk_production_plan": "КППК → План производства; копия raw.kppk_f_production_plan.",
     "kppk_cost": "КППК → Себестоимость по ДЗО, месяцу и продукту, без разреза рынков сбыта.",
-    "l_hazard_classes": "Логистика → Справочник классов опасности от 1 до 9.",
     "l_user_assets": "Логистика → Активы, закреплённые за работником на активе.",
     "l_rates": "Логистика → Ставки: направления, транспорт, загрузка и ставки по периоду.",
     "m_product_group_mappings": "Мэппинги → Соответствие пользовательских значений группам продукции, единицам измерения и активам.",
@@ -204,10 +203,6 @@ SPECIFIC_COLUMNS: dict[str, dict[str, str]] = {
     "kppk_cost": {
         "product_id": "Идентификатор продукта → kppk_products.id; заменил текстовое имя из источника.",
     },
-    "l_hazard_classes": {
-        "value": "Класс опасности от 1 до 9.",
-        "name": "Наименование класса опасности.",
-    },
     "l_user_assets": {
         "user_id": "ID пользователя → app_users.id",
         "org_id": "Актив, закреплённый за работником → dict.orgs.id",
@@ -215,7 +210,7 @@ SPECIFIC_COLUMNS: dict[str, dict[str, str]] = {
     "l_rates": {
         "period_date": "Период ставки; первое число выбранного месяца.",
         "org_id": "Идентификатор актива → dict.orgs.id.",
-        "hazard_class_value": "Класс опасности → l_hazard_classes.value; NULL — груз не опасный.",
+        "product_group_id": "Номенклатурная группа → dict.product_groups.id",
         "country_from_id": "Страна отправления → dict.countries.id.",
         "country_to_id": "Страна назначения → dict.countries.id.",
         "transport_type_id": "Тип транспортного средства → dict.transport_types.id.",
@@ -229,7 +224,6 @@ SPECIFIC_COLUMNS: dict[str, dict[str, str]] = {
         "delivery_rate_usd": "Отправка из пункта А до пункта Б, дол./т.",
         "net_rate_rub": "Ставка за 1 тонну нетто без НДС, руб./т; сумма трёх ставок выше (вычисляется сервером).",
         "price_kind": "Индикатив: INDICATIVE — индикатив, PRICE — прайс.",
-        "product": "Продукт (плейсхолдер; пока всегда NULL).",
         "origin_point": "Пункт отправления (А) (плейсхолдер; пока всегда NULL).",
         "destination_point": "Пункт назначения (Б) (плейсхолдер; пока всегда NULL).",
         "note": "Примечание.",

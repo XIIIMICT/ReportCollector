@@ -17,7 +17,7 @@ BUILD := "docker compose -f compose.yaml -f infra/compose.migrate.yaml --profile
 # Pass the resolved target/gates from the recipe environment (root .env or
 # explicit shell overrides) into the container preflight. Values never appear
 # on the command line; recipes below are @-prefixed so just echoes nothing.
-TARGET_ENV := "-e POSTGRES_SCHEMA -e LOGISTICS_DICT_SCHEMA -e MAPPINGS_DICT_SCHEMA -e POSTGRES_PORT -e POSTGRES_DB -e POSTGRES_USER -e POSTGRES_PASSWORD -e ALLOW_LOCAL_DB"
+TARGET_ENV := "-e POSTGRES_SCHEMA -e LOGISTICS_DICT_SCHEMA -e LOGISTICS_RAW_SCHEMA -e MAPPINGS_DICT_SCHEMA -e POSTGRES_PORT -e POSTGRES_DB -e POSTGRES_USER -e POSTGRES_PASSWORD -e ALLOW_LOCAL_DB"
 SEED_E2E_ENV := "-e RC_SEED_E2E_FIXTURES -e E2E_TEST_PASSWORD -e KEYCLOAK_ENABLED"
 
 # Запуск бэкенда и фронтенда в prod-режиме (только сервисы приложения)

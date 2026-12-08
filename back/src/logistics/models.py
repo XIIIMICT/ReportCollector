@@ -5,7 +5,7 @@ from decimal import Decimal
 from enum import StrEnum
 from uuid import UUID, uuid4
 
-from sqlalchemy import Column, Date, DateTime, ForeignKey, Index, Integer, Numeric, Text, UniqueConstraint, Uuid, text
+from sqlalchemy import Column, Date, DateTime, ForeignKey, Index, Numeric, Text, UniqueConstraint, Uuid, text
 from sqlalchemy import Enum as SAEnum
 from sqlmodel import Field, SQLModel
 
@@ -35,30 +35,14 @@ LOGISTICS_PRICE_KIND = SAEnum(
 )
 
 
-class LogisticsHazardClass(SQLModel, table=True):
-    """
-    The «Класс опасности» dictionary: values 1..9.
-
-    It is application-owned reference data (unlike the external `dict` schema):
-    migration 0033 creates the table and seeds the nine classes, and
-    `just seed` restores them. It has no tab yet — the future main table uses
-    it as a reference column.
-    """
-
-    __tablename__ = "l_hazard_classes"
-
-    value: int = Field(sa_column=Column(Integer, primary_key=True, autoincrement=False))
-    name: str = Field(sa_column=Column(Text, nullable=False))
-
-
 class LogisticsRate(UpdaterDisplay, table=True):
     """
     One «Ставка» row of the main logistics table.
 
-    Computed values are NOT stored: the direction, «Опасный» (derived from the
-    hazard class), the dollar equivalents and the month-over-month deviations
-    are produced by the read model. The rub rates and the loading weight are
-    stored as decimals with two places.
+    Computed values are NOT stored: the direction, «Опасный»/«ЕТСНГ» (read from
+    the product group), the dollar equivalents and the month-over-month
+    deviations are produced by the read model. The rub rates and the loading
+    weight are stored as decimals with two places.
     """
 
     __tablename__ = "l_rates"
@@ -75,10 +59,11 @@ class LogisticsRate(UpdaterDisplay, table=True):
     # (migration 0035); the model stays plain UUIDs so the metadata can be
     # compared/created without the external tables.
     org_id: UUID = Field(sa_column=Column(Uuid, nullable=False))
-    hazard_class_value: int | None = Field(
+    # External reference into `dict.product_groups` (DB-only FK in migration
+    # 0052); the label, «Опасный» and «ЕТСНГ» are resolved from that dictionary.
+    product_group_id: UUID | None = Field(
         default=None,
-        foreign_key="l_hazard_classes.value",
-        ondelete="RESTRICT",
+        sa_column=Column(Uuid, nullable=True, comment="Номенклатурная группа → dict.product_groups.id"),
     )
     country_from_id: UUID = Field(sa_column=Column(Uuid, nullable=False))
     country_to_id: UUID = Field(sa_column=Column(Uuid, nullable=False))
@@ -95,7 +80,6 @@ class LogisticsRate(UpdaterDisplay, table=True):
     delivery_rate_usd: Decimal = Field(sa_column=Column(Numeric(18, 2), nullable=False))
     net_rate_rub: Decimal = Field(sa_column=Column(Numeric(18, 2), nullable=False))
     price_kind: LogisticsPriceKind = Field(sa_column=Column(LOGISTICS_PRICE_KIND, nullable=False))
-    product: str | None = Field(default=None, sa_column=Column(Text, nullable=True))
     origin_point: str | None = Field(default=None, sa_column=Column(Text, nullable=True))
     destination_point: str | None = Field(default=None, sa_column=Column(Text, nullable=True))
     note: str | None = Field(default=None, sa_column=Column(Text, nullable=True))
@@ -134,7 +118,7 @@ class LogisticsUserAsset(UpdaterDisplay, table=True):
     updater_user_id: UUID | None = Field(default=None, foreign_key="app_users.id", ondelete="SET NULL")
 
 
-for _model in (LogisticsHazardClass, LogisticsRate, LogisticsUserAsset):
+for _model in (LogisticsRate, LogisticsUserAsset):
     apply_table_comments(SQLModel.metadata.tables[_model.__tablename__])
     if "updater_user_id" in _model.model_fields:
         configure_updater(_model)

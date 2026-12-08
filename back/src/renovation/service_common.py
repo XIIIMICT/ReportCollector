@@ -201,21 +201,43 @@ async def _baseline_boundary(session: AsyncSession) -> int | None:
 
 
 def plan_row_group_key(
+    asset_id: str | None,
     process_position: str | None,
     inventory_number: str | None,
     work_category_id: str | None,
+    execution_method_id: str | None,
 ) -> str:
-    """Stable composite key of the virtual aggregate row for a plan detail."""
-    return "\u0001".join((process_position or "", inventory_number or "", work_category_id or ""))
+    """
+    Stable composite key of the virtual aggregate row for a plan detail.
+
+    The «пообъектный план» groups by the asset (2 «Предприятие»), positions 10,
+    11, 16 and 19 «Способ выполнения» — two different objects or execution
+    methods must never collapse into one aggregate.
+    """
+    return "\u0001".join(
+        (
+            asset_id or "",
+            process_position or "",
+            inventory_number or "",
+            work_category_id or "",
+            execution_method_id or "",
+        )
+    )
 
 
-def parse_plan_group_key(key: str) -> tuple[str | None, str | None, str | None]:
-    """Split a composite group key back into its three (nullable) parts."""
+def parse_plan_group_key(key: str) -> tuple[str | None, str | None, str | None, str | None, str | None]:
+    """Split a composite group key back into its five (nullable) parts."""
     parts = key.split("\u0001")
-    if len(parts) != 3:
+    if len(parts) != 5:
         msg = "Некорректный ключ группы."
         raise ValueError(msg)
-    return (parts[0] or None, parts[1] or None, parts[2] or None)
+    return (
+        parts[0] or None,
+        parts[1] or None,
+        parts[2] or None,
+        parts[3] or None,
+        parts[4] or None,
+    )
 
 
 def _plan_row_read(
@@ -267,9 +289,11 @@ def _plan_row_read(
         updatedBy=row.updated_by,
         values=values,
         groupKey=plan_row_group_key(
+            str(asset.id) if asset is not None else None,
             row.process_position,
             row.inventory_number,
             str(row.work_category_id) if row.work_category_id is not None else None,
+            str(row.execution_method_id) if row.execution_method_id is not None else None,
         ),
         renovationId=renovation_id,
         missingComponents=list(missing),

@@ -1,11 +1,10 @@
-"""The «Логистика» seed: the project, the hazard classes and Евтушенко's access."""
+"""The «Логистика» seed: the project and Евтушенко's access."""
 
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from src.auth.models import Project, ProjectRole, User, UserRole
 from src.logistics.constants import LOGISTICS_PROJECT_KEY
-from src.logistics.models import LogisticsHazardClass
 from src.scripts.seed_logistics import LOGISTICS_ADMIN_EMAILS, seed_logistics
 
 
@@ -17,13 +16,9 @@ async def test_seed_logistics_is_idempotent_and_grants_evtushenko_access(
     assert first["admins_activated"] == 1
 
     second = await seed_logistics(db_session)
-    assert second == {"classes_created": 0, "admins_created": 0, "admins_activated": 0}
+    assert second == {"admins_created": 0, "admins_activated": 0}
 
     project = (await db_session.exec(select(Project).where(col(Project.key) == LOGISTICS_PROJECT_KEY))).one()
-    classes = (
-        await db_session.exec(select(LogisticsHazardClass.value).order_by(col(LogisticsHazardClass.value)))
-    ).all()
-    assert classes == list(range(1, 10))
 
     person = (await db_session.exec(select(User).where(col(User.email) == LOGISTICS_ADMIN_EMAILS[0]))).one()
     link = await db_session.get(UserRole, (person.id, project.id))
