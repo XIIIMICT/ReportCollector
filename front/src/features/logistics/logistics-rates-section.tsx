@@ -17,8 +17,8 @@ import {
     deleteLogisticsRate,
     exportLogisticsTable,
     getLogisticsCountries,
-    getLogisticsHazardClasses,
     getLogisticsOrgs,
+    getLogisticsProductGroups,
     getLogisticsRates,
     getLogisticsRatesUndoState,
     getLogisticsTransportTypes,
@@ -26,8 +26,8 @@ import {
     undoLogisticsRates,
     updateLogisticsRateCell,
     type LogisticsCountryRow,
-    type LogisticsHazardClassRow,
     type LogisticsOrgRow,
+    type LogisticsProductGroupRow,
     type LogisticsPriceKind,
     type LogisticsRateCreatePayload,
     type LogisticsRateRow,
@@ -83,7 +83,7 @@ const RATE_PAIRS = [
 /** Editable cells; the server keeps the same closed list for undo/leases. */
 const RATE_EDITABLE_FIELDS = [
     "assetId",
-    "hazardClassValue",
+    "productGroupId",
     "countryFromId",
     "countryToId",
     "transportTypeId",
@@ -102,8 +102,9 @@ const RATE_EDITABLE_FIELDS = [
 type RateDraft = {
     assetId: string;
     assetName: string;
-    hazardClassValue: string;
-    product: string;
+    productGroupId: string;
+    productGroupName: string;
+    etsng: string;
     direction: string;
     countryFromId: string;
     countryFromName: string;
@@ -126,7 +127,8 @@ type RateDraft = {
     deliveryRateUsd: number | null;
     netRateRub: number;
     netRateUsd: number;
-    priceKind: LogisticsPriceKind;
+    // Empty until the user picks one: «Индикатив» is no longer preselected.
+    priceKind: LogisticsPriceKind | "";
     note: string;
     dangerous: boolean;
     // The draft has no history, so the deviations stay empty.
@@ -139,8 +141,9 @@ function emptyDraft(): RateDraft {
     return {
         assetId: "",
         assetName: "",
-        hazardClassValue: "",
-        product: "",
+        productGroupId: "",
+        productGroupName: "",
+        etsng: "",
         direction: "",
         countryFromId: "",
         countryFromName: "",
@@ -161,7 +164,7 @@ function emptyDraft(): RateDraft {
         deliveryRateUsd: null,
         netRateRub: 0,
         netRateUsd: 0,
-        priceKind: "INDICATIVE",
+        priceKind: "",
         note: "",
         dangerous: false,
         deviationRub: null,
@@ -170,10 +173,27 @@ function emptyDraft(): RateDraft {
     };
 }
 
+/** The three rate cells derived from the chosen `dict.product_groups` row. */
+function productGroupPreview(
+    id: string,
+    groups: readonly LogisticsProductGroupRow[],
+): Pick<RateDraft, "productGroupName" | "dangerous" | "etsng"> {
+    const group = groups.find((item) => item.id === id);
+    if (group === undefined) {
+        return { productGroupName: "", dangerous: false, etsng: "" };
+    }
+    return {
+        productGroupName: `${group.name} (${group.code})`,
+        dangerous: group.isHazardous ?? false,
+        etsng: group.tariffClass ?? "",
+    };
+}
+
 type RateDeriveContext = {
     orgOptions: SelectOption[];
     countryOptions: SelectOption[];
     countryById: Map<string, LogisticsCountryRow>;
+    productGroupRows: readonly LogisticsProductGroupRow[];
     transportLabelById: Map<string, string>;
     vehicleOptionsByType: Map<string, SelectOption[]>;
     usdRate: number;
@@ -185,9 +205,10 @@ type RateDeriveContext = {
  * Re-derive the cells the server computes after a REMOTE edit.
  *
  * The room carries only the cell that changed: a reference edit arrives without
- * its label (`displayKey` still renders the old name) and a hazard/rub/transport
- * edit without the values derived from it — «Опасный», «Направление», the dollar
- * equivalents and the cleared vehicle type. Local recomputation keeps the form
+ * its label (`displayKey` still renders the old name) and a product-group/rub/
+ * transport edit without the values derived from it — «Опасный», «ЕТСНГ»,
+ * «Направление», the dollar equivalents and the cleared vehicle type. Local
+ * recomputation keeps the form
  * consistent without refetching the whole period while the user is typing.
  */
 function derivedRatePatch(row: GridRow, ctx: RateDeriveContext): Partial<GridRow> {
@@ -224,10 +245,12 @@ function derivedRatePatch(row: GridRow, ctx: RateDeriveContext): Partial<GridRow
         patch.vehicleTypeId = null;
         patch.vehicleTypeName = "";
     }
-    patch.dangerous =
-        row.hazardClassValue !== null &&
-        row.hazardClassValue !== undefined &&
-        String(row.hazardClassValue) !== "";
+    // The group is the single source of «Опасный» and «ЕТСНГ»; neither is
+    // stored on the rate, so a remote group edit must update both locally.
+    Object.assign(
+        patch,
+        productGroupPreview(String(row.productGroupId ?? ""), ctx.productGroupRows),
+    );
     // One currency per pair is authoritative: the one the remote edit carried.
     // The other arrives stale in the local row and must be re-derived from it.
     for (const [rubField, usdField] of RATE_PAIRS) {
@@ -403,12 +426,12 @@ export function LogisticsRatesSection({
     const { data: orgs } = useAsyncData(() => getLogisticsOrgs(), []);
     const { data: countries } = useAsyncData(() => getLogisticsCountries(), []);
     const { data: transport } = useAsyncData(() => getLogisticsTransportTypes(), []);
-    const { data: hazards } = useAsyncData(() => getLogisticsHazardClasses(), []);
+    const { data: productGroups } = useAsyncData(() => getLogisticsProductGroups(), []);
 
     const orgRows = orgs?.rows ?? [];
     const countryRows = countries?.rows ?? [];
     const transportRows = transport?.rows ?? [];
-    const hazardRows = hazards ?? [];
+    const productGroupRows = productGroups?.rows ?? [];
     const usdRate = data?.usdRate ?? DEFAULT_USD_RATE;
     const scopeStale = loading || loadedScope !== periodDate;
 
@@ -444,15 +467,13 @@ export function LogisticsRatesSection({
         }
         return result;
     }, [transportRows]);
-    const hazardOptions = useMemo<SelectOption[]>(
-        () => [
-            { value: "", label: "Нет" },
-            ...hazardRows.map((row: LogisticsHazardClassRow) => ({
-                value: String(row.value),
-                label: row.name,
+    const productGroupOptions = useMemo<SelectOption[]>(
+        () =>
+            productGroupRows.map((row: LogisticsProductGroupRow) => ({
+                value: row.id,
+                label: `${row.name} (${row.code})`,
             })),
-        ],
-        [hazardRows],
+        [productGroupRows],
     );
     const countryById = useMemo(
         () => new Map(countryRows.map((row) => [row.id, row])),
@@ -473,11 +494,18 @@ export function LogisticsRatesSection({
                 assets: orgOptions,
                 countries: countryOptions,
                 transportTypes: transportOptions,
-                hazardClasses: hazardOptions,
+                productGroups: productGroupOptions,
                 vehicleOptionsForRow,
                 includeAsset: role !== "asset_worker",
             }),
-        [orgOptions, countryOptions, transportOptions, hazardOptions, vehicleOptionsForRow, role],
+        [
+            orgOptions,
+            countryOptions,
+            transportOptions,
+            productGroupOptions,
+            vehicleOptionsForRow,
+            role,
+        ],
     );
 
     const selfCellHandlerRef = useRef<(event: CollabCellChanged) => void>(() => {});
@@ -574,6 +602,7 @@ export function LogisticsRatesSection({
             orgOptions,
             countryOptions,
             countryById,
+            productGroupRows,
             transportLabelById,
             vehicleOptionsByType,
             usdRate,
@@ -609,6 +638,7 @@ export function LogisticsRatesSection({
         countryOptions,
         data,
         orgOptions,
+        productGroupRows,
         remoteCellValues,
         room,
         transportLabelById,
@@ -664,8 +694,11 @@ export function LogisticsRatesSection({
                             (option) => option.value === String(patch.vehicleTypeId),
                         )?.label ?? "";
                 }
-                if ("hazardClassValue" in patch) {
-                    next.dangerous = String(patch.hazardClassValue ?? "") !== "";
+                if ("productGroupId" in patch) {
+                    Object.assign(
+                        next,
+                        productGroupPreview(String(next.productGroupId ?? ""), productGroupRows),
+                    );
                 }
                 for (const [rubField, usdField] of RATE_PAIRS) {
                     if (rubField in patch) {
@@ -710,6 +743,7 @@ export function LogisticsRatesSection({
             countryById,
             countryOptions,
             orgOptions,
+            productGroupRows,
             transportLabelById,
             usdRate,
             vehicleOptionsByType,
@@ -724,7 +758,8 @@ export function LogisticsRatesSection({
                 !assetFilled ||
                 !current.countryFromId ||
                 !current.countryToId ||
-                !current.transportTypeId
+                !current.transportTypeId ||
+                !current.priceKind
             ) {
                 return false;
             }
@@ -748,6 +783,11 @@ export function LogisticsRatesSection({
                 toast.warning("Введите загрузку и все три ставки — рубли или доллары");
                 return false;
             }
+            const priceKind = current.priceKind;
+            if (!priceKind) {
+                toast.warning("Выберите «Индикатив» или «Прайс».");
+                return false;
+            }
             createPendingRef.current = true;
             setIsMutationPending(true);
             try {
@@ -755,8 +795,7 @@ export function LogisticsRatesSection({
                     periodDate,
                     // The worker sends no asset: the server stamps the granted one.
                     assetId: role === "asset_worker" ? null : current.assetId,
-                    hazardClassValue:
-                        current.hazardClassValue === "" ? null : Number(current.hazardClassValue),
+                    productGroupId: current.productGroupId || null,
                     countryFromId: current.countryFromId,
                     countryToId: current.countryToId,
                     transportTypeId: current.transportTypeId,
@@ -767,7 +806,7 @@ export function LogisticsRatesSection({
                     freightRateRub: current.freightRateRub ?? 0,
                     pprRateRub: current.pprRateRub ?? 0,
                     deliveryRateRub: current.deliveryRateRub ?? 0,
-                    priceKind: current.priceKind,
+                    priceKind,
                     note: current.note.trim() || null,
                 };
                 await createLogisticsRate(payload);
@@ -814,12 +853,26 @@ export function LogisticsRatesSection({
             ) {
                 next.vehicleTypeId = "";
             }
+            if ("productGroupId" in patch) {
+                Object.assign(
+                    next,
+                    productGroupPreview(String(next.productGroupId ?? ""), productGroupRows),
+                );
+            }
             if (requiredIdsFilled(next)) {
                 await createFromDraft(next);
             }
             return true;
         },
-        [applyDraftPatch, createFromDraft, draft, requiredIdsFilled, usdRate, vehicleOptionsByType],
+        [
+            applyDraftPatch,
+            createFromDraft,
+            draft,
+            productGroupRows,
+            requiredIdsFilled,
+            usdRate,
+            vehicleOptionsByType,
+        ],
     );
 
     async function commit(updates: CellUpdate[]): Promise<boolean> {

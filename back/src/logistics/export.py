@@ -43,9 +43,10 @@ ALLOWED_KEYS: dict[str, frozenset[str]] = {
     "logisticsRates": frozenset(
         {
             "assetName",
+            "productGroupId",
+            "productGroupName",
             "dangerous",
-            "hazardClassValue",
-            "product",
+            "etsng",
             "direction",
             "countryFromName",
             "originPoint",

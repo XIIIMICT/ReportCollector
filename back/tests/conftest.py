@@ -45,6 +45,7 @@ os.environ.setdefault("TEST_SCHEMA", "rc_test")
 # their OWN schema for them (created by `_ensure_test_dict`), never the real
 # `dict` of the developer's database.
 os.environ.setdefault("LOGISTICS_DICT_SCHEMA", os.environ["TEST_SCHEMA"])
+os.environ.setdefault("LOGISTICS_RAW_SCHEMA", os.environ["TEST_SCHEMA"])
 os.environ.setdefault("MAPPINGS_DICT_SCHEMA", os.environ["TEST_SCHEMA"])
 COLLAB_BACKEND = os.environ.get("TEST_COLLAB_BACKEND", "memory")
 if COLLAB_BACKEND not in {"memory", "valkey"}:
@@ -378,6 +379,8 @@ _TEST_DICT_TABLES = (
     "product_groups",
     "uom",
     "products",
+    "currencies",
+    "planning_currency_rates",
 )
 
 
@@ -404,8 +407,15 @@ async def _ensure_test_dict(conn) -> None:
         (
             "CREATE TABLE IF NOT EXISTS product_groups "
             "(id uuid PRIMARY KEY, code text NOT NULL, name text NOT NULL, "
+            "is_hazardous boolean NOT NULL DEFAULT false, tariff_class text NOT NULL DEFAULT '', "
             "parent_id uuid NULL, created_at timestamptz NULL, updated_at timestamptz NULL, "
             "deleted_at timestamptz NULL)"
+        ),
+        ("CREATE TABLE IF NOT EXISTS currencies (id uuid PRIMARY KEY, str_code text NOT NULL)"),
+        (
+            "CREATE TABLE IF NOT EXISTS planning_currency_rates "
+            "(month date NOT NULL, currency_id uuid NOT NULL, rate numeric(18, 4) NOT NULL, "
+            "PRIMARY KEY (month, currency_id))"
         ),
         (
             "CREATE TABLE IF NOT EXISTS uom "
@@ -436,6 +446,8 @@ async def _ensure_test_dict(conn) -> None:
         "ALTER TABLE uom ADD COLUMN IF NOT EXISTS updated_at timestamptz",
         "ALTER TABLE product_groups ADD COLUMN IF NOT EXISTS created_at timestamptz",
         "ALTER TABLE product_groups ADD COLUMN IF NOT EXISTS updated_at timestamptz",
+        "ALTER TABLE product_groups ADD COLUMN IF NOT EXISTS is_hazardous boolean DEFAULT false",
+        "ALTER TABLE product_groups ADD COLUMN IF NOT EXISTS tariff_class text DEFAULT ''",
         "ALTER TABLE products ADD COLUMN IF NOT EXISTS created_at timestamptz",
         "ALTER TABLE products ADD COLUMN IF NOT EXISTS updated_at timestamptz",
         (
@@ -501,14 +513,28 @@ async def _ensure_test_dict(conn) -> None:
             "ON CONFLICT DO NOTHING"
         ),
         (
-            "INSERT INTO product_groups (id, code, name, parent_id) VALUES "
-            "('00000000-0000-0000-0000-000000000501', '001', 'Аммиак', NULL), "
-            "('00000000-0000-0000-0000-000000000502', '002', 'Карбамид', '00000000-0000-0000-0000-000000000501'), "
-            "('00000000-0000-0000-0000-000000000503', '003', 'Сода кальцинированная', NULL), "
-            "('00000000-0000-0000-0000-000000000504', '004', 'Архивная группа', NULL) "
+            "INSERT INTO product_groups (id, code, name, is_hazardous, tariff_class, parent_id) VALUES "
+            "('00000000-0000-0000-0000-000000000501', '001', 'Аммиак', false, '2111', NULL), "
+            "('00000000-0000-0000-0000-000000000502', '002', 'Карбамид', false, '2112', '00000000-0000-0000-0000-000000000501'), "
+            "('00000000-0000-0000-0000-000000000503', '003', 'Сода кальцинированная', true, '2113', NULL), "
+            "('00000000-0000-0000-0000-000000000504', '004', 'Архивная группа', false, '2114', NULL) "
             "ON CONFLICT (id) DO NOTHING"
         ),
         ("UPDATE product_groups SET deleted_at = now() WHERE id = '00000000-0000-0000-0000-000000000504'"),
+        (
+            "INSERT INTO currencies (id, str_code) VALUES "
+            "('00000000-0000-0000-0000-000000000801', 'USD') "
+            "ON CONFLICT (id) DO NOTHING"
+        ),
+        # Demo USD rates: only months present here may be selected in the
+        # «Периоды» filter. All months use 83.90 so existing FX assertions stay
+        # deterministic; the source is what makes a month selectable, not its value.
+        (
+            "INSERT INTO planning_currency_rates (month, currency_id, rate) "
+            "SELECT make_date(y, m, 1), '00000000-0000-0000-0000-000000000801', 83.9000 "
+            "FROM generate_series(2025, 2027) y CROSS JOIN generate_series(1, 12) m "
+            "ON CONFLICT (month, currency_id) DO NOTHING"
+        ),
         (
             "INSERT INTO uom (id, code, shortname, fullname, created_at, updated_at) VALUES "
             "('00000000-0000-0000-0000-000000000601', 'ТОН', 'т', 'Тонна', now(), now()), "
@@ -541,6 +567,8 @@ async def _ensure_test_dict(conn) -> None:
         "ALTER TABLE uom ADD COLUMN IF NOT EXISTS updated_at timestamptz",
         "ALTER TABLE product_groups ADD COLUMN IF NOT EXISTS created_at timestamptz",
         "ALTER TABLE product_groups ADD COLUMN IF NOT EXISTS updated_at timestamptz",
+        "ALTER TABLE product_groups ADD COLUMN IF NOT EXISTS is_hazardous boolean DEFAULT false",
+        "ALTER TABLE product_groups ADD COLUMN IF NOT EXISTS tariff_class text DEFAULT ''",
         "ALTER TABLE products ADD COLUMN IF NOT EXISTS created_at timestamptz",
         "ALTER TABLE products ADD COLUMN IF NOT EXISTS updated_at timestamptz",
         "ALTER TABLE countries ADD COLUMN IF NOT EXISTS created_at timestamptz",
@@ -811,7 +839,6 @@ async def _seed_logistics(session: AsyncSession, *, now: datetime, admin: User) 
 
     from src.auth.models import Project, ProjectRole, UserRole
     from src.logistics.constants import LOGISTICS_PROJECT_KEY, LOGISTICS_PROJECT_NAME
-    from src.logistics.models import LogisticsHazardClass
 
     project = (await session.exec(select(Project).where(col(Project.key) == LOGISTICS_PROJECT_KEY))).one_or_none()
     if project is None:
@@ -831,12 +858,6 @@ async def _seed_logistics(session: AsyncSession, *, now: datetime, admin: User) 
             updated_at=now,
         )
     )
-    # The «Класс опасности» dictionary is application-owned; migration 0033
-    # seeds it, but a `real_schema` test truncates it too.
-    existing = set((await session.exec(select(LogisticsHazardClass.value))).all())
-    for value in range(1, 10):
-        if value not in existing:
-            session.add(LogisticsHazardClass(value=value, name=f"{value} класс"))
 
 
 async def _seed_mappings(session: AsyncSession, *, now: datetime, admin: User) -> None:

@@ -13,7 +13,8 @@ export type LogisticsRateDescriptorOptions = {
     assets: SelectOption[];
     countries: SelectOption[];
     transportTypes: SelectOption[];
-    hazardClasses: SelectOption[];
+    /** «Номенклатурная группа» options: `name (code)`, like «Мэппинги». */
+    productGroups: SelectOption[];
     /** Vehicle types valid for the row's transport type. */
     vehicleOptionsForRow: (row: GridRow) => SelectOption[];
     /** The «Актив» column is hidden for an asset worker (the server stamps it). */
@@ -69,7 +70,16 @@ export function logisticsRateDescriptors(
         : [];
     return [
         ...assetColumn,
-        { key: "product", label: "Продукт", width: 170, kind: "text", readOnly: true },
+        {
+            key: "productGroupId",
+            label: "Номенклатурная группа",
+            width: 260,
+            kind: "select",
+            options: options.productGroups,
+            displayKey: "productGroupName",
+            emptyLabel: "Не задано",
+            allowsNull: true,
+        },
         {
             key: "dangerous",
             label: "Опасный",
@@ -80,13 +90,13 @@ export function logisticsRateDescriptors(
             calculatedText: true,
         },
         {
-            key: "hazardClassValue",
-            label: "Класс опасности",
-            width: 150,
-            kind: "select",
-            options: options.hazardClasses,
-            // No hazard class is a real state («Опасный» = нет), not an empty cell.
-            emptyLabel: "Нет",
+            key: "etsng",
+            label: "ЕТСНГ",
+            width: 120,
+            kind: "text",
+            readOnly: true,
+            fixed: true,
+            calculatedText: true,
         },
         {
             key: "priceKind",

@@ -13,8 +13,9 @@ What it does, in ONE transaction, against `LOGISTICS_DICT_SCHEMA` (default
 
 - creates the tables the application reads, ONLY IF THEY DO NOT EXIST
   (`countries`, `orgs`, `transport_types`, `vehicle_types`,
-  `transport_types_vehicle_types` for «Логистика», plus `product_groups`,
-  `uom` and `products` for «Мэппинги»);
+  `transport_types_vehicle_types`, `currencies` for «Логистика», plus
+  `product_groups`, `uom` and `products` for «Мэппинги»), and the USD rate
+  source `planning_currency_rates` in `LOGISTICS_RAW_SCHEMA`;
 - inserts a small demo set with FIXED UUIDs and `ON CONFLICT DO NOTHING`.
 
 It never drops, alters or deletes anything. Two consequences worth knowing:
@@ -34,8 +35,11 @@ Usage: `just seed-dev-dict` (which passes `--yes`).
 import argparse
 import asyncio
 import re
+from datetime import date
+from decimal import Decimal
 
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 from src.config import get_settings
 from src.database import async_engine
@@ -50,6 +54,10 @@ _COUNTRY_IDS = {
     "cn": "00000000-0000-0000-0000-000000000206",
     "tr": "00000000-0000-0000-0000-000000000207",
 }
+_USD_CURRENCY_ID = "00000000-0000-0000-0000-000000000801"
+# The demo FX source spans these months so the «Периоды» filter has real values.
+_DEMO_RATE_YEARS = (2025, 2026, 2027)
+
 # (key, shortname, fullname, alpha2, alpha3, sng, ts, brics, eu).
 COUNTRY_ROWS: tuple[tuple[str, str, str, str, str, bool, bool, bool, bool], ...] = (
     ("ru", "Россия", "Российская Федерация", "RU", "RUS", False, False, True, False),
@@ -171,10 +179,29 @@ _PRODUCT_GROUPS_DDL = """
         id uuid PRIMARY KEY,
         code text NOT NULL UNIQUE,
         name text NOT NULL UNIQUE,
+        is_hazardous boolean NOT NULL DEFAULT false,
+        tariff_class text NOT NULL DEFAULT '',
         parent_id uuid NULL REFERENCES "{schema}".product_groups (id),
         created_at timestamptz NOT NULL DEFAULT now(),
         updated_at timestamptz NULL,
         deleted_at timestamptz NULL
+    )
+"""
+_CURRENCIES_DDL = """
+    CREATE TABLE IF NOT EXISTS "{schema}".currencies (
+        id uuid PRIMARY KEY,
+        str_code text NOT NULL UNIQUE
+    )
+"""
+# The corporate dump's FX source. It lives in `LOGISTICS_RAW_SCHEMA`, which is
+# separate from the dictionary schema; the demo fixture creates it only when
+# absent and never writes to an existing operator-loaded table.
+_CURRENCY_RATES_DDL = """
+    CREATE TABLE IF NOT EXISTS "{schema}".planning_currency_rates (
+        month date NOT NULL,
+        currency_id uuid NOT NULL,
+        rate numeric(18, 4) NOT NULL,
+        PRIMARY KEY (month, currency_id)
     )
 """
 _UOM_DDL = """
@@ -215,6 +242,7 @@ def _ddl(schema: str) -> tuple[str, ...]:
         _VEHICLE_TYPES_DDL.format(schema=schema),
         _MAPPINGS_DDL.format(schema=schema),
         _PRODUCT_GROUPS_DDL.format(schema=schema),
+        _CURRENCIES_DDL.format(schema=schema),
         _UOM_DDL.format(schema=schema),
         _PRODUCTS_DDL.format(schema=schema),
     )
@@ -321,14 +349,14 @@ def _demo_rows(schema: str) -> tuple[tuple[str, dict[str, object]], ...]:
             )
         )
     group_sql = f"""
-        INSERT INTO "{schema}".product_groups (id, code, name, parent_id)
-        VALUES (:id, :code, :name, :parent_id)
+        INSERT INTO "{schema}".product_groups (id, code, name, is_hazardous, tariff_class, parent_id)
+        VALUES (:id, :code, :name, :is_hazardous, :tariff_class, :parent_id)
         ON CONFLICT (id) DO NOTHING
     """
-    for key, code, name, parent in (
-        ("ammonia", "001", "Аммиак", None),
-        ("urea", "002", "Карбамид", "ammonia"),
-        ("soda", "003", "Сода кальцинированная", None),
+    for key, code, name, hazardous, tariff_class, parent in (
+        ("ammonia", "001", "Аммиак", False, "2111", None),
+        ("urea", "002", "Карбамид", False, "2112", "ammonia"),
+        ("soda", "003", "Сода кальцинированная", True, "2113", None),
     ):
         statements.append(
             (
@@ -337,6 +365,8 @@ def _demo_rows(schema: str) -> tuple[tuple[str, dict[str, object]], ...]:
                     "id": _PRODUCT_GROUP_IDS[key],
                     "code": code,
                     "name": name,
+                    "is_hazardous": hazardous,
+                    "tariff_class": tariff_class,
                     "parent_id": _PRODUCT_GROUP_IDS[parent] if parent else None,
                 },
             )
@@ -381,7 +411,34 @@ def _demo_rows(schema: str) -> tuple[tuple[str, dict[str, object]], ...]:
                 },
             )
         )
+    statements.append(
+        (
+            (f'INSERT INTO "{schema}".currencies (id, str_code) VALUES (:id, :code) ON CONFLICT (id) DO NOTHING'),
+            {"id": _USD_CURRENCY_ID, "code": "USD"},
+        )
+    )
     return tuple(statements)
+
+
+async def _seed_currency_rates(conn: AsyncConnection, raw_schema: str) -> None:
+    """Insert the demo USD rates into an absent-or-empty raw source only."""
+    if _IDENTIFIER.fullmatch(raw_schema) is None:
+        message = f"Недопустимое имя схемы: {raw_schema}"
+        raise ValueError(message)
+    await conn.execute(text(f'CREATE SCHEMA IF NOT EXISTS "{raw_schema}"'))
+    await conn.execute(text(_CURRENCY_RATES_DDL.format(schema=raw_schema)))
+    for year in _DEMO_RATE_YEARS:
+        for month in range(1, 13):
+            period = date(year, month, 1)
+            await conn.execute(
+                text(
+                    f'INSERT INTO "{raw_schema}".planning_currency_rates (month, currency_id, rate) '
+                    "SELECT :month, :currency_id, :rate "
+                    "WHERE NOT EXISTS (SELECT 1 FROM "
+                    f'"{raw_schema}".planning_currency_rates WHERE month = :month AND currency_id = :currency_id)'
+                ),
+                {"month": period, "currency_id": _USD_CURRENCY_ID, "rate": Decimal("83.9000")},
+            )
 
 
 async def run(schema: str) -> dict[str, int]:
@@ -399,6 +456,28 @@ async def run(schema: str) -> dict[str, int]:
         # upgrade without dropping the operator's demo rows.
         await conn.execute(text(f'ALTER TABLE "{schema}".product_groups ADD COLUMN IF NOT EXISTS code text'))
         await conn.execute(text(f'ALTER TABLE "{schema}".product_groups ADD COLUMN IF NOT EXISTS parent_id uuid'))
+        await conn.execute(
+            text(f'ALTER TABLE "{schema}".product_groups ADD COLUMN IF NOT EXISTS is_hazardous boolean DEFAULT false')
+        )
+        await conn.execute(
+            text(f"ALTER TABLE \"{schema}\".product_groups ADD COLUMN IF NOT EXISTS tariff_class text DEFAULT ''")
+        )
+        for key, _code, _name, hazardous, tariff_class, _parent in (
+            ("ammonia", "001", "Аммиак", False, "2111", None),
+            ("urea", "002", "Карбамид", False, "2112", "ammonia"),
+            ("soda", "003", "Сода кальцинированная", True, "2113", None),
+        ):
+            await conn.execute(
+                text(
+                    f'UPDATE "{schema}".product_groups SET is_hazardous = :hazardous, '
+                    "tariff_class = :tariff_class WHERE id = :id AND tariff_class = ''"
+                ),
+                {
+                    "id": _PRODUCT_GROUP_IDS[key],
+                    "hazardous": hazardous,
+                    "tariff_class": tariff_class,
+                },
+            )
         # The unit dictionary gained code/fullname in the corporate schema too.
         await conn.execute(text(f'ALTER TABLE "{schema}".uom ADD COLUMN IF NOT EXISTS code varchar(3)'))
         await conn.execute(text(f'ALTER TABLE "{schema}".uom ADD COLUMN IF NOT EXISTS fullname text'))
@@ -462,6 +541,7 @@ async def run(schema: str) -> dict[str, int]:
         for statement, params in _demo_rows(schema):
             result = await conn.execute(text(statement), params)
             inserted += result.rowcount or 0
+        await _seed_currency_rates(conn, get_settings().logistics_raw_schema)
     return {"inserted": inserted}
 
 

@@ -2,9 +2,10 @@ import { requestJson, requestWrite } from "@/shared/api/api-error";
 import type {
     LogisticsCountryRowRead,
     LogisticsDictionaryReadMappingsNomenclatureRowRead,
-    LogisticsHazardClassRowRead,
     LogisticsOrgRowRead,
     LogisticsPriceKind,
+    LogisticsProductGroupRowRead,
+    LogisticsRatePeriodRead,
     LogisticsRateRowRead,
     LogisticsRateViewRead,
     LogisticsTransportRowRead,
@@ -41,7 +42,8 @@ export type LogisticsNomenclatureRow =
     LogisticsDictionaryReadMappingsNomenclatureRowRead["rows"][number];
 export type LogisticsTransportRow = LogisticsTransportRowRead;
 export type LogisticsOrgRow = LogisticsOrgRowRead;
-export type LogisticsHazardClassRow = LogisticsHazardClassRowRead;
+export type LogisticsProductGroupRow = LogisticsProductGroupRowRead;
+export type LogisticsRatePeriod = LogisticsRatePeriodRead;
 export type LogisticsRole = LogisticsUserRowRead["role"];
 export type LogisticsUserRow = LogisticsUserRowRead;
 
@@ -60,7 +62,7 @@ export type LogisticsRateCreatePayload = {
     periodDate: string;
     /** null for an asset worker — the server stamps their asset. */
     assetId: string | null;
-    hazardClassValue: number | null;
+    productGroupId: string | null;
     countryFromId: string;
     countryToId: string;
     transportTypeId: string;
@@ -109,12 +111,11 @@ export async function getLogisticsOrgs(): Promise<LogisticsDictionary<LogisticsO
     return requestJson("/api/logistics/dictionaries/orgs");
 }
 
-/**
- * The «Класс опасности» dictionary (1..9). It has no tab yet; the future main
- * table uses it as a reference.
- */
-export async function getLogisticsHazardClasses(): Promise<LogisticsHazardClassRow[]> {
-    return requestJson("/api/logistics/dictionaries/hazard-classes");
+/** The product-group options of the «Номенклатурная группа» rate column. */
+export async function getLogisticsProductGroups(): Promise<
+    LogisticsDictionary<LogisticsProductGroupRow>
+> {
+    return requestJson("/api/logistics/dictionaries/product-groups");
 }
 
 export async function getLogisticsUsers(): Promise<LogisticsUserRow[]> {
@@ -157,6 +158,11 @@ export async function redoLogisticsUsers(skipActionId?: number): Promise<Logisti
         section: "logisticsUsers",
         skipActionId,
     });
+}
+
+/** Months with a USD rate — the only periods the toolbar offers. */
+export async function getLogisticsRatePeriods(): Promise<LogisticsRatePeriod[]> {
+    return requestJson("/api/logistics/rates/periods");
 }
 
 export async function getLogisticsRates(month: number, year: number): Promise<LogisticsRateView> {

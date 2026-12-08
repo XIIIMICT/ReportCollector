@@ -16,7 +16,7 @@ from src.logistics.constants import (
     FALLBACK_TRANSPORT_TYPES,
     LOGISTICS_PROJECT_KEY,
 )
-from src.logistics.models import LogisticsHazardClass, LogisticsPriceKind
+from src.logistics.models import LogisticsPriceKind
 
 ADMIN_HEADERS = signed_identity_headers(email="admin@example.ru", name="Admin User")
 VIEWER_HEADERS = signed_identity_headers(email="viewer@example.ru", name="Viewer User")
@@ -28,7 +28,7 @@ DICTIONARY_PATHS = (
     "/api/logistics/dictionaries/countries",
     "/api/logistics/dictionaries/transport-types",
     "/api/logistics/dictionaries/orgs",
-    "/api/logistics/dictionaries/hazard-classes",
+    "/api/logistics/dictionaries/product-groups",
     "/api/logistics/users",
 )
 
@@ -76,17 +76,22 @@ async def test_the_logistics_project_and_price_kind_enum_exist(db_session) -> No
     ).all()
     assert [row.enumlabel for row in labels] == ["INDICATIVE", "PRICE"]
     assert [kind.value for kind in LogisticsPriceKind] == ["INDICATIVE", "PRICE"]
-    hazard = (await db_session.exec(select(LogisticsHazardClass.value).order_by(col(LogisticsHazardClass.value)))).all()
-    assert hazard == list(range(1, 10))
+    retired = await db_session.execute(text("SELECT to_regclass('l_hazard_classes') IS NULL"))
+    assert retired.scalar_one() is True
 
 
-async def test_hazard_classes_are_seeded_1_to_9(client: AsyncClient) -> None:
-    response = await client.get("/api/logistics/dictionaries/hazard-classes", headers=ADMIN_HEADERS)
+async def test_product_groups_carry_the_hazard_and_tariff_flags(client: AsyncClient) -> None:
+    response = await client.get("/api/logistics/dictionaries/product-groups", headers=ADMIN_HEADERS)
     assert response.status_code == 200
-    rows = response.json()
-    assert [row["value"] for row in rows] == list(range(1, 10))
-    assert rows[0]["name"] == "1 класс"
-    assert rows[-1]["name"] == "9 класс"
+    body = response.json()
+    assert body["source"] == "external"
+    by_code = {row["code"]: row for row in body["rows"]}
+    assert by_code["001"]["name"] == "Аммиак"
+    assert by_code["001"]["isHazardous"] is False
+    assert by_code["001"]["tariffClass"] == "2111"
+    assert by_code["003"]["isHazardous"] is True
+    assert by_code["003"]["tariffClass"] == "2113"
+    assert "004" not in by_code  # soft-deleted
 
 
 # ─── Fallback values (the external table is absent) ────────────────────────

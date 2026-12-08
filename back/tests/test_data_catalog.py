@@ -27,7 +27,8 @@ def test_catalog_covers_every_application_table_and_column() -> None:
     # `region` of the realization copies for `product_id`/`market_id` (same count).
     # 0046 adds the «Мэппинги» main table (10 columns).
     # 0050 adds the «Мэппинги продуктов и производителей» table (9 columns).
-    assert len(SQLModel.metadata.tables) == 37
+    # 0052 retires the application-owned hazard-class dictionary.
+    assert len(SQLModel.metadata.tables) == 36
     # 494: 0021 dropped `value_key`, 0022 swapped `payload` for `deleted_at`,
     # 0024 added the market dictionary's 6 columns.
     # 0026 adds the durable operation queue; 0028 adds its bounded result;
@@ -39,7 +40,9 @@ def test_catalog_covers_every_application_table_and_column() -> None:
     # 0040 re-adds r_plan_rows.estimate_number as «Номер сметы» (1 column).
     # 0043 adds r_plans.revision, the trigger-maintained preflight cache token.
     # 0044 adds the three stored dollar rates of l_rates.
-    assert sum(len(table.c) for table in SQLModel.metadata.tables.values()) == 577
+    # 0052 replaces l_rates.product + hazard_class_value with product_group_id
+    # and drops the two-column hazard-class dictionary.
+    assert sum(len(table.c) for table in SQLModel.metadata.tables.values()) == 574
     assert set(TABLE_COMMENTS) == set(SQLModel.metadata.tables)
     for table in SQLModel.metadata.tables.values():
         assert table.comment == TABLE_COMMENTS[table.name].rstrip(".")

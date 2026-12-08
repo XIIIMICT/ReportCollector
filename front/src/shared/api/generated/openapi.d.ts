@@ -1009,6 +1009,14 @@ export interface LogisticsDictionaryReadLogisticsOrgRowRead {
     source: "external" | "fallback";
 }
 
+/** LogisticsDictionaryRead[LogisticsProductGroupRowRead] */
+export interface LogisticsDictionaryReadLogisticsProductGroupRowRead {
+    /** Rows */
+    rows: LogisticsProductGroupRowRead[];
+    /** Source */
+    source: "external" | "fallback";
+}
+
 /** LogisticsDictionaryRead[LogisticsTransportRowRead] */
 export interface LogisticsDictionaryReadLogisticsTransportRowRead {
     /** Rows */
@@ -1069,17 +1077,6 @@ export interface LogisticsExportViewRequest {
 }
 
 /**
- * LogisticsHazardClassRowRead
- * One «Класс опасности» value (1..9).
- */
-export interface LogisticsHazardClassRowRead {
-    /** Name */
-    name: string;
-    /** Value */
-    value: number;
-}
-
-/**
  * LogisticsOrgRowRead
  * One immutable `dict.orgs` row; the «Актив» label is its `prefix_ru`.
  */
@@ -1129,6 +1126,29 @@ export interface LogisticsOrgRowRead {
 }
 
 /**
+ * LogisticsProductGroupRowRead
+ * One `dict.product_groups` option for the «Номенклатурная группа» cell.
+ */
+export interface LogisticsProductGroupRowRead {
+    /** Code */
+    code: string;
+    /** Id */
+    id: string;
+    /**
+     * Ishazardous
+     * @default false
+     */
+    isHazardous?: boolean;
+    /** Name */
+    name: string;
+    /**
+     * Tariffclass
+     * @default ""
+     */
+    tariffClass?: string;
+}
+
+/**
  * LogisticsRateCellUpdate
  * One editable cell of a rate; the service validates the field/value pair.
  */
@@ -1160,8 +1180,6 @@ export interface LogisticsRateCreateRequest {
     deliveryRateRub: number | string;
     /** Freightraterub */
     freightRateRub: number | string;
-    /** Hazardclassvalue */
-    hazardClassValue?: number | null;
     /** Loadingtons */
     loadingTons: number | string;
     /** Note */
@@ -1182,6 +1200,8 @@ export interface LogisticsRateCreateRequest {
      * can reference the same enum the API exposes.
      */
     priceKind: LogisticsPriceKind;
+    /** Productgroupid */
+    productGroupId?: string | null;
     /**
      * Transporttypeid
      * @format uuid
@@ -1189,6 +1209,17 @@ export interface LogisticsRateCreateRequest {
     transportTypeId: string;
     /** Vehicletypeid */
     vehicleTypeId?: string | null;
+}
+
+/**
+ * LogisticsRatePeriodRead
+ * A month with a USD rate in the corporate source — a selectable period.
+ */
+export interface LogisticsRatePeriodRead {
+    /** Month */
+    month: number;
+    /** Year */
+    year: number;
 }
 
 /**
@@ -1238,12 +1269,12 @@ export interface LogisticsRateRowRead {
     deviationUsd: number | null;
     /** Direction */
     direction: "РФ" | "БЗ" | "ДЗ" | "Импорт" | "Экспорт";
+    /** Etsng */
+    etsng: string;
     /** Freightraterub */
     freightRateRub: number;
     /** Freightrateusd */
     freightRateUsd: number;
-    /** Hazardclassvalue */
-    hazardClassValue: number | null;
     /**
      * Id
      * @format uuid
@@ -1281,8 +1312,10 @@ export interface LogisticsRateRowRead {
      * can reference the same enum the API exposes.
      */
     priceKind: LogisticsPriceKind;
-    /** Product */
-    product: string | null;
+    /** Productgroupid */
+    productGroupId: string | null;
+    /** Productgroupname */
+    productGroupName: string;
     /**
      * Transporttypeid
      * @format uuid
@@ -1590,10 +1623,20 @@ export interface MappingsProductGroupRowRead {
     createdAt?: string | null;
     /** Id */
     id: string;
+    /**
+     * Ishazardous
+     * @default false
+     */
+    isHazardous?: boolean;
     /** Name */
     name: string;
     /** Parentid */
     parentId?: string | null;
+    /**
+     * Tariffclass
+     * @default ""
+     */
+    tariffClass?: string;
     /** Updatedat */
     updatedAt?: string | null;
     /**

@@ -63,11 +63,21 @@ class LogisticsOrgRowRead(BaseModel):
     updatedBy: str = ""
 
 
-class LogisticsHazardClassRowRead(BaseModel):
-    """One «Класс опасности» value (1..9)."""
+class LogisticsProductGroupRowRead(BaseModel):
+    """One `dict.product_groups` option for the «Номенклатурная группа» cell."""
 
-    value: int
+    id: str
+    code: str
     name: str
+    isHazardous: bool = False
+    tariffClass: str = ""
+
+
+class LogisticsRatePeriodRead(BaseModel):
+    """A month with a USD rate in the corporate source — a selectable period."""
+
+    year: int
+    month: int
 
 
 class LogisticsUserRowRead(BaseModel):
@@ -110,7 +120,6 @@ class LogisticsUserUpdateRequest(BaseModel):
 
 # A rate/weight: non-negative, two decimal places, at most 18 digits.
 RateDecimal = Annotated[Decimal, Field(ge=0, max_digits=18, decimal_places=2)]
-HazardClassValue = Annotated[int, Field(ge=1, le=9)]
 
 
 class LogisticsRateRowRead(BaseModel):
@@ -120,10 +129,14 @@ class LogisticsRateRowRead(BaseModel):
     periodDate: date
     assetId: UUID
     assetName: str
-    # Computed: the row is dangerous exactly when a hazard class is set.
+    # Reference into `dict.product_groups`; the label carries the code in
+    # brackets, as in the «Справочное значение» column of «Мэппинги».
+    productGroupId: UUID | None
+    productGroupName: str
+    # Computed from the group: `is_hazardous` → «Опасный», `tariff_class` →
+    # «ЕТСНГ». Neither is stored in `l_rates`.
     dangerous: bool
-    hazardClassValue: int | None
-    product: str | None
+    etsng: str
     # Computed from the two countries: the destination market for a shipment
     # from Russia (РФ/БЗ/ДЗ), otherwise «Импорт»/«Экспорт».
     direction: Literal["РФ", "БЗ", "ДЗ", "Импорт", "Экспорт"]
@@ -172,7 +185,7 @@ class LogisticsRateCreateRequest(BaseModel):
     periodDate: date
     # Omitted by an asset worker: the server stamps their own asset.
     assetId: UUID | None = None
-    hazardClassValue: HazardClassValue | None = None
+    productGroupId: UUID | None = None
     countryFromId: UUID
     countryToId: UUID
     transportTypeId: UUID
@@ -219,7 +232,7 @@ class LogisticsExportViewRequest(BaseModel):
     fileName: str = Field(min_length=1, max_length=255)
     # «Ставки» are period-scoped: the grid shows one month/year.
     month: int | None = Field(default=None, ge=1, le=12)
-    year: int | None = Field(default=None, ge=2025, le=2028)
+    year: int | None = Field(default=None, ge=2000, le=2100)
     # Formula mode writes live deviation formulas with the previous net rate as
     # a constant operand; the default writes stored values.
     valuesOnly: bool = True

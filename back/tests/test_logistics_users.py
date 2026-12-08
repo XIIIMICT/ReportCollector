@@ -53,7 +53,7 @@ async def _create_rate(client: AsyncClient, *, asset: str = ORG_BSK) -> dict:
         json={
             "periodDate": PERIOD,
             "assetId": asset,
-            "hazardClassValue": None,
+            "productGroupId": "00000000-0000-0000-0000-000000000501",
             "countryFromId": COUNTRY_RU,
             "countryToId": COUNTRY_DE,
             "transportTypeId": TRANSPORT_AUTO,
@@ -213,7 +213,7 @@ async def test_a_reviewer_reads_the_whole_table_but_never_writes(client: AsyncCl
         json={
             "periodDate": PERIOD,
             "assetId": ORG_BSK,
-            "hazardClassValue": None,
+            "productGroupId": "00000000-0000-0000-0000-000000000501",
             "countryFromId": COUNTRY_RU,
             "countryToId": COUNTRY_DE,
             "transportTypeId": TRANSPORT_AUTO,
@@ -265,7 +265,7 @@ async def test_an_asset_worker_sees_and_edits_only_their_asset(client: AsyncClie
         json={
             "periodDate": PERIOD,
             "assetId": ORG_SODA,
-            "hazardClassValue": None,
+            "productGroupId": "00000000-0000-0000-0000-000000000501",
             "countryFromId": COUNTRY_RU,
             "countryToId": COUNTRY_DE,
             "transportTypeId": TRANSPORT_AUTO,

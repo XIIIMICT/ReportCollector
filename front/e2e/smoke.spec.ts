@@ -536,6 +536,15 @@ test("logistics dictionaries show nomenclature, the country card and «Ветк�
     // The new tab sits immediately before «Страны», like in the mappings form.
     expect(tabs.indexOf("Номенклатура")).toBeLessThan(tabs.indexOf("Страны"));
 
+    // The rates grid uses the product-group reference and its two computed
+    // cells; the retired hazard-class column is gone.
+    await page.getByRole("tab", { name: "Ставки", exact: true }).click();
+    const grid = page.locator("revo-grid");
+    for (const label of ["Номенклатурная группа", "Опасный", "ЕТСНГ", "Индикатив"]) {
+        await expect(grid.getByText(label, { exact: true }).first()).toBeVisible();
+    }
+    await expect(grid.getByText("Класс опасности", { exact: true })).toHaveCount(0);
+
     await nomenclature.click();
     await expect(page.locator("revogr-data .rgCell").first()).toBeVisible({ timeout: 30000 });
 

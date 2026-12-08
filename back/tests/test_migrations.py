@@ -253,7 +253,8 @@ async def test_upgrade_legacy_head_preserves_data_and_is_repeatable(
         assert {table: after[table] for table in all_business_data} == all_business_data
         assert (await conn.execute(text("SELECT count(*) FROM projects WHERE key = 'logistics'"))).scalar_one() == 1
         assert (await conn.execute(text("SELECT count(*) FROM projects WHERE key = 'mappings'"))).scalar_one() == 1
-        assert (await conn.execute(text("SELECT count(*) FROM l_hazard_classes"))).scalar_one() == 9
+        # 0052 retires the application-owned hazard-class dictionary.
+        assert (await conn.execute(text("SELECT to_regclass('l_hazard_classes') IS NULL"))).scalar_one() is True
         assert (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar_one() == HEAD_REVISION
         assert (await conn.execute(text("SELECT id, col_011 FROM r_plan_rows ORDER BY id"))).all() == before
         assert (await conn.execute(text("SELECT count(*) FROM collab_outbox"))).scalar_one() == 0

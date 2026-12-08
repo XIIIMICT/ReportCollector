@@ -5,8 +5,6 @@ The external `dict` schema is NEVER touched: its tables belong to the corporate
 logistics database and this application only reads them. This script ensures:
 
 - the `logistics` project row (migration 0032 normally creates it);
-- the application-owned «Класс опасности» dictionary (values 1..9, table
-  `l_hazard_classes`);
 - the project administrator link for Евтушенко (active, admin role), without
   touching his identity or his memberships in other projects.
 
@@ -24,7 +22,6 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from src.auth.models import Project, ProjectRole, User, UserRole
 from src.database import async_session_factory
 from src.logistics.constants import LOGISTICS_PROJECT_KEY, LOGISTICS_PROJECT_NAME
-from src.logistics.models import LogisticsHazardClass
 
 # The logistics project has only the administrator role in this phase.
 LOGISTICS_ADMIN_EMAILS: tuple[str, ...] = ("evtushenko.sn@ruschem.ru",)
@@ -32,7 +29,7 @@ LOGISTICS_ADMIN_NAME = "Евтушенко Сергей Николаевич"
 
 
 async def seed_logistics(session: AsyncSession) -> dict[str, int]:
-    """Ensure the project, the hazard classes and the logistics admins."""
+    """Ensure the project and the logistics admins."""
     now = datetime.now(UTC)
 
     project = (await session.exec(select(Project).where(col(Project.key) == LOGISTICS_PROJECT_KEY))).one_or_none()
@@ -40,14 +37,6 @@ async def seed_logistics(session: AsyncSession) -> dict[str, int]:
         project = Project(key=LOGISTICS_PROJECT_KEY, name=LOGISTICS_PROJECT_NAME, created_at=now)
         session.add(project)
         await session.flush()
-
-    existing_values = set((await session.exec(select(LogisticsHazardClass.value))).all())
-    classes_created = 0
-    for value in range(1, 10):
-        if value in existing_values:
-            continue
-        session.add(LogisticsHazardClass(value=value, name=f"{value} класс"))
-        classes_created += 1
 
     admins_created = 0
     admins_activated = 0
@@ -80,7 +69,6 @@ async def seed_logistics(session: AsyncSession) -> dict[str, int]:
                 admins_activated += 1
     await session.flush()
     return {
-        "classes_created": classes_created,
         "admins_created": admins_created,
         "admins_activated": admins_activated,
     }
@@ -92,7 +80,6 @@ async def run() -> None:
         await session.commit()
     print(
         "Сидирование логистики завершено: "
-        f"классов опасности добавлено={result['classes_created']}, "
         f"администраторов создано={result['admins_created']}, "
         f"связей активировано={result['admins_activated']}."
     )

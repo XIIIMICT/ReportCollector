@@ -17,22 +17,21 @@ from typing import Literal
 from uuid import UUID
 
 from sqlalchemy import text
-from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from .constants import (
     COUNTRY_MARKET_ORDER,
     FALLBACK_COUNTRIES,
     FALLBACK_ORG_PREFIXES,
+    FALLBACK_PRODUCT_GROUPS,
     FALLBACK_TRANSPORT_TYPES,
     LOGISTICS_SOURCE_SCHEMA,
 )
-from .models import LogisticsHazardClass
 from .schemas import (
     LogisticsCountryRowRead,
     LogisticsDictionaryRead,
-    LogisticsHazardClassRowRead,
     LogisticsOrgRowRead,
+    LogisticsProductGroupRowRead,
     LogisticsTransportRowRead,
 )
 
@@ -278,10 +277,50 @@ async def read_org_labels(session: AsyncSession) -> dict[UUID, tuple[str, object
     return {row.id: (row.prefix_ru, row.deleted_at) for row in rows}
 
 
-# ─── Hazard classes (application-owned reference data) ─────────────────────
+# ─── Product groups (the «Номенклатурная группа» reference) ─────────────────
 
 
-async def read_hazard_classes(session: AsyncSession) -> list[LogisticsHazardClassRowRead]:
-    """Return the nine «Класс опасности» values, ordered 1..9."""
-    rows = (await session.exec(select(LogisticsHazardClass).order_by(col(LogisticsHazardClass.value)))).all()
-    return [LogisticsHazardClassRowRead(value=row.value, name=row.name) for row in rows]
+async def read_product_groups(session: AsyncSession) -> LogisticsDictionaryRead[LogisticsProductGroupRowRead]:
+    """
+    Return the `dict.product_groups` options for the rates' reference column.
+
+    The flags come from the same rows the rates' read model uses for «Опасный»
+    and «ЕТСНГ». A missing table falls back to a short demo list; an existing
+    empty table stays empty, as with every other dictionary here.
+    """
+    if not await _relation_exists(session, "product_groups"):
+        return _payload(
+            [
+                LogisticsProductGroupRowRead(
+                    id=f"fallback-product-group:{index}",
+                    code=code,
+                    name=name,
+                    isHazardous=hazardous,
+                    tariffClass=tariff,
+                )
+                for index, (code, name, hazardous, tariff) in enumerate(FALLBACK_PRODUCT_GROUPS, start=1)
+            ],
+            external=False,
+        )
+    rows = (
+        await session.exec(  # ty: ignore[no-matching-overload]
+            text(
+                f"SELECT id, code, name, is_hazardous, tariff_class "  # noqa: S608 — whitelisted identifier
+                f"FROM {_qualified(LOGISTICS_SOURCE_SCHEMA, 'product_groups')} "
+                "WHERE deleted_at IS NULL ORDER BY name"
+            )
+        )
+    ).all()
+    return _payload(
+        [
+            LogisticsProductGroupRowRead(
+                id=str(row.id),
+                code=row.code,
+                name=row.name,
+                isHazardous=bool(row.is_hazardous),
+                tariffClass=str(row.tariff_class),
+            )
+            for row in rows
+        ],
+        external=True,
+    )

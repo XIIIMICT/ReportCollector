@@ -17,6 +17,9 @@ TRANSPORT_RAIL = "00000000-0000-0000-0000-000000000302"
 TRANSPORT_SEA = "00000000-0000-0000-0000-000000000303"
 VEHICLE_TENT = "00000000-0000-0000-0000-000000000401"
 VEHICLE_GONDOLA = "00000000-0000-0000-0000-000000000403"
+GROUP_AMMIAK = "00000000-0000-0000-0000-000000000501"
+GROUP_SODA = "00000000-0000-0000-0000-000000000503"
+GROUP_ARCHIVED = "00000000-0000-0000-0000-000000000504"
 PERIOD = "2026-11-01"
 
 
@@ -24,7 +27,7 @@ def payload(**overrides: object) -> dict[str, object]:
     values = {
         "periodDate": PERIOD,
         "assetId": ORG,
-        "hazardClassValue": None,
+        "productGroupId": GROUP_AMMIAK,
         "countryFromId": COUNTRY_RU,
         "countryToId": COUNTRY_DE,
         "transportTypeId": TRANSPORT_AUTO,
@@ -64,7 +67,10 @@ async def test_create_reads_computed_columns(client: AsyncClient) -> None:
     assert row["transportTypeName"] == "Автомобильный"
     assert row["vehicleTypeName"] == "Тент"
     assert row["direction"] == "ДЗ"
+    assert row["productGroupId"] == GROUP_AMMIAK
+    assert row["productGroupName"] == "Аммиак (001)"
     assert row["dangerous"] is False
+    assert row["etsng"] == "2111"
     assert row["freightRateRub"] == 100.0
     # The dollar cells are derived from the entered rubles on create and
     # persisted alongside them ( migration 0044 ).
@@ -79,6 +85,18 @@ async def test_create_reads_computed_columns(client: AsyncClient) -> None:
     body = view.json()
     assert body["usdRate"] == 83.9
     assert [item["id"] for item in body["rows"]] == [row["id"]]
+
+
+async def test_periods_come_only_from_months_with_a_usd_rate(client: AsyncClient) -> None:
+    response = await client.get("/api/logistics/rates/periods", headers=ADMIN_HEADERS)
+    assert response.status_code == 200, response.text
+    periods = response.json()
+    assert {"year": 2026, "month": 11} in periods
+    assert periods == sorted(periods, key=lambda item: (item["year"], item["month"]), reverse=True)
+    # The source spans 2025-01…2027-12; a month outside it cannot be selected.
+    unavailable = await client.get("/api/logistics/rates", headers=ADMIN_HEADERS, params={"month": 1, "year": 2029})
+    assert unavailable.status_code == 400
+    assert "недоступен" in unavailable.json()["detail"]
 
 
 async def test_net_rate_is_derived_from_the_three_rub_rates(client: AsyncClient) -> None:
@@ -207,25 +225,29 @@ async def test_direction_uses_the_destination_market_for_russian_departures(clie
     assert exported["direction"] == "Экспорт"
 
 
-async def test_hazard_class_makes_the_row_dangerous(client: AsyncClient) -> None:
+async def test_product_group_drives_hazard_and_etsng(client: AsyncClient) -> None:
     row = await create(client)
     patched = await client.patch(
         f"/api/logistics/rates/{row['id']}",
         headers=ADMIN_HEADERS,
         params={"session_id": "rates-test"},
-        json={"field": "hazardClassValue", "value": 3},
+        json={"field": "productGroupId", "value": GROUP_SODA},
     )
     assert patched.status_code == 200, patched.text
-    assert patched.json()["dangerous"] is True
-    assert patched.json()["hazardClassValue"] == 3
+    body = patched.json()
+    assert body["productGroupName"] == "Сода кальцинированная (003)"
+    assert body["dangerous"] is True
+    assert body["etsng"] == "2113"
     cleared = await client.patch(
         f"/api/logistics/rates/{row['id']}",
         headers=ADMIN_HEADERS,
         params={"session_id": "rates-test"},
-        json={"field": "hazardClassValue", "value": None},
+        json={"field": "productGroupId", "value": None},
     )
     assert cleared.status_code == 200
+    assert cleared.json()["productGroupId"] is None
     assert cleared.json()["dangerous"] is False
+    assert cleared.json()["etsng"] == ""
 
 
 async def test_vehicle_type_depends_on_the_transport_type(client: AsyncClient) -> None:
@@ -287,6 +309,12 @@ async def test_archived_references_are_rejected_and_shown_deleted(client: AsyncC
         json=payload(countryFromId=COUNTRY_ARCHIVED),
     )
     assert rejected.status_code == 400
+    group_rejected = await client.post(
+        "/api/logistics/rates",
+        headers=ADMIN_HEADERS,
+        json=payload(productGroupId=GROUP_ARCHIVED),
+    )
+    assert group_rejected.status_code == 400
 
     row = await create(client)
     await db_session.execute(
@@ -297,6 +325,21 @@ async def test_archived_references_are_rejected_and_shown_deleted(client: AsyncC
     assert view.status_code == 200
     shown = next(item for item in view.json()["rows"] if item["id"] == row["id"])
     assert shown["countryToName"] == "УДАЛЕНО: Германия"
+
+    # A group soft-deleted AFTER the row was created keeps its value (FK stays
+    # valid) and its label is marked — like every other rate reference.
+    await db_session.execute(
+        text("UPDATE product_groups SET deleted_at = now() WHERE id = :id"),
+        {"id": GROUP_AMMIAK},
+    )
+    shown = next(
+        item
+        for item in (
+            await client.get("/api/logistics/rates", headers=ADMIN_HEADERS, params={"month": 11, "year": 2026})
+        ).json()["rows"]
+        if item["id"] == row["id"]
+    )
+    assert shown["productGroupName"] == "УДАЛЕНО: Аммиак (001)"
 
 
 async def test_missing_dict_schema_is_a_readable_503(client: AsyncClient, monkeypatch) -> None:

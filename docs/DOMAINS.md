@@ -91,16 +91,19 @@ Phase 1 is the dictionaries of the corporate logistics database plus the main
 **`dict`** schema (`back/dicts.sql`) and the API only reads them — no migration
 creates them, no seeder writes them, and no endpoint mutates them. The DB role
 needs SELECT on `dict.countries`, `dict.transport_types`, `dict.vehicle_types`,
-`dict.transport_types_vehicle_types`, `dict.orgs`, `dict.product_groups` and
-`dict.products` (the last two feed the «Номенклатура» tab, shared with
-«Мэппинги»), and REFERENCES on them for migration `0035` (the rates table's
-foreign keys).
+`dict.transport_types_vehicle_types`, `dict.orgs`, `dict.product_groups` (also
+the rates' «Номенклатурная группа» reference, with `is_hazardous` and
+`tariff_class`), `dict.products` and `dict.currencies` (the USD join), plus
+SELECT on the operator-loaded `raw.planning_currency_rates`, and REFERENCES on
+them for migration `0035`/`0052` (the rates table's foreign keys).
 
 - **Rows** (`back/src/logistics/dictionaries.py`): every read filters
   `deleted_at IS NULL` on every table it touches. «Номенклатура»
   (`logisticsProductGroups`, immediately before «Страны») reuses the mappings
   reader: `GET /api/logistics/dictionaries/nomenclature` projects the same
   `dict.product_groups` + `dict.products` tree (see the «Мэппинги» section).
+  `GET /dictionaries/product-groups` returns the flat group options for the
+  rates table (`name (code)`), carrying the hazard/tariff flags.
   «Страны» returns `shortname`, `fullname`, `alpha2`, `alpha3`, the membership
   flags `sng`/`ts`/`brics`/`eu` and the computed `market` (`alpha2="RU"` → «РФ»;
   `ts` or `sng` → «БЗ»; otherwise «ДЗ»); «Активы» returns full `dict.orgs` rows (`branch`, `shortname`,
@@ -118,7 +121,10 @@ foreign keys).
   check is `to_regclass`, so a missing `dict` schema is safe.
 - **«Ставки»** (`l_rates`, model `back/src/logistics/models.py`, read model
   `back/src/logistics/rates.py`): the project's main table, one row per
-  asset × product/route/transport per month. `period_date` is the FIRST day of
+  asset × nomenclature group/route/transport per month. `product_group_id`
+  (`0052_logistics_product_groups`) replaced the NULL text placeholder
+  `product`; it has a DB-only FK into `dict.product_groups` and is validated
+  against that dictionary like the other references. `period_date` is the FIRST day of
   the selected month (the toolbar's month/year selects filter the grid by it and
   stamp a new row). The reference columns (`org_id`, `country_from_id`,
   `country_to_id`, `transport_type_id`, `vehicle_type_id`) store the source
@@ -126,8 +132,10 @@ foreign keys).
   physically deleted dictionary row cannot be removed while a rate references
   it. A soft-deleted one (`deleted_at`) stays valid and the read model prefixes
   its label with «УДАЛЕНО: ». Migration `0035_logistics_rates` creates the table
-  and the FK constraints; the model itself keeps plain UUID columns, so
-  `SQLModel.metadata` can be built without the external schema (the metadata
+  and the FK constraints, `0052_logistics_product_groups` adds the group FK and
+  drops the retired `hazard_class_value`/`product` columns; the model keeps plain
+  UUID columns, so `SQLModel.metadata` can be built without the external schema
+  (the metadata
   comparison in `test_migrations.py` ignores those DB-only FKs). The schema name
   is configurable — `LOGISTICS_DICT_SCHEMA`, default `dict`; the tests point it
   at their own schema. The migration FAILS with a Russian message when the
@@ -136,24 +144,27 @@ foreign keys).
   «Справочники «Логистики» недоступны …» instead of a raw SQL error, so a
   half-provisioned installation is diagnosable from the UI. A developer machine
   without the corporate dumps can fill the schema with `just seed-dev-dict`
-  (`back/src/scripts/seed_dev_dict.py`, local only: it creates the seven tables
-  — five here plus `product_groups`/`uom` for «Мэппинги» — only when missing
-  and inserts fixed-id demo rows; it never drops or alters anything, and the
-  tables it created must be dropped before the real dumps are loaded).
+  (`back/src/scripts/seed_dev_dict.py`, local only: it creates the eight tables
+  — six here plus `product_groups`/`uom`/`products` for «Мэппинги» — and the
+  USD rate source in `LOGISTICS_RAW_SCHEMA`, only when missing, with fixed-id
+  demo rows; it never drops or alters anything, and the tables it created must
+  be dropped before the real dumps are loaded).
 - **What is computed, not stored** (`rates.py`): «Направление» (departure country
   market «РФ» → the DESTINATION market «РФ»/«БЗ»/«ДЗ», so Россия → Беларусь is
   «БЗ»; any other departure → destination «РФ» is «Импорт», else «Экспорт»),
-  «Опасный» (`hazard_class_value IS NOT NULL`) and the month-over-month deviations:
+  «Опасный» (`dict.product_groups.is_hazardous`) and «ЕТСНГ» (`tariff_class`),
+  both read through the group reference, and the month-over-month deviations:
   each row read carries the previous month's net rates for the SAME asset ×
   route × transport × vehicle, «руб. без НДС»/«дол. без НДС» are net − previous
   net, and «%» is temporarily the same rub difference (the division arrives
-  with the real formula). «Продукт», «Пункт отправления (А)» and «Пункт назначения (Б)» are
-  nullable placeholders that stay NULL and read-only.
+  with the real formula). «Пункт отправления (А)» and «Пункт назначения (Б)»
+  are nullable placeholders that stay NULL and read-only.
 - **Two-way currency entry** (migration `0044_logistics_usd_rates`): the three
   freight/PPR/delivery rates are editable in BOTH rubles and dollars. The client
   sends only the field the user typed (`freightRateUsd` or `freightRateRub`);
-  the backend recomputes the counterpart with `USD_RATE` (`83.90` until the
-  corporate source provides it) and persists BOTH values in `l_rates`, so a
+  the backend recomputes the counterpart with the USD rate of that month from
+  `raw.planning_currency_rates` (joined to `dict.currencies`, `str_code='USD'`)
+  and persists BOTH values in `l_rates`, so a
   forged pair from the browser can never be stored. `netRateRub`/`netRateUsd`
   remain derived: the former sums the stored rub rates, the latter the stored
   dollar rates. A USD-only new row is derived locally into the RUB-only create
@@ -162,7 +173,11 @@ foreign keys).
   For a multi-cell paste containing both currencies of one pair only the LAST
   field seen for that pair is sent; the rest of the patch is unchanged. Migration
   `0045_l_rates_period_org_index` adds `(period_date, org_id)` for the period view
-  and previous-month net lookup.
+  and previous-month net lookup. The «Периоды» filter is NOT a hardcoded range:
+  `GET /api/logistics/rates/periods` lists only months with a USD rate; a month
+  without one is refused by `/rates` and by the export (`400`) and cannot be
+  selected in the UI. `priceKind` has no default in the draft and is required
+  before a row is inserted.
 - **Validation** (`rates.py`): the four rub fields and «Загрузка в ТС, т» are
   non-negative decimals with at most two places; the vehicle type must belong to
   the selected transport type through
@@ -182,27 +197,28 @@ foreign keys).
   existing resolver keeps working; an asset worker without a single grant is
   denied at access time — equivalent to blocked, but the admin may save the
   role first and pick the asset afterwards. The users dictionary stays
-  admin-only; the reference reads (countries/transport types/orgs/hazard
-  classes) are open to every member because the rates form needs their labels.
+  admin-only; the reference reads (countries/transport types/orgs/product
+  groups) are open to every member because the rates form needs their labels.
   A worker's undo replays only actions on their own assets (the journal is
   already per user).
 - **Project/role**: migration `0032_logistics` inserts the `logistics` project
   row (idempotent) and creates the `logistics_price_kind` enum (`INDICATIVE`,
   `PRICE`) the rates table uses. Migrations `0033_logistics_hazard_classes`
-  / `0034_logistics_table_prefix` create and seed the application-owned
-  «Класс опасности» table (`l_hazard_classes`, values 1..9); it has an API but
-  no tab yet. `0035_logistics_rates` creates `l_rates`; `0036_project_roles`
+  / `0034_logistics_table_prefix` used to create the application-owned
+  «Класс опасности» table; `0052_logistics_product_groups` drops it together
+  with `l_rates.hazard_class_value` and `l_rates.product`.
+  `0035_logistics_rates` creates `l_rates`; `0036_project_roles`
   appends the shared `reviewer`/`blocked` roles to `rm_project_role`;
   `0037_logistics_user_assets` creates `l_user_assets` (the asset grants, with
   an external FK into `dict.orgs`). Application-owned
   logistics tables use the `l_` prefix.
-  `just seed-logistics` (idempotent) ensures the project, the nine classes and
-  Евтушенко's active admin link — and nothing else; the external `dict` schema
+  `just seed-logistics` (idempotent) ensures the project and
+  Евтушенко's active admin link — and nothing else; the external `dict`/`raw`
   is never touched. Every logistics endpoint requires a membership; the users
   dictionary and the rate delete require the administrator.
 - **Workspace** `front/src/features/logistics/logistics-workspace.tsx`: the main
-  «Ставки» tab first, then the read-only dictionaries — «Страны», «Типы ТС и
-  перевозки», «Активы» — and the admin-only «Пользователи» tab (add a member with
+  «Ставки» tab first, then the read-only dictionaries — «Номенклатура»,
+  «Страны», «Типы ТС и перевозки», «Активы» — and the admin-only «Пользователи» tab (add a member with
   a role — blocked by default — and, for an asset worker, the asset grants; edit
   the full name and the role; delete after blocking; email is immutable and the
   full name follows Keycloak when it is enabled). The tab strip is admin-only:
@@ -253,7 +269,9 @@ value to a product group, unit of measure and organization over a date period.
   `just seed-dev-dict` creates `product_groups`/`products`/`uom` alongside the logistics
   tables in dev/CI only. `dict.product_groups` also carries a `code`; the UI
   calls the tab «Номенклатура», shows columns «Тип»/«Код»/«Наименование»/«Единица измерения», and
-  labels a group as «Наименование (код)» in the mapping grid and its picker. The
+  labels a group as «Наименование (код)» in the mapping grid and its picker;
+  `is_hazardous`/`tariff_class` on the same row feed the logistics rates'
+  «Опасный»/«ЕТСНГ». The
   organizations tab is «Активы» and shows the full `dict.orgs` card (`branch` is
   labelled «Ветка», as in «Логистика»; short/long name, ИНН, Russian and
   English prefixes, entry/exit dates); the

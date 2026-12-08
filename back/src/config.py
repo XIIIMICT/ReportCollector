@@ -27,6 +27,9 @@ class Settings(BaseSettings):
     # real `dict` schema; the tests point at their own schema so they never
     # create or modify the external tables.
     logistics_dict_schema: str = Field(default="dict", validation_alias="LOGISTICS_DICT_SCHEMA")
+    # «Логистика» reads USD rates from the corporate `raw` dump; tests point it
+    # at their own schema so they never touch the operator's tables.
+    logistics_raw_schema: str = Field(default="raw", validation_alias="LOGISTICS_RAW_SCHEMA")
     # The external corporate dictionaries of «Мэппинги». Defaults to the same
     # `dict` schema; tests point at their own schema so they never modify it.
     mappings_dict_schema: str = Field(default="dict", validation_alias="MAPPINGS_DICT_SCHEMA")
