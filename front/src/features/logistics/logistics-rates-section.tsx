@@ -185,7 +185,7 @@ function productGroupPreview(
     return {
         productGroupName: `${group.name} (${group.code})`,
         dangerous: group.isHazardous ?? false,
-        etsng: group.tariffClass ?? "",
+        etsng: group.tariffNomenclature ?? "",
     };
 }
 

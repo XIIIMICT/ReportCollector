@@ -180,7 +180,7 @@ _PRODUCT_GROUPS_DDL = """
         code text NOT NULL UNIQUE,
         name text NOT NULL UNIQUE,
         is_hazardous boolean NOT NULL DEFAULT false,
-        tariff_class text NOT NULL DEFAULT '',
+        tariff_nomenclature char(6) NOT NULL DEFAULT '',
         parent_id uuid NULL REFERENCES "{schema}".product_groups (id),
         created_at timestamptz NOT NULL DEFAULT now(),
         updated_at timestamptz NULL,
@@ -349,11 +349,11 @@ def _demo_rows(schema: str) -> tuple[tuple[str, dict[str, object]], ...]:
             )
         )
     group_sql = f"""
-        INSERT INTO "{schema}".product_groups (id, code, name, is_hazardous, tariff_class, parent_id)
-        VALUES (:id, :code, :name, :is_hazardous, :tariff_class, :parent_id)
+        INSERT INTO "{schema}".product_groups (id, code, name, is_hazardous, tariff_nomenclature, parent_id)
+        VALUES (:id, :code, :name, :is_hazardous, :tariff_nomenclature, :parent_id)
         ON CONFLICT (id) DO NOTHING
     """
-    for key, code, name, hazardous, tariff_class, parent in (
+    for key, code, name, hazardous, tariff_nomenclature, parent in (
         ("ammonia", "001", "Аммиак", False, "2111", None),
         ("urea", "002", "Карбамид", False, "2112", "ammonia"),
         ("soda", "003", "Сода кальцинированная", True, "2113", None),
@@ -366,7 +366,7 @@ def _demo_rows(schema: str) -> tuple[tuple[str, dict[str, object]], ...]:
                     "code": code,
                     "name": name,
                     "is_hazardous": hazardous,
-                    "tariff_class": tariff_class,
+                    "tariff_nomenclature": tariff_nomenclature,
                     "parent_id": _PRODUCT_GROUP_IDS[parent] if parent else None,
                 },
             )
@@ -460,9 +460,28 @@ async def run(schema: str) -> dict[str, int]:
             text(f'ALTER TABLE "{schema}".product_groups ADD COLUMN IF NOT EXISTS is_hazardous boolean DEFAULT false')
         )
         await conn.execute(
-            text(f"ALTER TABLE \"{schema}\".product_groups ADD COLUMN IF NOT EXISTS tariff_class text DEFAULT ''")
+            text(
+                f'ALTER TABLE "{schema}".product_groups '
+                "ADD COLUMN IF NOT EXISTS tariff_nomenclature char(6) DEFAULT ''"
+            )
         )
-        for key, _code, _name, hazardous, tariff_class, _parent in (
+        # An older fixture may still carry `tariff_class`: keep its values
+        # instead of turning the demo «ЕТСНГ» cells blank after an upgrade.
+        legacy_tariff = await conn.scalar(
+            text(
+                "SELECT EXISTS (SELECT 1 FROM information_schema.columns "
+                "WHERE table_schema = :schema AND table_name = 'product_groups' "
+                "AND column_name = 'tariff_class')"
+            ).bindparams(schema=schema)
+        )
+        if legacy_tariff:
+            await conn.execute(
+                text(
+                    f'UPDATE "{schema}".product_groups SET tariff_nomenclature = left(tariff_class, 6) '
+                    "WHERE btrim(tariff_nomenclature) = ''"
+                )
+            )
+        for key, _code, _name, hazardous, tariff_nomenclature, _parent in (
             ("ammonia", "001", "Аммиак", False, "2111", None),
             ("urea", "002", "Карбамид", False, "2112", "ammonia"),
             ("soda", "003", "Сода кальцинированная", True, "2113", None),
@@ -470,12 +489,13 @@ async def run(schema: str) -> dict[str, int]:
             await conn.execute(
                 text(
                     f'UPDATE "{schema}".product_groups SET is_hazardous = :hazardous, '
-                    "tariff_class = :tariff_class WHERE id = :id AND tariff_class = ''"
+                    "tariff_nomenclature = :tariff_nomenclature "
+                    "WHERE id = :id AND btrim(tariff_nomenclature) = ''"
                 ),
                 {
                     "id": _PRODUCT_GROUP_IDS[key],
                     "hazardous": hazardous,
-                    "tariff_class": tariff_class,
+                    "tariff_nomenclature": tariff_nomenclature,
                 },
             )
         # The unit dictionary gained code/fullname in the corporate schema too.

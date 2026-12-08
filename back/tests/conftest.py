@@ -407,7 +407,8 @@ async def _ensure_test_dict(conn) -> None:
         (
             "CREATE TABLE IF NOT EXISTS product_groups "
             "(id uuid PRIMARY KEY, code text NOT NULL, name text NOT NULL, "
-            "is_hazardous boolean NOT NULL DEFAULT false, tariff_class text NOT NULL DEFAULT '', "
+            "is_hazardous boolean NOT NULL DEFAULT false, "
+            "tariff_nomenclature char(6) NOT NULL DEFAULT '', "
             "parent_id uuid NULL, created_at timestamptz NULL, updated_at timestamptz NULL, "
             "deleted_at timestamptz NULL)"
         ),
@@ -447,7 +448,7 @@ async def _ensure_test_dict(conn) -> None:
         "ALTER TABLE product_groups ADD COLUMN IF NOT EXISTS created_at timestamptz",
         "ALTER TABLE product_groups ADD COLUMN IF NOT EXISTS updated_at timestamptz",
         "ALTER TABLE product_groups ADD COLUMN IF NOT EXISTS is_hazardous boolean DEFAULT false",
-        "ALTER TABLE product_groups ADD COLUMN IF NOT EXISTS tariff_class text DEFAULT ''",
+        "ALTER TABLE product_groups ADD COLUMN IF NOT EXISTS tariff_nomenclature char(6) DEFAULT ''",
         "ALTER TABLE products ADD COLUMN IF NOT EXISTS created_at timestamptz",
         "ALTER TABLE products ADD COLUMN IF NOT EXISTS updated_at timestamptz",
         (
@@ -513,7 +514,7 @@ async def _ensure_test_dict(conn) -> None:
             "ON CONFLICT DO NOTHING"
         ),
         (
-            "INSERT INTO product_groups (id, code, name, is_hazardous, tariff_class, parent_id) VALUES "
+            "INSERT INTO product_groups (id, code, name, is_hazardous, tariff_nomenclature, parent_id) VALUES "
             "('00000000-0000-0000-0000-000000000501', '001', 'Аммиак', false, '2111', NULL), "
             "('00000000-0000-0000-0000-000000000502', '002', 'Карбамид', false, '2112', '00000000-0000-0000-0000-000000000501'), "
             "('00000000-0000-0000-0000-000000000503', '003', 'Сода кальцинированная', true, '2113', NULL), "
@@ -568,7 +569,7 @@ async def _ensure_test_dict(conn) -> None:
         "ALTER TABLE product_groups ADD COLUMN IF NOT EXISTS created_at timestamptz",
         "ALTER TABLE product_groups ADD COLUMN IF NOT EXISTS updated_at timestamptz",
         "ALTER TABLE product_groups ADD COLUMN IF NOT EXISTS is_hazardous boolean DEFAULT false",
-        "ALTER TABLE product_groups ADD COLUMN IF NOT EXISTS tariff_class text DEFAULT ''",
+        "ALTER TABLE product_groups ADD COLUMN IF NOT EXISTS tariff_nomenclature char(6) DEFAULT ''",
         "ALTER TABLE products ADD COLUMN IF NOT EXISTS created_at timestamptz",
         "ALTER TABLE products ADD COLUMN IF NOT EXISTS updated_at timestamptz",
         "ALTER TABLE countries ADD COLUMN IF NOT EXISTS created_at timestamptz",

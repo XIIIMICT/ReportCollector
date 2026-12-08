@@ -25,9 +25,9 @@ class MappingsProductGroupRowRead(DictServiceFields):
     code: str
     name: str
     # Corporate `dict.product_groups` flags read by the logistics rates grid:
-    # `isHazardous` drives «Опасный», `tariffClass` drives «ЕТСНГ».
+    # `isHazardous` drives «Опасный», `tariffNomenclature` drives «ЕТСНГ».
     isHazardous: bool = False
-    tariffClass: str = ""
+    tariffNomenclature: str = ""
     # Parent group id from `dict.product_groups.parent_id`; null = root.
     parentId: str | None = None
 

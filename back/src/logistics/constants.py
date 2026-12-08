@@ -67,7 +67,7 @@ FALLBACK_ORG_PREFIXES: tuple[str, ...] = (
     "Метафракс",
 )
 
-# Product group → (hazardous, tariff class), used only when `dict.product_groups`
+# Product group → (hazardous, tariff nomenclature), only when `dict.product_groups`
 # is absent. They feed the computed «Опасный» and «ЕТСНГ» rate columns.
 FALLBACK_PRODUCT_GROUPS: tuple[tuple[str, str, bool, str], ...] = (
     ("001", "Аммиак", False, "2111"),

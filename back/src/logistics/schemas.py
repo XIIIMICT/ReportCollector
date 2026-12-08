@@ -70,7 +70,7 @@ class LogisticsProductGroupRowRead(BaseModel):
     code: str
     name: str
     isHazardous: bool = False
-    tariffClass: str = ""
+    tariffNomenclature: str = ""
 
 
 class LogisticsRatePeriodRead(BaseModel):
@@ -133,7 +133,7 @@ class LogisticsRateRowRead(BaseModel):
     # brackets, as in the «Справочное значение» column of «Мэппинги».
     productGroupId: UUID | None
     productGroupName: str
-    # Computed from the group: `is_hazardous` → «Опасный», `tariff_class` →
+    # Computed from the group: `is_hazardous` → «Опасный», `tariff_nomenclature` →
     # «ЕТСНГ». Neither is stored in `l_rates`.
     dangerous: bool
     etsng: str

@@ -93,7 +93,7 @@ creates them, no seeder writes them, and no endpoint mutates them. The DB role
 needs SELECT on `dict.countries`, `dict.transport_types`, `dict.vehicle_types`,
 `dict.transport_types_vehicle_types`, `dict.orgs`, `dict.product_groups` (also
 the rates' «Номенклатурная группа» reference, with `is_hazardous` and
-`tariff_class`), `dict.products` and `dict.currencies` (the USD join), plus
+`tariff_nomenclature char(6)`), `dict.products` and `dict.currencies` (the USD join), plus
 SELECT on the operator-loaded `raw.planning_currency_rates`, and REFERENCES on
 them for migration `0035`/`0052` (the rates table's foreign keys).
 
@@ -152,7 +152,8 @@ them for migration `0035`/`0052` (the rates table's foreign keys).
 - **What is computed, not stored** (`rates.py`): «Направление» (departure country
   market «РФ» → the DESTINATION market «РФ»/«БЗ»/«ДЗ», so Россия → Беларусь is
   «БЗ»; any other departure → destination «РФ» is «Импорт», else «Экспорт»),
-  «Опасный» (`dict.product_groups.is_hazardous`) and «ЕТСНГ» (`tariff_class`),
+  «Опасный» (`dict.product_groups.is_hazardous`) and «ЕТСНГ»
+  (`tariff_nomenclature char(6)`, blank-padded in the DB and trimmed in the reader),
   both read through the group reference, and the month-over-month deviations:
   each row read carries the previous month's net rates for the SAME asset ×
   route × transport × vehicle, «руб. без НДС»/«дол. без НДС» are net − previous
@@ -270,7 +271,7 @@ value to a product group, unit of measure and organization over a date period.
   tables in dev/CI only. `dict.product_groups` also carries a `code`; the UI
   calls the tab «Номенклатура», shows columns «Тип»/«Код»/«Наименование»/«Единица измерения», and
   labels a group as «Наименование (код)» in the mapping grid and its picker;
-  `is_hazardous`/`tariff_class` on the same row feed the logistics rates'
+  `is_hazardous`/`tariff_nomenclature char(6)` on the same row feed the logistics rates'
   «Опасный»/«ЕТСНГ». The
   organizations tab is «Активы» and shows the full `dict.orgs` card (`branch` is
   labelled «Ветка», as in «Логистика»; short/long name, ИНН, Russian and

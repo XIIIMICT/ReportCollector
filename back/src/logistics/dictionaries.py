@@ -296,7 +296,7 @@ async def read_product_groups(session: AsyncSession) -> LogisticsDictionaryRead[
                     code=code,
                     name=name,
                     isHazardous=hazardous,
-                    tariffClass=tariff,
+                    tariffNomenclature=tariff,
                 )
                 for index, (code, name, hazardous, tariff) in enumerate(FALLBACK_PRODUCT_GROUPS, start=1)
             ],
@@ -305,7 +305,8 @@ async def read_product_groups(session: AsyncSession) -> LogisticsDictionaryRead[
     rows = (
         await session.exec(  # ty: ignore[no-matching-overload]
             text(
-                f"SELECT id, code, name, is_hazardous, tariff_class "  # noqa: S608 — whitelisted identifier
+                f"SELECT id, code, name, is_hazardous, "  # noqa: S608 — whitelisted identifier
+                f"btrim(tariff_nomenclature) AS tariff_nomenclature "  # char(6) is blank-padded
                 f"FROM {_qualified(LOGISTICS_SOURCE_SCHEMA, 'product_groups')} "
                 "WHERE deleted_at IS NULL ORDER BY name"
             )
@@ -318,7 +319,7 @@ async def read_product_groups(session: AsyncSession) -> LogisticsDictionaryRead[
                 code=row.code,
                 name=row.name,
                 isHazardous=bool(row.is_hazardous),
-                tariffClass=str(row.tariff_class),
+                tariffNomenclature=row.tariff_nomenclature,
             )
             for row in rows
         ],

@@ -1142,10 +1142,10 @@ export interface LogisticsProductGroupRowRead {
     /** Name */
     name: string;
     /**
-     * Tariffclass
+     * Tariffnomenclature
      * @default ""
      */
-    tariffClass?: string;
+    tariffNomenclature?: string;
 }
 
 /**
@@ -1633,10 +1633,10 @@ export interface MappingsProductGroupRowRead {
     /** Parentid */
     parentId?: string | null;
     /**
-     * Tariffclass
+     * Tariffnomenclature
      * @default ""
      */
-    tariffClass?: string;
+    tariffNomenclature?: string;
     /** Updatedat */
     updatedAt?: string | null;
     /**

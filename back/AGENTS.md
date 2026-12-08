@@ -25,7 +25,7 @@ contracts. Keep one home per fact.
   rows are refused. Every read filters `deleted_at IS NULL`.
 - Computed and NOT stored on rates: «Направление» (departure РФ → destination
   market РФ/БЗ/ДЗ, else destination РФ → Импорт, else Экспорт), «Опасный» and
-  «ЕТСНГ» (from `dict.product_groups.is_hazardous`/`tariff_class` through the
+  «ЕТСНГ» (from `dict.product_groups.is_hazardous`/`tariff_nomenclature char(6)` through the
   «Номенклатурная группа» reference), `rub / USD rate` (the rate of that month
   from `raw.planning_currency_rates` joined to `dict.currencies`, `str_code='USD'`),
   month-over-month net / pseudo-% deviations. Months without a USD rate are not
