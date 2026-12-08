@@ -564,6 +564,32 @@ test("logistics dictionaries show nomenclature, the country card and «Ветк�
         ).toBeVisible();
     }
 
+    // The RF-subject tab follows «Страны»; the old transport tab label is gone.
+    expect(tabs.indexOf("Субъекты РФ")).toBeGreaterThan(tabs.indexOf("Страны"));
+    expect(tabs).toContain("Пункты отправки/доставки");
+    expect(tabs).toContain("Типы ТС и ПС");
+    expect(tabs).not.toContain("Типы ТС и перевозки");
+
+    await page.getByRole("tab", { name: "Субъекты РФ", exact: true }).click();
+    for (const label of [
+        "Краткое наименование округа",
+        "Полное наименование округа",
+        "Код субъекта",
+        "Краткое наименование субъекта",
+        "Полное наименование субъекта",
+    ]) {
+        await expect(
+            page.locator("revo-grid").getByText(label, { exact: true }).first(),
+        ).toBeVisible();
+    }
+
+    await page.getByRole("tab", { name: "Пункты отправки/доставки", exact: true }).click();
+    for (const label of ["Наименование", "Тип пункта", "Регион (для РФ)", "Станция", "Адрес"]) {
+        await expect(
+            page.locator("revo-grid").getByText(label, { exact: true }).first(),
+        ).toBeVisible();
+    }
+
     await page.getByRole("tab", { name: "Активы", exact: true }).click();
     await expect(
         page.locator("revo-grid").getByText("Ветка", { exact: true }).first(),

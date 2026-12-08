@@ -80,8 +80,16 @@ class LogisticsRate(UpdaterDisplay, table=True):
     delivery_rate_usd: Decimal = Field(sa_column=Column(Numeric(18, 2), nullable=False))
     net_rate_rub: Decimal = Field(sa_column=Column(Numeric(18, 2), nullable=False))
     price_kind: LogisticsPriceKind = Field(sa_column=Column(LOGISTICS_PRICE_KIND, nullable=False))
-    origin_point: str | None = Field(default=None, sa_column=Column(Text, nullable=True))
-    destination_point: str | None = Field(default=None, sa_column=Column(Text, nullable=True))
+    # External references into `dict.routepoints` (DB-only FKs in migration
+    # 0054); the «name (code)» labels are resolved from that dictionary.
+    origin_point_id: UUID | None = Field(
+        default=None,
+        sa_column=Column(Uuid, nullable=True, comment="Пункт отправления (А) → dict.routepoints.id"),
+    )
+    destination_point_id: UUID | None = Field(
+        default=None,
+        sa_column=Column(Uuid, nullable=True, comment="Пункт назначения (Б) → dict.routepoints.id"),
+    )
     note: str | None = Field(default=None, sa_column=Column(Text, nullable=True))
     created_at: datetime = Field(
         default_factory=utc_now, sa_column=Column(DateTime(timezone=True), nullable=False, server_default=text("now()"))

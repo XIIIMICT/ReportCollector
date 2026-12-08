@@ -31,11 +31,17 @@ contracts. Keep one home per fact.
   month-over-month net / pseudo-% deviations. Months without a USD rate are not
   selectable and are refused by the API. Rows are edited in place; only an
   admin deletes them, and the delete is journaled so undo restores the row.
+  The route points A/B are `dict.routepoints` references resolved to «name (code)»
+  labels; the two ends must differ (the editor hides the chosen point from the
+  other dropdown and the server refuses equal ids).
 - `l_rates` collaborates like КППК: room `logisticsRates` per period, undo scope
   `logisticsRates/<period>`; the trailing empty row is a LOCAL draft that inserts
   only when every required field is filled, using the period selected then.
 - `dict` dictionaries (countries, transport/vehicle matrix, org prefixes,
-  product groups, currencies) are read-only here; `back/dicts.sql`. A missing
+  product groups, currencies, route points with their types, RF subjects and
+  federal districts) are read-only here; `back/dicts.sql`. Every lookup filters
+  `deleted_at IS NULL`; a soft-deleted referenced row keeps its «УДАЛЕНО: » label.
+  A missing
   table returns a demo list with `source="fallback"`. The FX source
   `planning_currency_rates` lives in `LOGISTICS_RAW_SCHEMA` (default `raw`);
   tests point it at their own schema. Nothing in this application writes to
@@ -44,7 +50,8 @@ contracts. Keep one home per fact.
   `just seed-logistics` seeds only our side and is idempotent.
 - Migrations `0032`–`0035` create the logistics project, price-kind enum and
   `l_rates`; `0052` replaces the placeholder product/hazard fields with a
-  `dict.product_groups` reference and retires `l_hazard_classes`. App-owned
+  `dict.product_groups` reference and retires `l_hazard_classes`; `0054` turns
+  the route-point placeholders into `dict.routepoints` references. App-owned
   tables use the `l_` prefix. Details — `docs/DOMAINS.md`.
 - **Мэппинги** (`/mappings`, `m_` prefix) is administrator-only: `resolve_mappings_access`
   requires an active `admin` link (`blocked`/no link refused), and the server

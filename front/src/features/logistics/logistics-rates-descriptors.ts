@@ -15,6 +15,8 @@ export type LogisticsRateDescriptorOptions = {
     transportTypes: SelectOption[];
     /** «Номенклатурная группа» options: `name (code)`, like «Мэппинги». */
     productGroups: SelectOption[];
+    /** Route points: `name (code)`; A and B never offer the same value. */
+    routePoints: SelectOption[];
     /** Vehicle types valid for the row's transport type. */
     vehicleOptionsForRow: (row: GridRow) => SelectOption[];
     /** The «Актив» column is hidden for an asset worker (the server stamps it). */
@@ -125,11 +127,16 @@ export function logisticsRateDescriptors(
             displayKey: "countryFromName",
         },
         {
-            key: "originPoint",
+            key: "originPointId",
             label: "Пункт отправления (А)",
-            width: 180,
-            kind: "text",
-            readOnly: true,
+            width: 220,
+            kind: "select",
+            options: options.routePoints,
+            optionsForRow: (row) =>
+                options.routePoints.filter((option) => option.value !== row.destinationPointId),
+            displayKey: "originPoint",
+            emptyLabel: "Не задан",
+            allowsNull: true,
         },
         {
             key: "countryToId",
@@ -140,11 +147,16 @@ export function logisticsRateDescriptors(
             displayKey: "countryToName",
         },
         {
-            key: "destinationPoint",
+            key: "destinationPointId",
             label: "Пункт назначения (Б)",
-            width: 180,
-            kind: "text",
-            readOnly: true,
+            width: 220,
+            kind: "select",
+            options: options.routePoints,
+            optionsForRow: (row) =>
+                options.routePoints.filter((option) => option.value !== row.originPointId),
+            displayKey: "destinationPoint",
+            emptyLabel: "Не задан",
+            allowsNull: true,
         },
         {
             key: "transportTypeId",

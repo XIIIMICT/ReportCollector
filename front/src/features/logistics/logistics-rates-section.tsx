@@ -20,6 +20,7 @@ import {
     getLogisticsOrgs,
     getLogisticsProductGroups,
     getLogisticsRates,
+    getLogisticsRoutePoints,
     getLogisticsRatesUndoState,
     getLogisticsTransportTypes,
     redoLogisticsRates,
@@ -32,6 +33,7 @@ import {
     type LogisticsRateCreatePayload,
     type LogisticsRateRow,
     type LogisticsRole,
+    type LogisticsRoutePointRow,
     type LogisticsTransportRow,
 } from "@/shared/api/logistics";
 import type { CellUpdate } from "@/shared/api/raw-materials";
@@ -84,6 +86,8 @@ const RATE_PAIRS = [
 const RATE_EDITABLE_FIELDS = [
     "assetId",
     "productGroupId",
+    "originPointId",
+    "destinationPointId",
     "countryFromId",
     "countryToId",
     "transportTypeId",
@@ -108,9 +112,11 @@ type RateDraft = {
     direction: string;
     countryFromId: string;
     countryFromName: string;
+    originPointId: string;
     originPoint: string;
     countryToId: string;
     countryToName: string;
+    destinationPointId: string;
     destinationPoint: string;
     transportTypeId: string;
     transportTypeName: string;
@@ -147,9 +153,11 @@ function emptyDraft(): RateDraft {
         direction: "",
         countryFromId: "",
         countryFromName: "",
+        originPointId: "",
         originPoint: "",
         countryToId: "",
         countryToName: "",
+        destinationPointId: "",
         destinationPoint: "",
         transportTypeId: "",
         transportTypeName: "",
@@ -187,6 +195,13 @@ function productGroupPreview(
         dangerous: group.isHazardous ?? false,
         etsng: group.tariffNomenclature ?? "",
     };
+}
+
+/** «name (code)», or just the name when the corporate code is empty. */
+function routePointLabel(id: string, points: readonly LogisticsRoutePointRow[]): string {
+    const point = points.find((item) => item.id === id);
+    if (point === undefined) return "";
+    return point.code ? `${point.name} (${point.code})` : point.name;
 }
 
 type RateDeriveContext = {
@@ -427,11 +442,13 @@ export function LogisticsRatesSection({
     const { data: countries } = useAsyncData(() => getLogisticsCountries(), []);
     const { data: transport } = useAsyncData(() => getLogisticsTransportTypes(), []);
     const { data: productGroups } = useAsyncData(() => getLogisticsProductGroups(), []);
+    const { data: routePoints } = useAsyncData(() => getLogisticsRoutePoints(), []);
 
     const orgRows = orgs?.rows ?? [];
     const countryRows = countries?.rows ?? [];
     const transportRows = transport?.rows ?? [];
     const productGroupRows = productGroups?.rows ?? [];
+    const routePointRows = routePoints?.rows ?? [];
     const usdRate = data?.usdRate ?? DEFAULT_USD_RATE;
     const scopeStale = loading || loadedScope !== periodDate;
 
@@ -475,6 +492,14 @@ export function LogisticsRatesSection({
             })),
         [productGroupRows],
     );
+    const routePointOptions = useMemo<SelectOption[]>(
+        () =>
+            routePointRows.map((row: LogisticsRoutePointRow) => ({
+                value: row.id,
+                label: row.code ? `${row.name} (${row.code})` : row.name,
+            })),
+        [routePointRows],
+    );
     const countryById = useMemo(
         () => new Map(countryRows.map((row) => [row.id, row])),
         [countryRows],
@@ -495,6 +520,7 @@ export function LogisticsRatesSection({
                 countries: countryOptions,
                 transportTypes: transportOptions,
                 productGroups: productGroupOptions,
+                routePoints: routePointOptions,
                 vehicleOptionsForRow,
                 includeAsset: role !== "asset_worker",
             }),
@@ -503,6 +529,7 @@ export function LogisticsRatesSection({
             countryOptions,
             transportOptions,
             productGroupOptions,
+            routePointOptions,
             vehicleOptionsForRow,
             role,
         ],
@@ -670,6 +697,28 @@ export function LogisticsRatesSection({
                         countryOptions.find((option) => option.value === String(patch.countryToId))
                             ?.label ?? "";
                 }
+                if ("originPointId" in patch) {
+                    next.originPointId = String(patch.originPointId ?? "");
+                    next.originPoint = routePointLabel(next.originPointId, routePointRows);
+                    // A route cannot start and end at the same point; the
+                    // picker already hides that option, this keeps typed input
+                    // and server validation consistent.
+                    if (next.originPointId && next.originPointId === next.destinationPointId) {
+                        next.destinationPointId = "";
+                        next.destinationPoint = "";
+                    }
+                }
+                if ("destinationPointId" in patch) {
+                    next.destinationPointId = String(patch.destinationPointId ?? "");
+                    next.destinationPoint = routePointLabel(
+                        next.destinationPointId,
+                        routePointRows,
+                    );
+                    if (next.destinationPointId && next.destinationPointId === next.originPointId) {
+                        next.originPointId = "";
+                        next.originPoint = "";
+                    }
+                }
                 if ("countryFromId" in patch || "countryToId" in patch) {
                     // Both references cleared → no direction at all (a saved row
                     // always has both; the draft must not keep a stale preview).
@@ -744,6 +793,7 @@ export function LogisticsRatesSection({
             countryOptions,
             orgOptions,
             productGroupRows,
+            routePointRows,
             transportLabelById,
             usdRate,
             vehicleOptionsByType,
@@ -796,6 +846,8 @@ export function LogisticsRatesSection({
                     // The worker sends no asset: the server stamps the granted one.
                     assetId: role === "asset_worker" ? null : current.assetId,
                     productGroupId: current.productGroupId || null,
+                    originPointId: current.originPointId || null,
+                    destinationPointId: current.destinationPointId || null,
                     countryFromId: current.countryFromId,
                     countryToId: current.countryToId,
                     transportTypeId: current.transportTypeId,

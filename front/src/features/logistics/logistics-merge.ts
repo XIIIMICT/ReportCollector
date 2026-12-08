@@ -1,6 +1,10 @@
 import type { MergeData } from "@revolist/rv-pro-trial";
 
-import type { LogisticsCountryRow, LogisticsTransportRow } from "@/shared/api/logistics";
+import type {
+    LogisticsCountryRow,
+    LogisticsRegionRow,
+    LogisticsTransportRow,
+} from "@/shared/api/logistics";
 
 /**
  * Merge the FIRST column over consecutive rows of one group.
@@ -15,13 +19,14 @@ function groupedColumnMerges<T>(
     rows: readonly T[],
     groupKey: (row: T) => string,
     disabled: boolean,
+    columns: readonly number[] = [0],
 ): MergeData[] {
     if (disabled) return [];
     const sweeps: MergeData[] = [];
     let start = -1;
     const push = (from: number, to: number) => {
         if (from < 0 || to - from < 2) return;
-        sweeps.push({ row: from, column: 0, rowSpan: to - from });
+        for (const column of columns) sweeps.push({ row: from, column, rowSpan: to - from });
     };
     for (let index = 0; index < rows.length; index += 1) {
         const isGroupStart = index === 0 || groupKey(rows[index]!) !== groupKey(rows[index - 1]!);
@@ -47,4 +52,17 @@ export function countryMarketMerges(
     disabled: boolean,
 ): MergeData[] {
     return groupedColumnMerges(rows, (row) => row.market, disabled);
+}
+
+/**
+ * Merged ranges of BOTH district columns in «Субъекты РФ».
+ *
+ * The reader sorts subjects by district, so a run of consecutive rows with the
+ * same district id becomes one tall cell in column 0 and in column 1.
+ */
+export function districtMerges(
+    rows: readonly Pick<LogisticsRegionRow, "districtId">[],
+    disabled: boolean,
+): MergeData[] {
+    return groupedColumnMerges(rows, (row) => row.districtId ?? "", disabled, [0, 1]);
 }

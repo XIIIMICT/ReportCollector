@@ -137,6 +137,8 @@ const SECTION_POLICIES: Record<PolicySectionId, SectionPolicy> = {
     // nothing is authored, journaled or shared there (they still export).
     logisticsProductGroups: READ_ONLY,
     logisticsCountries: READ_ONLY,
+    logisticsRegions: READ_ONLY,
+    logisticsRoutePoints: READ_ONLY,
     logisticsTransportTypes: READ_ONLY,
     logisticsOrgs: READ_ONLY,
     // Ours, though: the users dictionary collaborates and journals like every

@@ -70,9 +70,14 @@ _REFERENCE_FIELDS: dict[str, str] = {
     "countryToId": "country_to_id",
     "transportTypeId": "transport_type_id",
 }
+_ROUTEPOINT_FIELDS: dict[str, str] = {
+    "originPointId": "origin_point_id",
+    "destinationPointId": "destination_point_id",
+}
 RATE_EDITABLE_FIELDS: frozenset[str] = frozenset(
     {
         *_REFERENCE_FIELDS,
+        *_ROUTEPOINT_FIELDS,
         "productGroupId",
         "vehicleTypeId",
         "loadingTons",
@@ -92,6 +97,8 @@ TypeMap = dict[UUID, tuple[str, object]]
 VehicleMap = dict[UUID, tuple[str, object]]
 # label «name (code)», hazardous flag, tariff nomenclature, `deleted_at` marker.
 ProductGroupMap = dict[UUID, tuple[str, bool, str, object]]
+# label «name (code)» (or just the name when the code is empty), `deleted_at`.
+RoutePointMap = dict[UUID, tuple[str, object]]
 MappingMap = dict[UUID, set[UUID]]
 
 
@@ -213,6 +220,7 @@ async def _require_external_tables(session: AsyncSession, schema: str) -> None:
         "vehicle_types",
         "transport_types_vehicle_types",
         "product_groups",
+        "routepoints",
     )
     checks = " OR ".join(f"to_regclass(:t{index}) IS NULL" for index in range(len(tables)))
     statement = text(f"SELECT {checks}").bindparams(
@@ -232,7 +240,7 @@ async def _require_external_tables(session: AsyncSession, schema: str) -> None:
 
 async def _external_maps(
     session: AsyncSession,
-) -> tuple[OrgMap, CountryMap, TypeMap, VehicleMap, MappingMap, ProductGroupMap]:
+) -> tuple[OrgMap, CountryMap, TypeMap, VehicleMap, MappingMap, ProductGroupMap, RoutePointMap]:
     """Read the corporate dictionaries once per rates page/cell validation."""
     schema = LOGISTICS_SOURCE_SCHEMA
     await _require_external_tables(session, schema)
@@ -279,6 +287,14 @@ async def _external_maps(
             )
         )
     ).all()
+    routepoint_rows = (
+        await session.exec(  # ty: ignore[no-matching-overload]
+            text(
+                f"SELECT id, name, btrim(code) AS code, deleted_at "  # noqa: S608 — whitelisted identifier
+                f"FROM {qualified_table(schema, 'routepoints')}"
+            )
+        )
+    ).all()
     mappings: MappingMap = {}
     for transport_id, vehicle_id in mapping_rows:
         mappings.setdefault(transport_id, set()).add(vehicle_id)
@@ -297,6 +313,13 @@ async def _external_maps(
             )
             for row in group_rows
         },
+        {
+            row.id: (
+                f"{row.name} ({row.code})" if row.code else row.name,
+                row.deleted_at,
+            )
+            for row in routepoint_rows
+        },
     )
 
 
@@ -307,6 +330,7 @@ def _rate_row_read(
     transports: TypeMap,
     vehicles: VehicleMap,
     groups: ProductGroupMap,
+    routepoints: RoutePointMap,
     prev_net: tuple[float, float] | None = None,
 ) -> LogisticsRateRowRead:
     org = orgs.get(row.org_id)
@@ -315,6 +339,8 @@ def _rate_row_read(
     transport = transports.get(row.transport_type_id)
     vehicle = vehicles.get(row.vehicle_type_id) if row.vehicle_type_id is not None else None
     group = groups.get(row.product_group_id) if row.product_group_id is not None else None
+    origin = routepoints.get(row.origin_point_id) if row.origin_point_id is not None else None
+    destination = routepoints.get(row.destination_point_id) if row.destination_point_id is not None else None
     net_rub = float(_net_rub(row.freight_rate_rub, row.ppr_rate_rub, row.delivery_rate_rub))
     net_usd = _net_usd(row.freight_rate_usd, row.ppr_rate_usd, row.delivery_rate_usd)
     if prev_net is None:
@@ -340,10 +366,12 @@ def _rate_row_read(
         ),
         countryFromId=row.country_from_id,
         countryFromName=_deleted_label(country_from[0], country_from[2]) if country_from is not None else "",
-        originPoint=row.origin_point,
+        originPointId=row.origin_point_id,
+        originPoint=_deleted_label(*origin) if origin is not None else None,
         countryToId=row.country_to_id,
         countryToName=_deleted_label(country_to[0], country_to[2]) if country_to is not None else "",
-        destinationPoint=row.destination_point,
+        destinationPointId=row.destination_point_id,
+        destinationPoint=_deleted_label(*destination) if destination is not None else None,
         transportTypeId=row.transport_type_id,
         transportTypeName=_deleted_label(*transport) if transport is not None else "",
         vehicleTypeId=row.vehicle_type_id,
@@ -389,14 +417,15 @@ async def read_rate_rows(
         # «Работник на активе» never sees another asset's rows.
         query = query.where(col(LogisticsRate.org_id).in_(asset_ids))
     rows = (await session.exec(query)).all()
-    orgs, countries, transports, vehicles, _mappings, groups = await _external_maps(session)
+    orgs, countries, transports, vehicles, _mappings, groups, routepoints = await _external_maps(session)
     # The month-over-month deviations need the previous month of the SAME
     # natural identity (asset × route × transport × vehicle), scoped to the
     # assets this read is allowed to see (None = the visible set itself).
     scope = asset_ids if asset_ids is not None else {row.org_id for row in rows}
     prev = await _prev_month_nets(session, period=period_date, org_ids=scope)
     return [
-        _rate_row_read(row, orgs, countries, transports, vehicles, groups, prev.get(_rate_key(row))) for row in rows
+        _rate_row_read(row, orgs, countries, transports, vehicles, groups, routepoints, prev.get(_rate_key(row)))
+        for row in rows
     ]
 
 
@@ -404,9 +433,9 @@ async def read_rate_row(session: AsyncSession, rate_id: UUID) -> LogisticsRateRo
     row = await session.get(LogisticsRate, rate_id)
     if row is None:
         _missing("Строка ставки не найдена.")
-    orgs, countries, transports, vehicles, _mappings, groups = await _external_maps(session)
+    orgs, countries, transports, vehicles, _mappings, groups, routepoints = await _external_maps(session)
     prev = await _prev_month_nets(session, period=row.period_date, org_ids={row.org_id})
-    return _rate_row_read(row, orgs, countries, transports, vehicles, groups, prev.get(_rate_key(row)))
+    return _rate_row_read(row, orgs, countries, transports, vehicles, groups, routepoints, prev.get(_rate_key(row)))
 
 
 async def read_rate_view(
@@ -446,7 +475,9 @@ def rate_snapshot(row: LogisticsRate) -> dict[str, object]:
         "assetId": str(row.org_id),
         "productGroupId": str(row.product_group_id) if row.product_group_id is not None else None,
         "countryFromId": str(row.country_from_id),
+        "originPointId": str(row.origin_point_id) if row.origin_point_id is not None else None,
         "countryToId": str(row.country_to_id),
+        "destinationPointId": str(row.destination_point_id) if row.destination_point_id is not None else None,
         "transportTypeId": str(row.transport_type_id),
         "vehicleTypeId": str(row.vehicle_type_id) if row.vehicle_type_id is not None else None,
         "loadingTons": float(row.loading_tons),
@@ -485,6 +516,12 @@ async def _active_reference(
     return parsed
 
 
+def _validate_routepoints(origin_id: UUID | None, destination_id: UUID | None) -> None:
+    """Reject a route that starts and ends at the same point."""
+    if origin_id is not None and origin_id == destination_id:
+        _invalid("Пункт отправления и пункт назначения должны различаться.")
+
+
 async def _validate_vehicle(
     *,
     transport_type_id: UUID,
@@ -520,7 +557,7 @@ async def create_rate(
         _invalid("Период ставки должен быть первым числом месяца.")
     if request.assetId is None:
         _invalid("Выберите актив.")
-    orgs, countries, transports, vehicles, mappings, groups = await _external_maps(session)
+    orgs, countries, transports, vehicles, mappings, groups, routepoints = await _external_maps(session)
     usd_rate = rate_for_period(await read_usd_rates(session), request.periodDate)
     org_id = await _active_reference(request.assetId, orgs, field="Актив")
     product_group_id = (
@@ -530,6 +567,17 @@ async def create_rate(
     )
     country_from_id = await _active_reference(request.countryFromId, countries, field="Страна отправления")
     country_to_id = await _active_reference(request.countryToId, countries, field="Страна назначения")
+    origin_point_id = (
+        await _active_reference(request.originPointId, routepoints, field="Пункт отправления (А)")
+        if request.originPointId is not None
+        else None
+    )
+    destination_point_id = (
+        await _active_reference(request.destinationPointId, routepoints, field="Пункт назначения (Б)")
+        if request.destinationPointId is not None
+        else None
+    )
+    _validate_routepoints(origin_point_id, destination_point_id)
     transport_type_id = await _active_reference(request.transportTypeId, transports, field="Тип транспортного средства")
     vehicle_type_id = await _validate_vehicle(
         transport_type_id=transport_type_id,
@@ -555,8 +603,8 @@ async def create_rate(
         delivery_rate_usd=_usd_dec(request.deliveryRateRub, usd_rate),
         net_rate_rub=_net_rub(request.freightRateRub, request.pprRateRub, request.deliveryRateRub),
         price_kind=request.priceKind,
-        origin_point=None,
-        destination_point=None,
+        origin_point_id=origin_point_id,
+        destination_point_id=destination_point_id,
         note=request.note.strip() if request.note and request.note.strip() else None,
         updater_user_id=editor.id,
     )
@@ -602,7 +650,7 @@ async def _update_rate_cell(
     if allowed_asset_ids is not None and rate.org_id not in allowed_asset_ids:
         # A worker does not learn that another asset's row exists.
         _missing("Строка ставки не найдена.")
-    orgs, countries, transports, vehicles, mappings, groups = await _external_maps(session)
+    orgs, countries, transports, vehicles, mappings, groups, routepoints = await _external_maps(session)
     old: object
     new: object
     if field in _REFERENCE_FIELDS:
@@ -640,6 +688,23 @@ async def _update_rate_cell(
         old = rate.vehicle_type_id
         rate.vehicle_type_id = parsed_vehicle
         new = parsed_vehicle
+    elif field in _ROUTEPOINT_FIELDS:
+        attr = _ROUTEPOINT_FIELDS[field]
+        old = getattr(rate, attr)
+        other_attr = "destination_point_id" if attr == "origin_point_id" else "origin_point_id"
+        if value is None or value == "":
+            setattr(rate, attr, None)
+        else:
+            parsed_point = await _active_reference(
+                value,
+                routepoints,
+                field="Пункт отправления (А)" if attr == "origin_point_id" else "Пункт назначения (Б)",
+            )
+            other_point = getattr(rate, other_attr)
+            if parsed_point == other_point:
+                _invalid("Пункт отправления и пункт назначения должны различаться.")
+            setattr(rate, attr, parsed_point)
+        new = getattr(rate, attr)
     elif field == "productGroupId":
         old = rate.product_group_id
         if value is None or value == "":
@@ -781,8 +846,10 @@ async def apply_logistics_rate_value(
                 ),
                 net_rate_rub=_net_rub(freight, ppr, delivery),
                 price_kind=LogisticsPriceKind(str(value["priceKind"])),
-                origin_point=None,
-                destination_point=None,
+                origin_point_id=(UUID(str(value["originPointId"])) if value.get("originPointId") else None),
+                destination_point_id=(
+                    UUID(str(value["destinationPointId"])) if value.get("destinationPointId") else None
+                ),
                 note=value.get("note") if isinstance(value.get("note"), str) else None,
                 updater_user_id=editor.id,
             )

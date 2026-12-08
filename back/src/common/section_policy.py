@@ -65,6 +65,8 @@ SECTION_POLICIES: dict[str, SectionPolicy] = {
     # every other dictionary).
     "logisticsProductGroups": _READ_ONLY,
     "logisticsCountries": _READ_ONLY,
+    "logisticsRegions": _READ_ONLY,
+    "logisticsRoutePoints": _READ_ONLY,
     "logisticsTransportTypes": _READ_ONLY,
     "logisticsOrgs": _READ_ONLY,
     # Users collaborate like every other users dictionary (admins only) —

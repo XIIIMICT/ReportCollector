@@ -33,7 +33,9 @@ SECTION_SHEET_NAMES: dict[str, str] = {
     "logisticsRates": "Ставки",
     "logisticsProductGroups": "Номенклатура",
     "logisticsCountries": "Страны",
-    "logisticsTransportTypes": "Типы ТС и перевозки",
+    "logisticsRegions": "Субъекты РФ",
+    "logisticsRoutePoints": "Пункты отправки/доставки",
+    "logisticsTransportTypes": "Типы ТС и ПС",
     "logisticsOrgs": "Активы",
     "logisticsUsers": "Пользователи",
 }
@@ -49,8 +51,10 @@ ALLOWED_KEYS: dict[str, frozenset[str]] = {
             "etsng",
             "direction",
             "countryFromName",
+            "originPointId",
             "originPoint",
             "countryToName",
+            "destinationPointId",
             "destinationPoint",
             "transportTypeName",
             "vehicleTypeName",
@@ -92,6 +96,31 @@ ALLOWED_KEYS: dict[str, frozenset[str]] = {
             "updatedBy",
         }
     ),
+    "logisticsRegions": frozenset(
+        {
+            "districtShortname",
+            "districtFullname",
+            "code",
+            "shortname",
+            "fullname",
+        }
+    ),
+    "logisticsRoutePoints": frozenset(
+        {
+            "name",
+            "code",
+            "routepointTypeName",
+            "transportTypeName",
+            "countryName",
+            "regionName",
+            "city",
+            "cityDistrict",
+            "settlement",
+            "station",
+            "port",
+            "address",
+        }
+    ),
     "logisticsTransportTypes": frozenset({"transportType", "vehicleType", "createdAt", "updatedAt", "updatedBy"}),
     "logisticsOrgs": frozenset(
         {
@@ -124,10 +153,12 @@ ALLOWED_KEYS: dict[str, frozenset[str]] = {
 
 
 # The grid merges the grouping column over its run: «Страны» group by market,
-# «Типы ТС» by the transport type (CellMergePlugin). The export mirrors it —
-# only when that column is actually exported.
+# «Типы ТС» by the transport type, «Субъекты РФ» merge BOTH district columns
+# over consecutive subjects (CellMergePlugin). The export mirrors it — only
+# when those columns are actually exported.
 DATA_MERGE_KEYS: dict[str, tuple[str, ...]] = {
     "logisticsCountries": ("market",),
+    "logisticsRegions": ("districtShortname", "districtFullname"),
     "logisticsTransportTypes": ("transportType",),
 }
 

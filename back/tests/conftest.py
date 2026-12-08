@@ -376,6 +376,10 @@ _TEST_DICT_TABLES = (
     "transport_types",
     "vehicle_types",
     "transport_types_vehicle_types",
+    "districts",
+    "regions",
+    "routepoint_types",
+    "routepoints",
     "product_groups",
     "uom",
     "products",
@@ -471,6 +475,27 @@ async def _ensure_test_dict(conn) -> None:
             "deleted_at timestamptz NULL, PRIMARY KEY (transport_type_id, vehicle_type_id))"
         ),
         (
+            "CREATE TABLE IF NOT EXISTS districts "
+            "(id uuid PRIMARY KEY, shortname text NOT NULL, fullname text NOT NULL, "
+            "deleted_at timestamptz NULL)"
+        ),
+        (
+            "CREATE TABLE IF NOT EXISTS regions "
+            "(id uuid PRIMARY KEY, code char(3) NOT NULL, shortname text NOT NULL, "
+            "fullname text NOT NULL, district_id uuid NULL, deleted_at timestamptz NULL)"
+        ),
+        (
+            "CREATE TABLE IF NOT EXISTS routepoint_types "
+            "(id uuid PRIMARY KEY, name text NOT NULL, deleted_at timestamptz NULL)"
+        ),
+        (
+            "CREATE TABLE IF NOT EXISTS routepoints "
+            "(id uuid PRIMARY KEY, name text NOT NULL, code text NOT NULL DEFAULT '', "
+            "routepoint_type_id uuid NULL, transport_type_id uuid NULL, country_id uuid NULL, "
+            "region_id uuid NULL, city text NULL, city_district text NULL, settlement text NULL, "
+            "station text NULL, port text NULL, address text NULL, deleted_at timestamptz NULL)"
+        ),
+        (
             "INSERT INTO orgs "
             "(id, branch, shortname, fullname, inn, prefix_ru, prefix_en, entry_date, exit_date, created_at, updated_at) VALUES "
             "('00000000-0000-0000-0000-000000000101', 'БСК', 'БСК', 'АО «Башкирская содовая компания»', '0000000000', 'БСК', 'BSK', '2020-01-01', NULL, now(), now()), "
@@ -513,6 +538,51 @@ async def _ensure_test_dict(conn) -> None:
             "('00000000-0000-0000-0000-000000000302', '00000000-0000-0000-0000-000000000403') "
             "ON CONFLICT DO NOTHING"
         ),
+        (
+            "INSERT INTO districts (id, shortname, fullname) VALUES "
+            "('00000000-0000-0000-0000-000000000901', 'ЦФО', 'Центральный федеральный округ'), "
+            "('00000000-0000-0000-0000-000000000902', 'ПФО', 'Приволжский федеральный округ') "
+            "ON CONFLICT (id) DO NOTHING"
+        ),
+        (
+            "INSERT INTO regions (id, code, shortname, fullname, district_id) VALUES "
+            "('00000000-0000-0000-0000-000000000911', '001', 'Москва', 'г. Москва', '00000000-0000-0000-0000-000000000901'), "
+            "('00000000-0000-0000-0000-000000000912', '002', 'Московская область', 'Московская область', '00000000-0000-0000-0000-000000000901'), "
+            "('00000000-0000-0000-0000-000000000913', '012', 'Республика Татарстан', 'Республика Татарстан', '00000000-0000-0000-0000-000000000902'), "
+            "('00000000-0000-0000-0000-000000000914', '013', 'Архивный субъект', 'Архив', '00000000-0000-0000-0000-000000000902') "
+            "ON CONFLICT (id) DO NOTHING"
+        ),
+        ("UPDATE regions SET deleted_at = now() WHERE id = '00000000-0000-0000-0000-000000000914'"),
+        (
+            "INSERT INTO routepoint_types (id, name) VALUES "
+            "('00000000-0000-0000-0000-000000000921', 'Станция'), "
+            "('00000000-0000-0000-0000-000000000922', 'Порт'), "
+            "('00000000-0000-0000-0000-000000000923', 'Архивный тип') "
+            "ON CONFLICT (id) DO NOTHING"
+        ),
+        ("UPDATE routepoint_types SET deleted_at = now() WHERE id = '00000000-0000-0000-0000-000000000923'"),
+        (
+            "INSERT INTO routepoints (id, name, code, routepoint_type_id, transport_type_id, "
+            "country_id, region_id, city, city_district, settlement, station, port, address) VALUES "
+            "('00000000-0000-0000-0000-000000000931', 'Москва, станция', '770000', "
+            "'00000000-0000-0000-0000-000000000921', '00000000-0000-0000-0000-000000000302', "
+            "'00000000-0000-0000-0000-000000000201', '00000000-0000-0000-0000-000000000911', "
+            "'Москва', '', '', 'Москва-Пассажирская', '', ''), "
+            "('00000000-0000-0000-0000-000000000932', 'Санкт-Петербург, порт', '780000', "
+            "'00000000-0000-0000-0000-000000000922', '00000000-0000-0000-0000-000000000303', "
+            "'00000000-0000-0000-0000-000000000201', NULL, "
+            "'Санкт-Петербург', '', '', '', 'Большой порт', ''), "
+            "('00000000-0000-0000-0000-000000000933', 'Минск, терминал', '', "
+            "'00000000-0000-0000-0000-000000000921', '00000000-0000-0000-0000-000000000301', "
+            "'00000000-0000-0000-0000-000000000202', NULL, "
+            "'Минск', '', '', '', '', 'ул. Ленина, 1'), "
+            "('00000000-0000-0000-0000-000000000934', 'Архивный пункт', '990000', "
+            "'00000000-0000-0000-0000-000000000921', '00000000-0000-0000-0000-000000000301', "
+            "'00000000-0000-0000-0000-000000000201', NULL, "
+            "'Архив', '', '', '', '', '') "
+            "ON CONFLICT (id) DO NOTHING"
+        ),
+        ("UPDATE routepoints SET deleted_at = now() WHERE id = '00000000-0000-0000-0000-000000000934'"),
         (
             "INSERT INTO product_groups (id, code, name, is_hazardous, tariff_nomenclature, parent_id) VALUES "
             "('00000000-0000-0000-0000-000000000501', '001', 'Аммиак', false, '2111', NULL), "
