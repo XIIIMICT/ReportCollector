@@ -2657,6 +2657,15 @@ function RenovationGridInner(
         setSelectionRange(range);
     }, []);
 
+    const isCalculatedCell = useCallback(
+        ({ x }: { x: number; y: number }) => {
+            const prop = (columns[x] as ColumnRegular | undefined)?.prop;
+            if (prop === undefined) return false;
+            return fieldByDbName.get(String(prop))?.isCalculated === true;
+        },
+        [columns, fieldByDbName],
+    );
+
     useGridEnterNavigation({
         gridRef,
         gridAdapter,
@@ -2667,6 +2676,7 @@ function RenovationGridInner(
         getSourceRows: getLoadedRows,
         globalRange,
         columnCount: columns.length,
+        isCalculatedCell,
         shouldMoveRight: (_row, rowIndex) =>
             fillDirection === "horizontal" || rowIndex >= totalRowsRef.current - 1,
         // Mouse picks have no Enter keydown to mark. RevoGrid reads

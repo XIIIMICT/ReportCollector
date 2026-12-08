@@ -2849,6 +2849,16 @@ function DataGridInner(
         ],
     );
 
+    const isCalculatedCell = useCallback(
+        ({ x }: { x: number; y: number }) => {
+            const prop = flatColumns[x]?.prop;
+            if (prop === undefined || prop === null) return false;
+            const descriptor = descriptorByKey.get(String(prop));
+            return descriptor?.kind === "calculated" || descriptor?.calculatedText === true;
+        },
+        [descriptorByKey, flatColumns],
+    );
+
     useGridEnterNavigation({
         gridRef,
         gridAdapter,
@@ -2859,6 +2869,7 @@ function DataGridInner(
         globalRange,
         columnCount: flatColumns.length,
         openTargetEditor: openHandoffEditor,
+        isCalculatedCell,
         shouldMoveRight: (row, rowIndex) => {
             if (fillDirection === "horizontal") return true;
             return row?.isPlaceholder === true || rowIndex >= rows.length - 1;

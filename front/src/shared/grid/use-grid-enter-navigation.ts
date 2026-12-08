@@ -61,6 +61,13 @@ export type GridEnterNavigationInput<TRow> = {
      * input instead of its SmartSelect. Called once the range has advanced.
      */
     openTargetEditor?: (cell: { x: number; y: number }) => void;
+    /**
+     * A computed field can never receive input. When the cell the move would
+     * land on is computed, the hook advances one more step in the SAME
+     * direction (right in horizontal fill, down in vertical fill) past every
+     * computed cell. Coordinates are FULL grid indices, after `globalRange`.
+     */
+    isCalculatedCell?: (cell: { x: number; y: number }) => boolean;
     /** Use when the grid keeps only a sparse loaded set of rows. */
     getSourceRows?: () => Promise<TRow[]>;
 };
@@ -77,6 +84,7 @@ export function useGridEnterNavigation<TRow>({
     globalRange,
     columnCount,
     openTargetEditor,
+    isCalculatedCell,
     getSourceRows,
 }: GridEnterNavigationInput<TRow>) {
     const enterMarkRef = useRef(false);
@@ -90,6 +98,7 @@ export function useGridEnterNavigation<TRow>({
         globalRange,
         columnCount,
         openTargetEditor,
+        isCalculatedCell,
         getSourceRows,
     });
     inputRef.current = {
@@ -102,6 +111,7 @@ export function useGridEnterNavigation<TRow>({
         globalRange,
         columnCount,
         openTargetEditor,
+        isCalculatedCell,
         getSourceRows,
     };
 
@@ -131,13 +141,18 @@ export function useGridEnterNavigation<TRow>({
             const rowIndex = Number(detail.rgRow ?? 0);
             // RevoGrid reads `preventFocus` from the SAME detail object after
             // emitting `beforecellsave`, so the decision to take over the move
-            // must be synchronous. Only suppress the native move when we will
-            // actually advance right: suppressing it without moving leaves the
-            // editor open, because RevoGrid closes the editor from focusNext().
+            // must be synchronous. Suppressing the native move without moving
+            // leaves the editor open — focusNext() is what closes it — so every
+            // take-over path below either applies a range or replays ARROW_DOWN.
             // A Tab commit already carries preventFocus and must stay untouched.
             if (detail.preventFocus === true) return;
-            const advance = input.shouldMoveRightForPick?.(rowIndex) ?? fromEnter;
-            if (!advance) return;
+            const pickedRight = input.shouldMoveRightForPick?.(rowIndex);
+            const moveRight = pickedRight ?? fromEnter;
+            // Enter and a mouse pick are both data entry, so both take over:
+            // a vertical fill must skip computed cells too, and RevoGrid's
+            // native focusNext() cannot do that. Saves with neither (blur
+            // autosave, programmatic commits) keep the native behaviour.
+            if (!moveRight && !fromEnter && input.shouldMoveRightForPick === undefined) return;
             detail.preventFocus = true;
 
             // If we suppressed the native move but cannot actually advance,
@@ -180,16 +195,35 @@ export function useGridEnterNavigation<TRow>({
                               (candidate) => (candidate as { __id?: string }).__id === undefined,
                           )
                         : row;
-                if (!input.shouldMoveRight(loaded ?? row, index)) {
+                // Horizontal fill advances right; vertical fill advances down.
+                // On the tail row vertical mode still uses the existing
+                // rightward fallback (`shouldMoveRight` is true there).
+                const canMoveRight = input.shouldMoveRight(loaded ?? row, index);
+                let direction: "right" | "down" =
+                    moveRight || (index >= rows.length - 1 && canMoveRight) ? "right" : "down";
+                if (direction === "right" && !canMoveRight) {
                     restoreNativeMove();
                     return;
                 }
-                const nextX = Math.min(range.x + 1, input.columnCount - 1);
-                if (nextX <= range.x) {
+                const step = direction === "right" ? { x: 1, y: 0 } : { x: 0, y: 1 };
+                let next =
+                    direction === "right"
+                        ? { x: range.x + 1, y: range.y }
+                        : { x: range.x, y: range.y + 1 };
+                const inBounds = (cell: { x: number; y: number }) =>
+                    cell.x >= 0 &&
+                    cell.x < input.columnCount &&
+                    cell.y >= 0 &&
+                    cell.y < rows.length;
+                // Computed fields never receive input: keep stepping in the
+                // same direction until the target is an ordinary cell.
+                while (inBounds(next) && input.isCalculatedCell?.(next) === true) {
+                    next = { x: next.x + step.x, y: next.y + step.y };
+                }
+                if (!inBounds(next)) {
                     restoreNativeMove();
                     return;
                 }
-                const next = { x: nextX, y: range.y };
                 await input.applyGridRange(next, next);
                 input.updateSelectionRange({ x: next.x, y: next.y, x1: next.x, y1: next.y });
 
@@ -210,7 +244,10 @@ export function useGridEnterNavigation<TRow>({
                         }),
                     );
                 }
-                input.openTargetEditor?.(next);
+                // Native vertical focusNext() only moves the selection and
+                // closes the editor; it never opens the next cell's editor.
+                // The horizontal handoff DOES open it (dictionary pickers).
+                if (direction === "right") input.openTargetEditor?.(next);
             })();
         };
 
