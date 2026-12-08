@@ -1849,6 +1849,8 @@ function RenovationGridInner(
     const initialNestedRowsRef = useRef(showNestedRows);
     /** One-time expansion after the first remote root page lands. */
     const treeExpandedRef = useRef(false);
+    /** One toggle at a time: the auto-expand hook must not re-enter it. */
+    const toggleInFlightRef = useRef(false);
     const expandTreeRef = useRef<(() => void) | null>(null);
     const onCenterPositionChangeRef = useRef(onCenterPositionChange);
     onCenterPositionChangeRef.current = onCenterPositionChange;
@@ -2333,7 +2335,12 @@ function RenovationGridInner(
         // cannot expand what has not loaded yet. Expand once the first root
         // page lands; the flag keeps later chunk reports from re-expanding
         // branches the user has collapsed by hand.
-        if (rows.length > 0 && showNestedRowsRef.current && !treeExpandedRef.current) {
+        if (
+            rows.length > 0 &&
+            showNestedRowsRef.current &&
+            !treeExpandedRef.current &&
+            !toggleInFlightRef.current
+        ) {
             treeExpandedRef.current = true;
             expandTreeRef.current?.();
         }
@@ -3318,19 +3325,29 @@ function RenovationGridInner(
     /** Expand or collapse all aggregate branches (the toolbar view switch). */
     const setNestedRowsVisible = useCallback(
         async (visible: boolean) => {
+            if (toggleInFlightRef.current) return;
+            toggleInFlightRef.current = true;
             treeExpandedRef.current = visible;
-            // The toggle waits for BOTH the plugin lookup and the grid refresh:
-            // expanding all remote branches can load a lot of children, and the
-            // caller keeps the switch disabled until this promise settles.
-            const tree = await getTreePlugin();
-            if (!tree) return;
-            if (visible) tree.expandAll();
-            else tree.collapseAll();
-            await gridRef.current?.refresh("rgRow");
+            try {
+                const tree = await getTreePlugin();
+                if (!tree) return;
+                if (visible) tree.expandAll();
+                else tree.collapseAll();
+                // `grid.refresh()` only copies the sparse source array; it does
+                // NOT wait for the remote children that `expandAll()` requests.
+                // `tree.remote.refresh()` resolves only after every expanded
+                // branch has loaded, which is the work the switch waits for.
+                await tree.remote?.refresh();
+                await gridRef.current?.refresh("rgRow");
+            } finally {
+                toggleInFlightRef.current = false;
+            }
         },
         [getTreePlugin],
     );
-    expandTreeRef.current = () => void setNestedRowsVisible(true);
+    expandTreeRef.current = () => {
+        if (!toggleInFlightRef.current) void setNestedRowsVisible(true);
+    };
 
     useImperativeHandle(
         forwardedRef,

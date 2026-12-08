@@ -488,16 +488,27 @@ export function RenovationWorkspace({
     // The server only counts detail rows; the status bar counts what the grid
     // actually shows. Keep both counters in one place so the nested-rows switch
     // cannot disagree with the rows the tree loads.
+    // A toggle is a VIEW change, not a scope change: keep the last server page
+    // so the counters can be recomputed without re-issuing the head read (and
+    // its structural tail jump) on every switch click.
+    const lastPlanPageRef = useRef<{ total: number; totalAll?: number | null } | null>(null);
     const planTotalsFromPage = useCallback(
         (page: { total: number; totalAll?: number | null }) => {
+            lastPlanPageRef.current = page;
             const aggregateCount = treeGroupTotal ?? 0;
             return {
-                total: (showNestedRows ? page.total : 0) + aggregateCount,
+                total: (showNestedRowsRef.current ? page.total : 0) + aggregateCount,
                 totalAll: (page.totalAll ?? page.total) + aggregateCount,
             };
         },
-        [showNestedRows, treeGroupTotal],
+        [treeGroupTotal],
     );
+    // Refresh only the counters when the nested-rows view changes; the scope
+    // effect above must keep its identity so the grid is not reloaded/jumped.
+    useEffect(() => {
+        const page = lastPlanPageRef.current;
+        if (page !== null) setPlanTotals(planTotalsFromPage(page));
+    }, [showNestedRows, planTotalsFromPage]);
     // Highest column number in the form («Предприятие» is 1). The strip numbers
     // are FIXED (the workbook ordinal shifted by one), unlike the sequential row
     // numbers, so this is the bound for the «go to column» field.
@@ -1792,9 +1803,15 @@ export function RenovationWorkspace({
                     if (nestedRowsPending) return;
                     setShowNestedRows(visible);
                     setNestedRowsPending(true);
-                    void Promise.resolve(gridRef.current?.setNestedRowsVisible(visible)).finally(
-                        () => setNestedRowsPending(false),
-                    );
+                    // `expandAll()` is synchronous and can block the main thread
+                    // for seconds on a large plan. Defer it by one macrotask so
+                    // React can first paint the disabled switch; the grid await
+                    // below covers the remote branch loads, not just a refresh.
+                    window.setTimeout(() => {
+                        void Promise.resolve(gridRef.current?.setNestedRowsVisible(visible))
+                            .catch(() => undefined)
+                            .finally(() => setNestedRowsPending(false));
+                    }, 0);
                 }}
             >
                 <Switch.Content>
