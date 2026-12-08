@@ -334,8 +334,12 @@ export type RenovationGridHandle = {
     getLoadedRows: () => Promise<RenovationGridRow[]>;
     /** Reapply the tree projection (no-op with native remote loading). */
     refreshTree: () => Promise<void>;
-    /** Expand or collapse every aggregate branch (the toolbar view switch). */
-    setNestedRowsVisible: (visible: boolean) => void;
+    /**
+     * Expand or collapse every aggregate branch (the toolbar view switch).
+     * Resolves only after the remote tree has finished refreshing, so the
+     * toolbar can keep the switch disabled until the long load is over.
+     */
+    setNestedRowsVisible: (visible: boolean) => Promise<void>;
     /** Scroll to a row by its sequential number in the filtered scope (1-based). */
     scrollToPosition: (position: number) => Promise<void>;
     /**
@@ -3303,15 +3307,16 @@ function RenovationGridInner(
 
     /** Expand or collapse all aggregate branches (the toolbar view switch). */
     const setNestedRowsVisible = useCallback(
-        (visible: boolean) => {
+        async (visible: boolean) => {
             treeExpandedRef.current = visible;
-            void (async () => {
-                const tree = await getTreePlugin();
-                if (!tree) return;
-                if (visible) tree.expandAll();
-                else tree.collapseAll();
-                await gridRef.current?.refresh("rgRow");
-            })();
+            // The toggle waits for BOTH the plugin lookup and the grid refresh:
+            // expanding all remote branches can load a lot of children, and the
+            // caller keeps the switch disabled until this promise settles.
+            const tree = await getTreePlugin();
+            if (!tree) return;
+            if (visible) tree.expandAll();
+            else tree.collapseAll();
+            await gridRef.current?.refresh("rgRow");
         },
         [getTreePlugin],
     );

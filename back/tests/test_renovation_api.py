@@ -689,6 +689,7 @@ async def test_plan_aggregate_rows_are_grouped_over_the_whole_plan(client: Async
         assert group["id"].startswith("aggregate:")
         assert group["groupKey"]
         assert group["count"] >= 1
+        assert group["values"]["__row_type"] == f"Агрегирующая ({group['count']})"
         assert isinstance(group["values"], dict)
         assert "note" not in group["values"]
         assert "work_or_repair_code" not in group["values"]
@@ -703,14 +704,50 @@ async def test_plan_aggregate_rows_are_grouped_over_the_whole_plan(client: Async
     assert all("groupKey" in row for row in page.json()["rows"])
 
 
-async def test_aggregate_duration_is_date_span_not_sum(db_session: AsyncSession) -> None:
-    """Two rows in one group: duration is max(end) − min(start), never 9 + 15."""
+async def test_aggregate_key_separates_assets_and_execution_methods(db_session: AsyncSession) -> None:
+    """Two rows with the same position/category must not merge across asset or method."""
     rows = list((await db_session.exec(select(RenovationPlanRow).order_by(col(RenovationPlanRow.position)))).all())
     assert len(rows) >= 2
     first, second = rows[0], rows[1]
     second.process_position = first.process_position
     second.inventory_number = first.inventory_number
     second.work_category_id = first.work_category_id
+    assets = list((await db_session.exec(select(RAsset))).all())
+    assert len(assets) >= 2
+    first.asset_id, second.asset_id = assets[0].id, assets[1].id
+    methods = (
+        (
+            await db_session.exec(  # ty: ignore[no-matching-overload]
+                text("SELECT id FROM r_reference_values WHERE catalog = 'execution_method' ORDER BY id LIMIT 2")
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert len(methods) == 2
+    first.execution_method_id, second.execution_method_id = methods[0], methods[1]
+    await db_session.commit()
+    plan = (await db_session.exec(select(RenovationPlan).where(col(RenovationPlan.state) == RPlanState.WORKING))).one()
+    groups = await read_plan_aggregates(db_session, assets, plan_id=plan.id)
+    same_shape = [
+        item
+        for item in groups
+        if item.values.get("process_position") == first.process_position
+        and item.values.get("inventory_number") == first.inventory_number
+    ]
+    assert len(same_shape) == 2
+
+
+async def test_aggregate_duration_is_date_span_not_sum(db_session: AsyncSession) -> None:
+    """Two rows in one group: duration is max(end) − min(start), never 9 + 15."""
+    rows = list((await db_session.exec(select(RenovationPlanRow).order_by(col(RenovationPlanRow.position)))).all())
+    assert len(rows) >= 2
+    first, second = rows[0], rows[1]
+    second.asset_id = first.asset_id
+    second.process_position = first.process_position
+    second.inventory_number = first.inventory_number
+    second.work_category_id = first.work_category_id
+    second.execution_method_id = first.execution_method_id
     first.work_start_date, first.work_end_date = date(2027, 1, 1), date(2027, 1, 10)
     second.work_start_date, second.work_end_date = date(2027, 1, 5), date(2027, 1, 20)
     await db_session.commit()
@@ -728,9 +765,11 @@ async def test_aggregate_text_values_are_deterministically_ordered(db_session: A
     rows = list((await db_session.exec(select(RenovationPlanRow).order_by(col(RenovationPlanRow.position)))).all())
     assert len(rows) >= 2
     first, second = rows[0], rows[1]
+    second.asset_id = first.asset_id
     second.process_position = first.process_position
     second.inventory_number = first.inventory_number
     second.work_category_id = first.work_category_id
+    second.execution_method_id = first.execution_method_id
     first.work_description, second.work_description = "Б", "А"
     await db_session.commit()
     plan = (await db_session.exec(select(RenovationPlan).where(col(RenovationPlan.state) == RPlanState.WORKING))).one()
@@ -750,9 +789,11 @@ async def test_aggregate_non_span_dates_are_iso_not_list_reprs(db_session: Async
     rows = list((await db_session.exec(select(RenovationPlanRow).order_by(col(RenovationPlanRow.position)))).all())
     assert len(rows) >= 2
     first, second = rows[0], rows[1]
+    second.asset_id = first.asset_id
     second.process_position = first.process_position
     second.inventory_number = first.inventory_number
     second.work_category_id = first.work_category_id
+    second.execution_method_id = first.execution_method_id
     first.required_materials_delivery_date = date(2026, 12, 2)
     second.required_materials_delivery_date = None
     await db_session.commit()

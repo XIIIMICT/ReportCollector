@@ -1,8 +1,9 @@
 """
 Virtual aggregate rows of the renovation plan.
 
-The plan is grouped by three form columns (10 «Технологическая позиция»,
-11 «Инвентарный номер», 16 «ID категории работ»). One aggregate row per group is
+The plan is grouped by the asset (2 «Предприятие») and four form columns
+(10 «Технологическая позиция», 11 «Инвентарный номер», 16 «ID категории работ»,
+19 «Способ выполнения»). One aggregate row per group is
 computed over the WHOLE plan with a single GROUP BY and returned separately from
 the paged detail window: the chunked reader and its keyset pagination stay
 untouched, and the aggregates do not depend on header filters or sorting.
@@ -27,8 +28,14 @@ from src.renovation.service_common import (
     plan_row_group_key,
 )
 
-# Grouping columns (form positions 10, 11 and 16).
-_GROUP_FIELDS = ("process_position", "inventory_number", "work_category_id")
+# Grouping columns: asset + form positions 10, 11, 16 and 19.
+_GROUP_FIELDS = (
+    "asset_id",
+    "process_position",
+    "inventory_number",
+    "work_category_id",
+    "execution_method_id",
+)
 # Free-text and identity fields are intentionally not aggregated.
 _SKIP_FIELDS = frozenset({"note", "work_or_repair_code"})
 # The virtual «Предприятие» column is an asset FK without a row column.
@@ -129,7 +136,9 @@ def _rows_to_aggregates(
 
     result: list[RenovationAggregateRowRead] = []
     for row in rows:
-        values: dict[str, str | float | bool] = {"__row_type": "Агрегирующая"}
+        # The row type carries the number of nested ordinary rows so the user
+        # can see the group's size without expanding it.
+        values: dict[str, str | float | bool] = {"__row_type": f"Агрегирующая ({row.group_count})"}
         for db_name, meta in field_by_key.items():
             raw = getattr(row, db_name, None)
             if raw is None:
@@ -176,8 +185,11 @@ def _group_key_condition(keys: list[str]) -> Any:  # noqa: ANN401
     """Restrict a GROUP BY to the given composite keys (index-friendly)."""
     clauses = []
     for key in keys:
-        process_position, inventory_number, work_category_id = parse_plan_group_key(key)
+        asset_id, process_position, inventory_number, work_category_id, execution_method_id = parse_plan_group_key(key)
         parts = [
+            col(RenovationPlanRow.asset_id).is_(None)
+            if asset_id is None
+            else col(RenovationPlanRow.asset_id) == UUID(asset_id),
             col(RenovationPlanRow.process_position).is_(None)
             if process_position is None
             else col(RenovationPlanRow.process_position) == process_position,
@@ -187,6 +199,9 @@ def _group_key_condition(keys: list[str]) -> Any:  # noqa: ANN401
             col(RenovationPlanRow.work_category_id).is_(None)
             if work_category_id is None
             else col(RenovationPlanRow.work_category_id) == UUID(work_category_id),
+            col(RenovationPlanRow.execution_method_id).is_(None)
+            if execution_method_id is None
+            else col(RenovationPlanRow.execution_method_id) == UUID(execution_method_id),
         ]
         clauses.append(and_(*parts))
     return or_(*clauses)
@@ -201,7 +216,7 @@ async def read_plan_aggregates(
     keys: list[str] | None = None,
 ) -> list[RenovationAggregateRowRead]:
     """
-    One row per (position 10, 11, 16) group over the whole plan version.
+    One row per (asset, positions 10, 11, 16, 19) group over the whole plan.
 
     `keys` restricts the read to the groups a client currently displays; the
     value expressions then run over only those groups instead of the whole plan.
