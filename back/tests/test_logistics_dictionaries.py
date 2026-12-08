@@ -88,9 +88,9 @@ async def test_product_groups_carry_the_hazard_and_tariff_flags(client: AsyncCli
     by_code = {row["code"]: row for row in body["rows"]}
     assert by_code["001"]["name"] == "Аммиак"
     assert by_code["001"]["isHazardous"] is False
-    assert by_code["001"]["tariffClass"] == "2111"
+    assert by_code["001"]["tariffNomenclature"] == "2111"
     assert by_code["003"]["isHazardous"] is True
-    assert by_code["003"]["tariffClass"] == "2113"
+    assert by_code["003"]["tariffNomenclature"] == "2113"
     assert "004" not in by_code  # soft-deleted
 
 

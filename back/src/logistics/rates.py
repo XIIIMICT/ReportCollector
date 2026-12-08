@@ -90,7 +90,7 @@ OrgMap = dict[UUID, tuple[str, object]]
 CountryMap = dict[UUID, tuple[str, str, object]]
 TypeMap = dict[UUID, tuple[str, object]]
 VehicleMap = dict[UUID, tuple[str, object]]
-# label «name (code)», hazardous flag, tariff class, `deleted_at` marker.
+# label «name (code)», hazardous flag, tariff nomenclature, `deleted_at` marker.
 ProductGroupMap = dict[UUID, tuple[str, bool, str, object]]
 MappingMap = dict[UUID, set[UUID]]
 
@@ -273,7 +273,8 @@ async def _external_maps(
     group_rows = (
         await session.exec(  # ty: ignore[no-matching-overload]
             text(
-                f"SELECT id, name, code, is_hazardous, tariff_class, deleted_at "  # noqa: S608 — whitelisted identifier
+                f"SELECT id, name, code, is_hazardous, "  # noqa: S608 — whitelisted identifier
+                f"btrim(tariff_nomenclature) AS tariff_nomenclature, deleted_at "
                 f"FROM {qualified_table(schema, 'product_groups')}"
             )
         )
@@ -291,7 +292,7 @@ async def _external_maps(
             row.id: (
                 f"{row.name} ({row.code})",
                 bool(row.is_hazardous),
-                str(row.tariff_class),
+                row.tariff_nomenclature,
                 row.deleted_at,
             )
             for row in group_rows

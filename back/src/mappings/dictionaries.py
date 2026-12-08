@@ -81,7 +81,9 @@ async def read_product_groups(session: AsyncSession) -> MappingsDictionaryRead[M
     rows = (
         await session.exec(  # ty: ignore[no-matching-overload]
             text(
-                f"SELECT id, code, name, is_hazardous, tariff_class, parent_id, created_at, updated_at "  # noqa: S608 — whitelisted identifier
+                f"SELECT id, code, name, is_hazardous, "  # noqa: S608 — whitelisted identifier
+                f"btrim(tariff_nomenclature) AS tariff_nomenclature, "  # char(6) is blank-padded
+                f"parent_id, created_at, updated_at "
                 f"FROM {_qualified(MAPPINGS_SOURCE_SCHEMA, 'product_groups')} "
                 "WHERE deleted_at IS NULL ORDER BY name"
             )
@@ -94,7 +96,7 @@ async def read_product_groups(session: AsyncSession) -> MappingsDictionaryRead[M
                 code=row.code,
                 name=row.name,
                 isHazardous=bool(row.is_hazardous),
-                tariffClass=str(row.tariff_class),
+                tariffNomenclature=row.tariff_nomenclature,
                 parentId=str(row.parent_id) if row.parent_id is not None else None,
                 createdAt=row.created_at,
                 updatedAt=row.updated_at,
@@ -182,7 +184,9 @@ async def read_nomenclature(session: AsyncSession) -> MappingsDictionaryRead[Map
         rows = (
             await session.exec(  # ty: ignore[no-matching-overload]
                 text(
-                    f"SELECT id, code, name, is_hazardous, tariff_class, parent_id, created_at, updated_at "  # noqa: S608 — whitelisted identifier
+                    f"SELECT id, code, name, is_hazardous, "  # noqa: S608 — whitelisted identifier
+                    f"btrim(tariff_nomenclature) AS tariff_nomenclature, "  # char(6) is blank-padded
+                    f"parent_id, created_at, updated_at "
                     f"FROM {_qualified(MAPPINGS_SOURCE_SCHEMA, 'product_groups')} "
                     "WHERE deleted_at IS NULL ORDER BY name"
                 )
