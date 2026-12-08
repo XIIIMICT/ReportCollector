@@ -46,6 +46,41 @@ class LogisticsTransportRowRead(BaseModel):
     vehicleType: str
 
 
+class LogisticsRegionRowRead(BaseModel):
+    """
+    One federal district × RF subject pair from `dict.regions`/`dict.districts`.
+
+    The first two columns are merged over consecutive subjects of one district;
+    `districtId` is the stable grouping key the grid and the Excel export use.
+    """
+
+    id: str
+    districtId: str = ""
+    districtShortname: str = ""
+    districtFullname: str = ""
+    code: str
+    shortname: str
+    fullname: str = ""
+
+
+class LogisticsRoutePointRowRead(BaseModel):
+    """One `dict.routepoints` card with resolved reference labels."""
+
+    id: str
+    name: str
+    code: str = ""
+    routepointTypeName: str = ""
+    transportTypeName: str = ""
+    countryName: str = ""
+    regionName: str = ""
+    city: str = ""
+    cityDistrict: str = ""
+    settlement: str = ""
+    station: str = ""
+    port: str = ""
+    address: str = ""
+
+
 class LogisticsOrgRowRead(BaseModel):
     """One immutable `dict.orgs` row; the «Актив» label is its `prefix_ru`."""
 
@@ -142,9 +177,13 @@ class LogisticsRateRowRead(BaseModel):
     direction: Literal["РФ", "БЗ", "ДЗ", "Импорт", "Экспорт"]
     countryFromId: UUID
     countryFromName: str
+    # A `dict.routepoints` reference; `originPoint`/`destinationPoint` are the
+    # server-resolved «name (code)» labels, never stored in `l_rates`.
+    originPointId: UUID | None
     originPoint: str | None
     countryToId: UUID
     countryToName: str
+    destinationPointId: UUID | None
     destinationPoint: str | None
     transportTypeId: UUID
     transportTypeName: str
@@ -180,12 +219,14 @@ class LogisticsRateRowRead(BaseModel):
 
 
 class LogisticsRateCreateRequest(BaseModel):
-    """Insert a complete rate row; the placeholders are always NULL."""
+    """Insert a complete rate row; optional references stay NULL."""
 
     periodDate: date
     # Omitted by an asset worker: the server stamps their own asset.
     assetId: UUID | None = None
     productGroupId: UUID | None = None
+    originPointId: UUID | None = None
+    destinationPointId: UUID | None = None
     countryFromId: UUID
     countryToId: UUID
     transportTypeId: UUID
@@ -220,6 +261,8 @@ class LogisticsExportViewRequest(BaseModel):
         "logisticsRates",
         "logisticsProductGroups",
         "logisticsCountries",
+        "logisticsRegions",
+        "logisticsRoutePoints",
         "logisticsTransportTypes",
         "logisticsOrgs",
         "logisticsUsers",

@@ -26,6 +26,8 @@ LOGISTICS_RAW_SCHEMA = get_settings().logistics_raw_schema
 # «Пользователи» are ours and collaborate like the other projects' ones.
 LOGISTICS_SECTION_PRODUCT_GROUPS = "logisticsProductGroups"
 LOGISTICS_SECTION_COUNTRIES = "logisticsCountries"
+LOGISTICS_SECTION_REGIONS = "logisticsRegions"
+LOGISTICS_SECTION_ROUTEPOINTS = "logisticsRoutePoints"
 LOGISTICS_SECTION_TRANSPORT_TYPES = "logisticsTransportTypes"
 LOGISTICS_SECTION_ORGS = "logisticsOrgs"
 LOGISTICS_SECTION_USERS = "logisticsUsers"
@@ -34,6 +36,8 @@ LOGISTICS_SECTION_RATES = "logisticsRates"
 LOGISTICS_DICTIONARY_SECTIONS = (
     LOGISTICS_SECTION_PRODUCT_GROUPS,
     LOGISTICS_SECTION_COUNTRIES,
+    LOGISTICS_SECTION_REGIONS,
+    LOGISTICS_SECTION_ROUTEPOINTS,
     LOGISTICS_SECTION_TRANSPORT_TYPES,
     LOGISTICS_SECTION_ORGS,
     LOGISTICS_SECTION_USERS,
@@ -73,6 +77,48 @@ FALLBACK_PRODUCT_GROUPS: tuple[tuple[str, str, bool, str], ...] = (
     ("001", "Аммиак", False, "2111"),
     ("002", "Карбамид", False, "2112"),
     ("003", "Сода кальцинированная", True, "2113"),
+)
+
+# (district shortname, district fullname, code, region shortname, region fullname)
+# — the demo rows of «Субъекты РФ» when `dict.regions` is absent.
+FALLBACK_REGIONS: tuple[tuple[str, str, str, str, str], ...] = (
+    ("ЦФО", "Центральный федеральный округ", "001", "Москва", "г. Москва"),
+    ("ЦФО", "Центральный федеральный округ", "002", "Московская область", "Московская область"),
+    ("ПФО", "Приволжский федеральный округ", "012", "Республика Татарстан", "Республика Татарстан"),
+)
+
+# (name, code, routepoint type, transport type, country, region, city, district,
+#  settlement, station, port, address) — demo rows of «Пункты отправки/доставки».
+FALLBACK_ROUTEPOINTS: tuple[tuple[str, ...], ...] = (
+    (
+        "Москва, станция",
+        "770000",
+        "Станция",
+        "Железнодорожный",
+        "Россия",
+        "Москва",
+        "Москва",
+        "",
+        "",
+        "Москва-Пассажирская",
+        "",
+        "",
+    ),
+    (
+        "Санкт-Петербург, порт",
+        "780000",
+        "Порт",
+        "Морской",
+        "Россия",
+        "",
+        "Санкт-Петербург",
+        "",
+        "",
+        "",
+        "Большой порт Санкт-Петербург",
+        "",
+    ),
+    ("Минск, терминал", "", "Терминал", "Автомобильный", "Беларусь", "", "Минск", "", "", "", "", "ул. Ленина, 1"),
 )
 
 # Presentation order of the computed country markets.

@@ -26,6 +26,8 @@ ARCHIVED_AT = datetime(2026, 1, 1, tzinfo=UTC)
 
 DICTIONARY_PATHS = (
     "/api/logistics/dictionaries/countries",
+    "/api/logistics/dictionaries/regions",
+    "/api/logistics/dictionaries/routepoints",
     "/api/logistics/dictionaries/transport-types",
     "/api/logistics/dictionaries/orgs",
     "/api/logistics/dictionaries/product-groups",
@@ -221,6 +223,36 @@ async def test_logistics_nomenclature_matches_mappings(client: AsyncClient) -> N
     body = response.json()
     assert body.keys() >= {"source", "rows"}
     assert all({"id", "itemType", "code", "name", "parentId"} <= row.keys() for row in body["rows"])
+
+
+async def test_regions_are_grouped_by_district_and_hide_deleted_subjects(client: AsyncClient) -> None:
+    response = await client.get("/api/logistics/dictionaries/regions", headers=ADMIN_HEADERS)
+    assert response.status_code == 200
+    body = response.json()
+    assert body["source"] == "external"
+    assert [(row["code"], row["districtShortname"]) for row in body["rows"]] == [
+        ("012", "ПФО"),
+        ("001", "ЦФО"),
+        ("002", "ЦФО"),
+    ]
+    moscow = next(row for row in body["rows"] if row["code"] == "001")
+    assert moscow["districtFullname"] == "Центральный федеральный округ"
+    assert (moscow["shortname"], moscow["fullname"]) == ("Москва", "г. Москва")
+
+
+async def test_routepoints_resolve_reference_labels(client: AsyncClient) -> None:
+    response = await client.get("/api/logistics/dictionaries/routepoints", headers=ADMIN_HEADERS)
+    assert response.status_code == 200
+    body = response.json()
+    assert body["source"] == "external"
+    by_name = {row["name"]: row for row in body["rows"]}
+    assert set(by_name) == {"Москва, станция", "Санкт-Петербург, порт", "Минск, терминал"}
+    moscow = by_name["Москва, станция"]
+    assert (moscow["code"], moscow["routepointTypeName"]) == ("770000", "Станция")
+    assert (moscow["transportTypeName"], moscow["countryName"]) == ("Железнодорожный", "Россия")
+    assert moscow["regionName"] == "Москва"
+    assert moscow["station"] == "Москва-Пассажирская"
+    assert by_name["Минск, терминал"]["code"] == ""
 
 
 async def test_an_empty_external_table_is_not_replaced_by_the_fallback(

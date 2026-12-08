@@ -93,9 +93,10 @@ creates them, no seeder writes them, and no endpoint mutates them. The DB role
 needs SELECT on `dict.countries`, `dict.transport_types`, `dict.vehicle_types`,
 `dict.transport_types_vehicle_types`, `dict.orgs`, `dict.product_groups` (also
 the rates' «Номенклатурная группа» reference, with `is_hazardous` and
-`tariff_nomenclature char(6)`), `dict.products` and `dict.currencies` (the USD join), plus
+`tariff_nomenclature char(6)`), `dict.products` and `dict.currencies` (the USD join),
+`dict.routepoints`, `dict.routepoint_types`, `dict.regions` and `dict.districts`, plus
 SELECT on the operator-loaded `raw.planning_currency_rates`, and REFERENCES on
-them for migration `0035`/`0052` (the rates table's foreign keys).
+them for migration `0035`/`0052`/`0054` (the rates table's foreign keys).
 
 - **Rows** (`back/src/logistics/dictionaries.py`): every read filters
   `deleted_at IS NULL` on every table it touches. «Номенклатура»
@@ -110,10 +111,15 @@ them for migration `0035`/`0052` (the rates table's foreign keys).
   `fullname`, `inn`, `prefix_ru`, `prefix_en`, `entry_date`, `exit_date`, plus
   `created_at`/`updated_at` as hidden service columns), ordered by `prefix_ru`;
   the pickers still show only `prefix_ru`. «Типы ТС и
-  перевозки» is one transport-type × vehicle-type matrix ordered by transport
+  ПС» is one transport-type × vehicle-type matrix ordered by transport
   type, then vehicle. The transport types and vehicle types are never exposed
   as separate dictionaries. A type whose mappings are absent (or all point at
   deleted vehicles) keeps one row with an empty vehicle cell.
+  «Субъекты РФ» joins `dict.regions` to `dict.districts`; rows are sorted by
+  district, then subject code, and the first two columns are merged over each
+  district run. «Пункты отправки/доставки» reads `dict.routepoints` and resolves
+  the point type, transport type, country and region labels; all readers skip
+  soft-deleted rows and a soft-deleted referenced label gets «УДАЛЕНО: ».
 - **Fallback**: when a table does not exist, the reader returns a short built-in
   demo list and the payload says `source="fallback"`; the grid shows a warning
   banner. An existing but EMPTY table is a real empty dictionary
@@ -124,7 +130,10 @@ them for migration `0035`/`0052` (the rates table's foreign keys).
   asset × nomenclature group/route/transport per month. `product_group_id`
   (`0052_logistics_product_groups`) replaced the NULL text placeholder
   `product`; it has a DB-only FK into `dict.product_groups` and is validated
-  against that dictionary like the other references. `period_date` is the FIRST day of
+  against that dictionary like the other references. `0054_logistics_routepoints`
+  likewise replaced the text placeholders `origin_point`/`destination_point`
+  with `origin_point_id`/`destination_point_id` FKs into `dict.routepoints`;
+  a route's two ends must differ. `period_date` is the FIRST day of
   the selected month (the toolbar's month/year selects filter the grid by it and
   stamp a new row). The reference columns (`org_id`, `country_from_id`,
   `country_to_id`, `transport_type_id`, `vehicle_type_id`) store the source
@@ -144,8 +153,8 @@ them for migration `0035`/`0052` (the rates table's foreign keys).
   «Справочники «Логистики» недоступны …» instead of a raw SQL error, so a
   half-provisioned installation is diagnosable from the UI. A developer machine
   without the corporate dumps can fill the schema with `just seed-dev-dict`
-  (`back/src/scripts/seed_dev_dict.py`, local only: it creates the eight tables
-  — six here plus `product_groups`/`uom`/`products` for «Мэппинги» — and the
+  (`back/src/scripts/seed_dev_dict.py`, local only: it creates the dictionary
+  tables — including `product_groups`/`uom`/`products` for «Мэппинги» — and the
   USD rate source in `LOGISTICS_RAW_SCHEMA`, only when missing, with fixed-id
   demo rows; it never drops or alters anything, and the tables it created must
   be dropped before the real dumps are loaded).
@@ -159,7 +168,8 @@ them for migration `0035`/`0052` (the rates table's foreign keys).
   route × transport × vehicle, «руб. без НДС»/«дол. без НДС» are net − previous
   net, and «%» is temporarily the same rub difference (the division arrives
   with the real formula). «Пункт отправления (А)» and «Пункт назначения (Б)»
-  are nullable placeholders that stay NULL and read-only.
+  are nullable `dict.routepoints` references; the read model resolves their
+  «name (code)» labels and the two ends cannot be equal.
 - **Two-way currency entry** (migration `0044_logistics_usd_rates`): the three
   freight/PPR/delivery rates are editable in BOTH rubles and dollars. The client
   sends only the field the user typed (`freightRateUsd` or `freightRateRub`);
@@ -219,7 +229,7 @@ them for migration `0035`/`0052` (the rates table's foreign keys).
   dictionary and the rate delete require the administrator.
 - **Workspace** `front/src/features/logistics/logistics-workspace.tsx`: the main
   «Ставки» tab first, then the read-only dictionaries — «Номенклатура»,
-  «Страны», «Типы ТС и перевозки», «Активы» — and the admin-only «Пользователи» tab (add a member with
+  «Страны», «Субъекты РФ», «Пункты отправки/доставки», «Типы ТС и ПС», «Активы» — and the admin-only «Пользователи» tab (add a member with
   a role — blocked by default — and, for an asset worker, the asset grants; edit
   the full name and the role; delete after blocking; email is immutable and the
   full name follows Keycloak when it is enabled). The tab strip is admin-only:
@@ -231,8 +241,9 @@ them for migration `0035`/`0052` (the rates table's foreign keys).
   confirmation dialog). The dictionaries have no collaboration room, no
   undo and no export; their grids keep header filters, sorting, copy and the
   remembered position. The transport tab merges the type cell over its vehicle
-  types and the countries tab merges the market cell over its alphabetically
-  sorted countries (`CellMergePlugin`); a user sorting or any active column
+  types, the countries tab merges the market cell over its alphabetically
+  sorted countries and the «Субъекты РФ» tab merges BOTH district columns over
+  each district run (`CellMergePlugin`); a user sorting or any active column
   filter disables the merge. The computed country market is highlighted like a
   calculated column but rendered as text.
 

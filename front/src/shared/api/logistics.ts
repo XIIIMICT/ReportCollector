@@ -6,6 +6,8 @@ import type {
     LogisticsPriceKind,
     LogisticsProductGroupRowRead,
     LogisticsRatePeriodRead,
+    LogisticsRegionRowRead,
+    LogisticsRoutePointRowRead,
     LogisticsRateRowRead,
     LogisticsRateViewRead,
     LogisticsTransportRowRead,
@@ -32,6 +34,8 @@ import type { ExportColumn } from "@/shared/grid/grid-config";
 export type LogisticsSectionId =
     | "logisticsProductGroups"
     | "logisticsCountries"
+    | "logisticsRegions"
+    | "logisticsRoutePoints"
     | "logisticsTransportTypes"
     | "logisticsOrgs";
 
@@ -41,6 +45,8 @@ export type LogisticsCountryRow = LogisticsCountryRowRead;
 export type LogisticsNomenclatureRow =
     LogisticsDictionaryReadMappingsNomenclatureRowRead["rows"][number];
 export type LogisticsTransportRow = LogisticsTransportRowRead;
+export type LogisticsRegionRow = LogisticsRegionRowRead;
+export type LogisticsRoutePointRow = LogisticsRoutePointRowRead;
 export type LogisticsOrgRow = LogisticsOrgRowRead;
 export type LogisticsProductGroupRow = LogisticsProductGroupRowRead;
 export type LogisticsRatePeriod = LogisticsRatePeriodRead;
@@ -63,6 +69,8 @@ export type LogisticsRateCreatePayload = {
     /** null for an asset worker — the server stamps their asset. */
     assetId: string | null;
     productGroupId: string | null;
+    originPointId: string | null;
+    destinationPointId: string | null;
     countryFromId: string;
     countryToId: string;
     transportTypeId: string;
@@ -99,6 +107,17 @@ export async function getLogisticsNomenclature(): Promise<
 
 export async function getLogisticsCountries(): Promise<LogisticsDictionary<LogisticsCountryRow>> {
     return requestJson("/api/logistics/dictionaries/countries");
+}
+
+export async function getLogisticsRegions(): Promise<LogisticsDictionary<LogisticsRegionRow>> {
+    return requestJson("/api/logistics/dictionaries/regions");
+}
+
+/** The route-point options of the «Пункт А/Б» rate columns. */
+export async function getLogisticsRoutePoints(): Promise<
+    LogisticsDictionary<LogisticsRoutePointRow>
+> {
+    return requestJson("/api/logistics/dictionaries/routepoints");
 }
 
 export async function getLogisticsTransportTypes(): Promise<
@@ -194,6 +213,8 @@ export type LogisticsExportSection =
     | "logisticsRates"
     | "logisticsProductGroups"
     | "logisticsCountries"
+    | "logisticsRegions"
+    | "logisticsRoutePoints"
     | "logisticsTransportTypes"
     | "logisticsOrgs"
     | "logisticsUsers";

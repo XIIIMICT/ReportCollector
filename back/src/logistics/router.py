@@ -27,7 +27,14 @@ from src.mappings.schemas import MappingsNomenclatureRowRead
 from .constants import LOGISTICS_PROJECT_KEY, LOGISTICS_SECTION_RATES, LOGISTICS_SECTION_USERS
 from .core import LogisticsNotFoundError, LogisticsSourceUnavailableError, LogisticsValidationError
 from .currency_rates import rate_for_period, read_usd_rates
-from .dictionaries import read_countries, read_orgs, read_product_groups, read_transport_types
+from .dictionaries import (
+    read_countries,
+    read_orgs,
+    read_product_groups,
+    read_regions,
+    read_routepoints,
+    read_transport_types,
+)
 from .export import render_workbook, validate_request
 from .models import LogisticsRate
 from .rates import (
@@ -51,6 +58,8 @@ from .schemas import (
     LogisticsRatePeriodRead,
     LogisticsRateRowRead,
     LogisticsRateViewRead,
+    LogisticsRegionRowRead,
+    LogisticsRoutePointRowRead,
     LogisticsTransportRowRead,
     LogisticsUserCreateRequest,
     LogisticsUserRowRead,
@@ -154,6 +163,24 @@ async def get_countries(
     return await read_countries(session)
 
 
+@router.get("/dictionaries/regions", response_model=LogisticsDictionaryRead[LogisticsRegionRowRead])
+async def get_regions(
+    session: SessionDependency,
+    _access: AccessDependency,
+) -> LogisticsDictionaryRead[LogisticsRegionRowRead]:
+    """RF subjects with their federal district (demo values if absent)."""
+    return await read_regions(session)
+
+
+@router.get("/dictionaries/routepoints", response_model=LogisticsDictionaryRead[LogisticsRoutePointRowRead])
+async def get_routepoints(
+    session: SessionDependency,
+    _access: AccessDependency,
+) -> LogisticsDictionaryRead[LogisticsRoutePointRowRead]:
+    """Route points from `dict.routepoints` (demo values if absent)."""
+    return await read_routepoints(session)
+
+
 @router.get(
     "/dictionaries/transport-types",
     response_model=LogisticsDictionaryRead[LogisticsTransportRowRead],
@@ -227,6 +254,10 @@ async def _export_rows(
         rows = list((await read_nomenclature(session)).rows)
     elif request.section == "logisticsCountries":
         rows = list((await read_countries(session)).rows)
+    elif request.section == "logisticsRegions":
+        rows = list((await read_regions(session)).rows)
+    elif request.section == "logisticsRoutePoints":
+        rows = list((await read_routepoints(session)).rows)
     elif request.section == "logisticsTransportTypes":
         rows = list((await read_transport_types(session)).rows)
     elif request.section == "logisticsOrgs":

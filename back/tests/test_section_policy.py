@@ -36,6 +36,8 @@ def test_every_project_section_declares_a_policy() -> None:
         "kppkCost",
         "logisticsProductGroups",
         "logisticsCountries",
+        "logisticsRegions",
+        "logisticsRoutePoints",
         "logisticsTransportTypes",
         "logisticsOrgs",
         "logisticsUsers",

@@ -100,6 +100,25 @@ _PRODUCT_IDS = {
     "urea_ton": "00000000-0000-0000-0000-000000000703",
     "soda_ton": "00000000-0000-0000-0000-000000000704",
 }
+_DISTRICT_IDS = {
+    "cfo": "00000000-0000-0000-0000-000000000901",
+    "pfo": "00000000-0000-0000-0000-000000000902",
+}
+_REGION_IDS = {
+    "moscow": "00000000-0000-0000-0000-000000000911",
+    "mosobl": "00000000-0000-0000-0000-000000000912",
+    "tatarstan": "00000000-0000-0000-0000-000000000913",
+}
+_ROUTEPOINT_TYPE_IDS = {
+    "station": "00000000-0000-0000-0000-000000000921",
+    "port": "00000000-0000-0000-0000-000000000922",
+    "terminal": "00000000-0000-0000-0000-000000000923",
+}
+_ROUTEPOINT_IDS = {
+    "moscow_station": "00000000-0000-0000-0000-000000000931",
+    "spb_port": "00000000-0000-0000-0000-000000000932",
+    "minsk_terminal": "00000000-0000-0000-0000-000000000933",
+}
 _PRODUCT_PAIRS = (
     ("ammonia", "ton", "001-001", "ammonia_ton"),
     ("ammonia", "piece", "001-002", "ammonia_piece"),
@@ -187,6 +206,57 @@ _PRODUCT_GROUPS_DDL = """
         deleted_at timestamptz NULL
     )
 """
+_DISTRICTS_DDL = """
+    CREATE TABLE IF NOT EXISTS "{schema}".districts (
+        id uuid PRIMARY KEY,
+        shortname text NOT NULL,
+        fullname text NOT NULL,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        updated_at timestamptz NULL,
+        deleted_at timestamptz NULL
+    )
+"""
+_REGIONS_DDL = """
+    CREATE TABLE IF NOT EXISTS "{schema}".regions (
+        id uuid PRIMARY KEY,
+        code char(3) NOT NULL,
+        shortname text NOT NULL,
+        fullname text NOT NULL,
+        district_id uuid NULL REFERENCES "{schema}".districts (id),
+        created_at timestamptz NOT NULL DEFAULT now(),
+        updated_at timestamptz NULL,
+        deleted_at timestamptz NULL
+    )
+"""
+_ROUTEPOINT_TYPES_DDL = """
+    CREATE TABLE IF NOT EXISTS "{schema}".routepoint_types (
+        id uuid PRIMARY KEY,
+        name text NOT NULL,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        updated_at timestamptz NULL,
+        deleted_at timestamptz NULL
+    )
+"""
+_ROUTEPOINTS_DDL = """
+    CREATE TABLE IF NOT EXISTS "{schema}".routepoints (
+        id uuid PRIMARY KEY,
+        name text NOT NULL,
+        code text NOT NULL DEFAULT '',
+        routepoint_type_id uuid NULL REFERENCES "{schema}".routepoint_types (id),
+        transport_type_id uuid NULL REFERENCES "{schema}".transport_types (id),
+        country_id uuid NULL REFERENCES "{schema}".countries (id),
+        region_id uuid NULL REFERENCES "{schema}".regions (id),
+        city text NULL,
+        city_district text NULL,
+        settlement text NULL,
+        station text NULL,
+        port text NULL,
+        address text NULL,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        updated_at timestamptz NULL,
+        deleted_at timestamptz NULL
+    )
+"""
 _CURRENCIES_DDL = """
     CREATE TABLE IF NOT EXISTS "{schema}".currencies (
         id uuid PRIMARY KEY,
@@ -241,6 +311,10 @@ def _ddl(schema: str) -> tuple[str, ...]:
         _TRANSPORT_TYPES_DDL.format(schema=schema),
         _VEHICLE_TYPES_DDL.format(schema=schema),
         _MAPPINGS_DDL.format(schema=schema),
+        _DISTRICTS_DDL.format(schema=schema),
+        _REGIONS_DDL.format(schema=schema),
+        _ROUTEPOINT_TYPES_DDL.format(schema=schema),
+        _ROUTEPOINTS_DDL.format(schema=schema),
         _PRODUCT_GROUPS_DDL.format(schema=schema),
         _CURRENCIES_DDL.format(schema=schema),
         _UOM_DDL.format(schema=schema),
@@ -371,6 +445,146 @@ def _demo_rows(schema: str) -> tuple[tuple[str, dict[str, object]], ...]:
                 },
             )
         )
+    district_sql = f"""
+        INSERT INTO "{schema}".districts (id, shortname, fullname)
+        VALUES (:id, :shortname, :fullname)
+        ON CONFLICT (id) DO NOTHING
+    """
+    for key, shortname, fullname in (
+        ("cfo", "ЦФО", "Центральный федеральный округ"),
+        ("pfo", "ПФО", "Приволжский федеральный округ"),
+    ):
+        statements.append(
+            (
+                district_sql,
+                {"id": _DISTRICT_IDS[key], "shortname": shortname, "fullname": fullname},
+            )
+        )
+    region_sql = f"""
+        INSERT INTO "{schema}".regions (id, code, shortname, fullname, district_id)
+        VALUES (:id, :code, :shortname, :fullname, :district_id)
+        ON CONFLICT (id) DO NOTHING
+    """
+    for key, code, shortname, fullname, district in (
+        ("moscow", "001", "Москва", "г. Москва", "cfo"),
+        ("mosobl", "002", "Московская область", "Московская область", "cfo"),
+        ("tatarstan", "012", "Республика Татарстан", "Республика Татарстан", "pfo"),
+    ):
+        statements.append(
+            (
+                region_sql,
+                {
+                    "id": _REGION_IDS[key],
+                    "code": code,
+                    "shortname": shortname,
+                    "fullname": fullname,
+                    "district_id": _DISTRICT_IDS[district],
+                },
+            )
+        )
+    routepoint_type_sql = f"""
+        INSERT INTO "{schema}".routepoint_types (id, name)
+        VALUES (:id, :name)
+        ON CONFLICT (id) DO NOTHING
+    """
+    for key, name in (
+        ("station", "Станция"),
+        ("port", "Порт"),
+        ("terminal", "Терминал"),
+    ):
+        statements.append((routepoint_type_sql, {"id": _ROUTEPOINT_TYPE_IDS[key], "name": name}))
+    routepoint_sql = f"""
+        INSERT INTO "{schema}".routepoints (
+            id, name, code, routepoint_type_id, transport_type_id, country_id, region_id,
+            city, city_district, settlement, station, port, address
+        )
+        VALUES (
+            :id, :name, :code, :routepoint_type_id, :transport_type_id, :country_id, :region_id,
+            :city, :city_district, :settlement, :station, :port, :address
+        )
+        ON CONFLICT (id) DO NOTHING
+    """
+    for (
+        key,
+        name,
+        code,
+        point_type,
+        transport,
+        country,
+        region,
+        city,
+        city_district,
+        settlement,
+        station,
+        port,
+        address,
+    ) in (
+        (
+            "moscow_station",
+            "Москва, станция",
+            "770000",
+            "station",
+            "rail",
+            "ru",
+            "moscow",
+            "Москва",
+            "",
+            "",
+            "Москва-Пассажирская",
+            "",
+            "",
+        ),
+        (
+            "spb_port",
+            "Санкт-Петербург, порт",
+            "780000",
+            "port",
+            "sea",
+            "ru",
+            None,
+            "Санкт-Петербург",
+            "",
+            "",
+            "",
+            "Большой порт Санкт-Петербург",
+            "",
+        ),
+        (
+            "minsk_terminal",
+            "Минск, терминал",
+            "",
+            "terminal",
+            "auto",
+            "by",
+            None,
+            "Минск",
+            "",
+            "",
+            "",
+            "",
+            "ул. Ленина, 1",
+        ),
+    ):
+        statements.append(
+            (
+                routepoint_sql,
+                {
+                    "id": _ROUTEPOINT_IDS[key],
+                    "name": name,
+                    "code": code,
+                    "routepoint_type_id": _ROUTEPOINT_TYPE_IDS[point_type],
+                    "transport_type_id": _TRANSPORT_IDS[transport],
+                    "country_id": _COUNTRY_IDS[country],
+                    "region_id": _REGION_IDS[region] if region else None,
+                    "city": city,
+                    "city_district": city_district,
+                    "settlement": settlement,
+                    "station": station,
+                    "port": port,
+                    "address": address,
+                },
+            )
+        )
     uom_sql = f"""
         INSERT INTO "{schema}".uom (id, code, shortname, fullname)
         VALUES (:id, :code, :shortname, :fullname)
@@ -451,6 +665,25 @@ async def run(schema: str) -> dict[str, int]:
         await conn.execute(text(f'CREATE SCHEMA IF NOT EXISTS "{schema}"'))
         for statement in _ddl(schema):
             await conn.execute(text(statement))
+        # An older corporate fixture may already have these tables with a
+        # narrower shape; upgrade in place instead of dropping demo rows.
+        await conn.execute(text(f'ALTER TABLE "{schema}".regions ADD COLUMN IF NOT EXISTS district_id uuid'))
+        for column, column_type in (
+            ("code", "text DEFAULT ''"),
+            ("routepoint_type_id", "uuid"),
+            ("transport_type_id", "uuid"),
+            ("country_id", "uuid"),
+            ("region_id", "uuid"),
+            ("city", "text"),
+            ("city_district", "text"),
+            ("settlement", "text"),
+            ("station", "text"),
+            ("port", "text"),
+            ("address", "text"),
+        ):
+            await conn.execute(
+                text(f'ALTER TABLE "{schema}".routepoints ADD COLUMN IF NOT EXISTS {column} {column_type}')
+            )
         # A table created by an older fixture may already exist without `code`;
         # add it in place (dev/CI only) so the app's reader works after an
         # upgrade without dropping the operator's demo rows.

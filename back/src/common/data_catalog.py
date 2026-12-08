@@ -224,8 +224,8 @@ SPECIFIC_COLUMNS: dict[str, dict[str, str]] = {
         "delivery_rate_usd": "Отправка из пункта А до пункта Б, дол./т.",
         "net_rate_rub": "Ставка за 1 тонну нетто без НДС, руб./т; сумма трёх ставок выше (вычисляется сервером).",
         "price_kind": "Индикатив: INDICATIVE — индикатив, PRICE — прайс.",
-        "origin_point": "Пункт отправления (А) (плейсхолдер; пока всегда NULL).",
-        "destination_point": "Пункт назначения (Б) (плейсхолдер; пока всегда NULL).",
+        "origin_point_id": "Пункт отправления (А) → dict.routepoints.id.",
+        "destination_point_id": "Пункт назначения (Б) → dict.routepoints.id.",
         "note": "Примечание.",
     },
     "m_product_group_mappings": {

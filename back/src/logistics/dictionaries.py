@@ -2,7 +2,8 @@
 Read-only access to the corporate logistics dictionaries.
 
 The tables live in the external ``dict`` schema (`back/dicts.sql`): countries,
-transport types, vehicle types, their mapping and organizations. This module
+transport types, vehicle types, their mapping, route points, RF subjects and
+their districts, organizations and product groups. This module
 issues SELECTs only — nothing here (or anywhere else in the project) writes to
 that schema, and no migration or seeder creates its tables.
 
@@ -24,6 +25,8 @@ from .constants import (
     FALLBACK_COUNTRIES,
     FALLBACK_ORG_PREFIXES,
     FALLBACK_PRODUCT_GROUPS,
+    FALLBACK_REGIONS,
+    FALLBACK_ROUTEPOINTS,
     FALLBACK_TRANSPORT_TYPES,
     LOGISTICS_SOURCE_SCHEMA,
 )
@@ -32,6 +35,8 @@ from .schemas import (
     LogisticsDictionaryRead,
     LogisticsOrgRowRead,
     LogisticsProductGroupRowRead,
+    LogisticsRegionRowRead,
+    LogisticsRoutePointRowRead,
     LogisticsTransportRowRead,
 )
 
@@ -320,6 +325,165 @@ async def read_product_groups(session: AsyncSession) -> LogisticsDictionaryRead[
                 name=row.name,
                 isHazardous=bool(row.is_hazardous),
                 tariffNomenclature=row.tariff_nomenclature,
+            )
+            for row in rows
+        ],
+        external=True,
+    )
+
+
+async def _reference_labels(
+    session: AsyncSession,
+    table: str,
+    label_column: str,
+    *,
+    fullname_column: str | None = None,
+) -> dict[UUID, tuple[str, str, object]]:
+    """
+    Resolve `{id: (label, fullname, deleted_at)}` of one optional `dict` table.
+
+    A soft-deleted row is kept with the «УДАЛЕНО: » prefix: a rate or dictionary
+    card may still point at it, and hiding the label would look like missing data.
+    An absent table simply yields no labels — the card itself still loads.
+    """
+    if not await _relation_exists(session, table):
+        return {}
+    columns = f"id, {label_column}"
+    if fullname_column is not None:
+        columns += f", {fullname_column}"
+    columns += ", deleted_at"
+    rows = (
+        await session.exec(  # ty: ignore[no-matching-overload]
+            text(f"SELECT {columns} FROM {_qualified(LOGISTICS_SOURCE_SCHEMA, table)}")  # noqa: S608 — whitelisted identifiers
+        )
+    ).all()
+    labels: dict[UUID, tuple[str, str, object]] = {}
+    for row in rows:
+        label = str(getattr(row, label_column))
+        fullname = str(getattr(row, fullname_column)) if fullname_column is not None else ""
+        if row.deleted_at is not None:
+            label = f"УДАЛЕНО: {label}"
+            if fullname:
+                fullname = f"УДАЛЕНО: {fullname}"
+        labels[row.id] = (label, fullname, row.deleted_at)
+    return labels
+
+
+async def read_regions(session: AsyncSession) -> LogisticsDictionaryRead[LogisticsRegionRowRead]:
+    """RF subjects with their federal district; rows sorted district → subject."""
+    if not await _relation_exists(session, "regions"):
+        return _payload(
+            [
+                LogisticsRegionRowRead(
+                    id=f"fallback-region:{code}",
+                    districtId=f"fallback-district:{district_short}",
+                    districtShortname=district_short,
+                    districtFullname=district_full,
+                    code=code,
+                    shortname=shortname,
+                    fullname=fullname,
+                )
+                for district_short, district_full, code, shortname, fullname in FALLBACK_REGIONS
+            ],
+            external=False,
+        )
+    districts = await _reference_labels(session, "districts", "shortname", fullname_column="fullname")
+    rows = (
+        await session.exec(  # ty: ignore[no-matching-overload]
+            text(
+                f"SELECT id, btrim(code) AS code, shortname, fullname, district_id "  # noqa: S608 — whitelisted identifier
+                f"FROM {_qualified(LOGISTICS_SOURCE_SCHEMA, 'regions')} "
+                "WHERE deleted_at IS NULL ORDER BY shortname"
+            )
+        )
+    ).all()
+    regions = []
+    for row in rows:
+        district = districts.get(row.district_id)
+        regions.append(
+            LogisticsRegionRowRead(
+                id=str(row.id),
+                districtId=str(row.district_id) if row.district_id is not None else "",
+                districtShortname=district[0] if district is not None else "",
+                districtFullname=district[1] if district is not None else "",
+                code=row.code,
+                shortname=row.shortname,
+                fullname=row.fullname or "",
+            )
+        )
+    # The grid merges the two district columns over CONSECUTIVE rows; sorting
+    # here (not only in SQL) keeps the runs together even without a district id.
+    regions.sort(key=lambda region: (region.districtShortname, region.code, region.shortname))
+    return _payload(regions, external=True)
+
+
+async def read_routepoints(session: AsyncSession) -> LogisticsDictionaryRead[LogisticsRoutePointRowRead]:
+    """Route points with resolved type/transport/country/region labels."""
+    if not await _relation_exists(session, "routepoints"):
+        return _payload(
+            [
+                LogisticsRoutePointRowRead(
+                    id=f"fallback-routepoint:{index}",
+                    name=name,
+                    code=code,
+                    routepointTypeName=routepoint_type,
+                    transportTypeName=transport_type,
+                    countryName=country,
+                    regionName=region,
+                    city=city,
+                    cityDistrict=city_district,
+                    settlement=settlement,
+                    station=station,
+                    port=port,
+                    address=address,
+                )
+                for index, (
+                    name,
+                    code,
+                    routepoint_type,
+                    transport_type,
+                    country,
+                    region,
+                    city,
+                    city_district,
+                    settlement,
+                    station,
+                    port,
+                    address,
+                ) in enumerate(FALLBACK_ROUTEPOINTS, start=1)
+            ],
+            external=False,
+        )
+    types = await _reference_labels(session, "routepoint_types", "name")
+    transports = await _reference_labels(session, "transport_types", "shortname")
+    countries = await _reference_labels(session, "countries", "shortname")
+    regions = await _reference_labels(session, "regions", "shortname")
+    rows = (
+        await session.exec(  # ty: ignore[no-matching-overload]
+            text(
+                f"SELECT id, name, btrim(code) AS code, routepoint_type_id, transport_type_id, "  # noqa: S608 — whitelisted identifiers
+                f"country_id, region_id, city, city_district, settlement, station, port, address "
+                f"FROM {_qualified(LOGISTICS_SOURCE_SCHEMA, 'routepoints')} "
+                "WHERE deleted_at IS NULL ORDER BY name"
+            )
+        )
+    ).all()
+    return _payload(
+        [
+            LogisticsRoutePointRowRead(
+                id=str(row.id),
+                name=row.name,
+                code=row.code or "",
+                routepointTypeName=types[row.routepoint_type_id][0] if row.routepoint_type_id in types else "",
+                transportTypeName=transports[row.transport_type_id][0] if row.transport_type_id in transports else "",
+                countryName=countries[row.country_id][0] if row.country_id in countries else "",
+                regionName=regions[row.region_id][0] if row.region_id in regions else "",
+                city=row.city or "",
+                cityDistrict=row.city_district or "",
+                settlement=row.settlement or "",
+                station=row.station or "",
+                port=row.port or "",
+                address=row.address or "",
             )
             for row in rows
         ],

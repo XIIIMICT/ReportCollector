@@ -20,6 +20,8 @@ export type SectionId =
     // «Логистика»: read-only dictionaries of the external `dict` schema.
     | "logisticsProductGroups"
     | "logisticsCountries"
+    | "logisticsRegions"
+    | "logisticsRoutePoints"
     | "logisticsTransportTypes"
     | "logisticsOrgs"
     | "logisticsUsers"

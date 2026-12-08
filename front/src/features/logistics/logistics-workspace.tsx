@@ -4,7 +4,11 @@ import { Input } from "@heroui/react";
 import { CellMergePlugin, TreeDataPlugin, type TreeConfig } from "@revolist/rv-pro-trial";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { transportTypeMerges, countryMarketMerges } from "@/features/logistics/logistics-merge";
+import {
+    districtMerges,
+    transportTypeMerges,
+    countryMarketMerges,
+} from "@/features/logistics/logistics-merge";
 import { LogisticsRatesSection } from "@/features/logistics/logistics-rates-section";
 import { LogisticsUsersSection } from "@/features/logistics/logistics-users-section";
 import { ProfileModal } from "@/features/raw-materials/profile-modal";
@@ -15,12 +19,16 @@ import {
     getLogisticsNomenclature,
     getLogisticsOrgs,
     getLogisticsRatePeriods,
+    getLogisticsRegions,
+    getLogisticsRoutePoints,
     getLogisticsTransportTypes,
     type LogisticsCountryRow,
     type LogisticsDictionary,
     type LogisticsNomenclatureRow,
     type LogisticsOrgRow,
+    type LogisticsRegionRow,
     type LogisticsRole,
+    type LogisticsRoutePointRow,
     type LogisticsSectionId,
     type LogisticsTransportRow,
 } from "@/shared/api/logistics";
@@ -102,6 +110,8 @@ const withSourceRowNumber = (row: LogisticsRow, index: number) => ({
 
 type LogisticsRow =
     | LogisticsCountryRow
+    | LogisticsRegionRow
+    | LogisticsRoutePointRow
     | LogisticsNomenclatureRow
     | LogisticsTransportRow
     | LogisticsOrgRow;
@@ -144,9 +154,23 @@ const LOGISTICS_TABS: readonly LogisticsTab[] = [
         load: getLogisticsCountries,
     },
     {
+        id: "logisticsRegions",
+        section: "logisticsRegions",
+        label: "Субъекты РФ",
+        reportMonth: null,
+        load: getLogisticsRegions,
+    },
+    {
+        id: "logisticsRoutePoints",
+        section: "logisticsRoutePoints",
+        label: "Пункты отправки/доставки",
+        reportMonth: null,
+        load: getLogisticsRoutePoints,
+    },
+    {
         id: "logisticsTransportTypes",
         section: "logisticsTransportTypes",
-        label: "Типы ТС и перевозки",
+        label: "Типы ТС и ПС",
         reportMonth: null,
         load: getLogisticsTransportTypes,
     },
@@ -699,6 +723,9 @@ function LogisticsDictionarySection({
             if (sortingActive || Object.keys(filters).length > 0) return [];
             if (section === "logisticsCountries") {
                 return countryMarketMerges(rows as LogisticsCountryRow[], false);
+            }
+            if (section === "logisticsRegions") {
+                return districtMerges(rows as LogisticsRegionRow[], false);
             }
             if (section === "logisticsTransportTypes") {
                 return transportTypeMerges(rows as LogisticsTransportRow[], false);

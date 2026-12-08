@@ -20,6 +20,9 @@ VEHICLE_GONDOLA = "00000000-0000-0000-0000-000000000403"
 GROUP_AMMIAK = "00000000-0000-0000-0000-000000000501"
 GROUP_SODA = "00000000-0000-0000-0000-000000000503"
 GROUP_ARCHIVED = "00000000-0000-0000-0000-000000000504"
+ROUTEPOINT_A = "00000000-0000-0000-0000-000000000931"
+ROUTEPOINT_B = "00000000-0000-0000-0000-000000000932"
+ROUTEPOINT_ARCHIVED = "00000000-0000-0000-0000-000000000934"
 PERIOD = "2026-11-01"
 
 
@@ -85,6 +88,41 @@ async def test_create_reads_computed_columns(client: AsyncClient) -> None:
     body = view.json()
     assert body["usdRate"] == 83.9
     assert [item["id"] for item in body["rows"]] == [row["id"]]
+
+
+async def test_rate_route_points_are_references_and_must_differ(client: AsyncClient) -> None:
+    row = await create(client, originPointId=ROUTEPOINT_A, destinationPointId=ROUTEPOINT_B)
+    assert row["originPointId"] == ROUTEPOINT_A
+    assert row["originPoint"] == "Москва, станция (770000)"
+    assert row["destinationPointId"] == ROUTEPOINT_B
+    assert row["destinationPoint"] == "Санкт-Петербург, порт (780000)"
+
+    refused = await client.post(
+        "/api/logistics/rates",
+        headers=ADMIN_HEADERS,
+        params={"session_id": "rates-test"},
+        json=payload(originPointId=ROUTEPOINT_A, destinationPointId=ROUTEPOINT_A),
+    )
+    assert refused.status_code == 400
+    assert "различаться" in refused.json()["detail"]
+
+    patched = await client.patch(
+        f"/api/logistics/rates/{row['id']}",
+        headers=ADMIN_HEADERS,
+        params={"session_id": "rates-test"},
+        json={"field": "destinationPointId", "value": ROUTEPOINT_A},
+    )
+    assert patched.status_code == 400
+    assert "различаться" in patched.json()["detail"]
+
+    archived = await client.patch(
+        f"/api/logistics/rates/{row['id']}",
+        headers=ADMIN_HEADERS,
+        params={"session_id": "rates-test"},
+        json={"field": "originPointId", "value": ROUTEPOINT_ARCHIVED},
+    )
+    assert archived.status_code == 400
+    assert "помечено на удаление" in archived.json()["detail"]
 
 
 async def test_periods_come_only_from_months_with_a_usd_rate(client: AsyncClient) -> None:

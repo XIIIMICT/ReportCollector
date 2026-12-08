@@ -1017,6 +1017,22 @@ export interface LogisticsDictionaryReadLogisticsProductGroupRowRead {
     source: "external" | "fallback";
 }
 
+/** LogisticsDictionaryRead[LogisticsRegionRowRead] */
+export interface LogisticsDictionaryReadLogisticsRegionRowRead {
+    /** Rows */
+    rows: LogisticsRegionRowRead[];
+    /** Source */
+    source: "external" | "fallback";
+}
+
+/** LogisticsDictionaryRead[LogisticsRoutePointRowRead] */
+export interface LogisticsDictionaryReadLogisticsRoutePointRowRead {
+    /** Rows */
+    rows: LogisticsRoutePointRowRead[];
+    /** Source */
+    source: "external" | "fallback";
+}
+
 /** LogisticsDictionaryRead[LogisticsTransportRowRead] */
 export interface LogisticsDictionaryReadLogisticsTransportRowRead {
     /** Rows */
@@ -1064,6 +1080,8 @@ export interface LogisticsExportViewRequest {
         | "logisticsRates"
         | "logisticsProductGroups"
         | "logisticsCountries"
+        | "logisticsRegions"
+        | "logisticsRoutePoints"
         | "logisticsTransportTypes"
         | "logisticsOrgs"
         | "logisticsUsers";
@@ -1161,7 +1179,7 @@ export interface LogisticsRateCellUpdate {
 
 /**
  * LogisticsRateCreateRequest
- * Insert a complete rate row; the placeholders are always NULL.
+ * Insert a complete rate row; optional references stay NULL.
  */
 export interface LogisticsRateCreateRequest {
     /** Assetid */
@@ -1178,12 +1196,16 @@ export interface LogisticsRateCreateRequest {
     countryToId: string;
     /** Deliveryraterub */
     deliveryRateRub: number | string;
+    /** Destinationpointid */
+    destinationPointId?: string | null;
     /** Freightraterub */
     freightRateRub: number | string;
     /** Loadingtons */
     loadingTons: number | string;
     /** Note */
     note?: string | null;
+    /** Originpointid */
+    originPointId?: string | null;
     /**
      * Perioddate
      * @format date
@@ -1261,6 +1283,8 @@ export interface LogisticsRateRowRead {
     deliveryRateUsd: number;
     /** Destinationpoint */
     destinationPoint: string | null;
+    /** Destinationpointid */
+    destinationPointId: string | null;
     /** Deviationpercent */
     deviationPercent: number | null;
     /** Deviationrub */
@@ -1290,6 +1314,8 @@ export interface LogisticsRateRowRead {
     note: string | null;
     /** Originpoint */
     originPoint: string | null;
+    /** Originpointid */
+    originPointId: string | null;
     /**
      * Perioddate
      * @format date
@@ -1350,6 +1376,108 @@ export interface LogisticsRateViewRead {
     rows: LogisticsRateRowRead[];
     /** Usdrate */
     usdRate: number;
+}
+
+/**
+ * LogisticsRegionRowRead
+ * One federal district × RF subject pair from `dict.regions`/`dict.districts`.
+ *
+ * The first two columns are merged over consecutive subjects of one district;
+ * `districtId` is the stable grouping key the grid and the Excel export use.
+ */
+export interface LogisticsRegionRowRead {
+    /** Code */
+    code: string;
+    /**
+     * Districtfullname
+     * @default ""
+     */
+    districtFullname?: string;
+    /**
+     * Districtid
+     * @default ""
+     */
+    districtId?: string;
+    /**
+     * Districtshortname
+     * @default ""
+     */
+    districtShortname?: string;
+    /**
+     * Fullname
+     * @default ""
+     */
+    fullname?: string;
+    /** Id */
+    id: string;
+    /** Shortname */
+    shortname: string;
+}
+
+/**
+ * LogisticsRoutePointRowRead
+ * One `dict.routepoints` card with resolved reference labels.
+ */
+export interface LogisticsRoutePointRowRead {
+    /**
+     * Address
+     * @default ""
+     */
+    address?: string;
+    /**
+     * City
+     * @default ""
+     */
+    city?: string;
+    /**
+     * Citydistrict
+     * @default ""
+     */
+    cityDistrict?: string;
+    /**
+     * Code
+     * @default ""
+     */
+    code?: string;
+    /**
+     * Countryname
+     * @default ""
+     */
+    countryName?: string;
+    /** Id */
+    id: string;
+    /** Name */
+    name: string;
+    /**
+     * Port
+     * @default ""
+     */
+    port?: string;
+    /**
+     * Regionname
+     * @default ""
+     */
+    regionName?: string;
+    /**
+     * Routepointtypename
+     * @default ""
+     */
+    routepointTypeName?: string;
+    /**
+     * Settlement
+     * @default ""
+     */
+    settlement?: string;
+    /**
+     * Station
+     * @default ""
+     */
+    station?: string;
+    /**
+     * Transporttypename
+     * @default ""
+     */
+    transportTypeName?: string;
 }
 
 /**
