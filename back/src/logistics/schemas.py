@@ -190,18 +190,20 @@ class LogisticsRateRowRead(BaseModel):
     vehicleTypeId: UUID | None
     vehicleTypeName: str
     loadingTons: float
-    freightRateRub: float
+    # Cost fields belong to the viewed period. NULL means no cost row exists
+    # there yet — the grid shows empty cells, not zeros.
+    freightRateRub: float | None = None
     # Persisted counterpart of the ruble rate: the server recomputes whichever
     # currency the client did NOT type from the one it did.
-    freightRateUsd: float
-    pprRateRub: float
-    pprRateUsd: float
-    deliveryRateRub: float
-    deliveryRateUsd: float
+    freightRateUsd: float | None = None
+    pprRateRub: float | None = None
+    pprRateUsd: float | None = None
+    deliveryRateRub: float | None = None
+    deliveryRateUsd: float | None = None
     # «Ставка за 1 тонну» is derived: the sum of the three rub rates and the
     # sum of their dollar equivalents.
-    netRateRub: float
-    netRateUsd: float
+    netRateRub: float | None = None
+    netRateUsd: float | None = None
     # The previous month's net rates for the SAME asset × route × transport —
     # the base of the month-over-month deviations (null: no previous row).
     prevNetRateRub: float | None
@@ -219,7 +221,7 @@ class LogisticsRateRowRead(BaseModel):
 
 
 class LogisticsRateCreateRequest(BaseModel):
-    """Insert a complete rate row; optional references stay NULL."""
+    """Insert the route half only; cost cells are filled later, per period."""
 
     periodDate: date
     # Omitted by an asset worker: the server stamps their own asset.
@@ -232,16 +234,13 @@ class LogisticsRateCreateRequest(BaseModel):
     transportTypeId: UUID
     vehicleTypeId: UUID | None = None
     loadingTons: RateDecimal
-    freightRateRub: RateDecimal
-    pprRateRub: RateDecimal
-    deliveryRateRub: RateDecimal
     priceKind: LogisticsPriceKind
-    note: str | None = None
 
 
 class LogisticsRateCellUpdate(BaseModel):
-    """One editable cell of a rate; the service validates the field/value pair."""
+    """One cost cell of a route; without `periodDate` the route's own period is used."""
 
+    periodDate: date | None = None
     field: str
     value: object
 

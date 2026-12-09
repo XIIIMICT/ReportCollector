@@ -17,9 +17,14 @@ contracts. Keep one home per fact.
 - **Логистика** (`/logistics`) is role-based: administrator (all rows/tabs),
   reviewer (all rates read-only, no dictionaries), asset worker (only granted
   assets, no «Актив» column — the server stamps it), blocked (`is_active` is
-  role-derived; a worker with no grants is blocked). Main table `l_rates`: one
-  row per asset × route × transport per month. It has FKs into the external
-  **`dict`** schema — migration `0035_logistics_rates` fails without it
+  role-derived; a worker with no grants is blocked). Since migration 0055 the
+  main table is split: `l_delivery_routes` holds ONE global route per asset ×
+  route × transport, stamped with the period it was added and shown in every
+  later period; `l_delivery_costs` holds that route's cost in one period
+  (`UNIQUE(route_id, period_date)`, FK `ON DELETE RESTRICT`). A cost row appears
+  only when a cost cell is first filled and is removed when the last one is
+  cleared; route fields are read-only, cost fields editable. It has FKs into
+  the external **`dict`** schema — migration `0035_logistics_rates` fails without it
   (`LOGISTICS_DICT_SCHEMA`, default `dict`; tests use their own schema). Soft
   deletes (`deleted_at`) stay valid and show «УДАЛЕНО: …»; physically deleted
   rows are refused. Every read filters `deleted_at IS NULL`.
@@ -34,9 +39,10 @@ contracts. Keep one home per fact.
   The route points A/B are `dict.routepoints` references resolved to «name (code)»
   labels; the two ends must differ (the editor hides the chosen point from the
   other dropdown and the server refuses equal ids).
-- `l_rates` collaborates like КППК: room `logisticsRates` per period, undo scope
-  `logisticsRates/<period>`; the trailing empty row is a LOCAL draft that inserts
-  only when every required field is filled, using the period selected then.
+- The two rates tables collaborate like КППК: room `logisticsRates` per period,
+  undo scope `logisticsRates/<period>`, canonical cells
+  `l_delivery_routes/<routeId>/<costField>`. The trailing empty row is a LOCAL
+  draft of the ROUTE half only; cost cells are filled later, per period.
 - `dict` dictionaries (countries, transport/vehicle matrix, org prefixes,
   product groups, currencies, route points with their types, RF subjects and
   federal districts) are read-only here; `back/dicts.sql`. Every lookup filters
@@ -54,9 +60,10 @@ contracts. Keep one home per fact.
   `just seed-dev-dict` (locally/CI only, creates both sources when absent).
   `just seed-logistics` seeds only our side and is idempotent.
 - Migrations `0032`–`0035` create the logistics project, price-kind enum and
-  `l_rates`; `0052` replaces the placeholder product/hazard fields with a
-  `dict.product_groups` reference and retires `l_hazard_classes`; `0054` turns
-  the route-point placeholders into `dict.routepoints` references. App-owned
+  the original `l_rates`; `0052` replaces the placeholder product/hazard fields
+  with a `dict.product_groups` reference and retires `l_hazard_classes`; `0054`
+  turns the route-point placeholders into `dict.routepoints` references; `0055`
+  drops `l_rates` and creates `l_delivery_routes`/`l_delivery_costs`. App-owned
   tables use the `l_` prefix. Details — `docs/DOMAINS.md`.
 - **Мэппинги** (`/mappings`, `m_` prefix) is administrator-only: `resolve_mappings_access`
   requires an active `admin` link (`blocked`/no link refused), and the server

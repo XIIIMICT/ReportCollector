@@ -55,6 +55,23 @@ function rateCalculated(
     };
 }
 
+/** The route is global: editing it in one period would rewrite history. */
+const ROUTE_FIELD_KEYS = new Set([
+    "assetId",
+    "productGroupId",
+    "dangerous",
+    "etsng",
+    "priceKind",
+    "direction",
+    "countryFromId",
+    "originPointId",
+    "countryToId",
+    "destinationPointId",
+    "transportTypeId",
+    "vehicleTypeId",
+    "loadingTons",
+]);
+
 export function logisticsRateDescriptors(
     options: LogisticsRateDescriptorOptions,
 ): ColumnDescriptor[] {
@@ -70,7 +87,7 @@ export function logisticsRateDescriptors(
               },
           ]
         : [];
-    return [
+    const descriptors: ColumnDescriptor[] = [
         ...assetColumn,
         {
             key: "productGroupId",
@@ -191,4 +208,7 @@ export function logisticsRateDescriptors(
         rateCalculated("deviationUsd", "дол. без НДС", 140, ["Отклонение к предыдущему месяцу"]),
         rateCalculated("deviationPercent", "%", 100, ["Отклонение к предыдущему месяцу"]),
     ];
+    return descriptors.map((descriptor) =>
+        ROUTE_FIELD_KEYS.has(descriptor.key) ? { ...descriptor, readOnly: true } : descriptor,
+    );
 }

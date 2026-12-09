@@ -83,26 +83,21 @@ const RATE_PAIRS = [
     ["deliveryRateRub", "deliveryRateUsd"],
 ] as const;
 
-/** Editable cells; the server keeps the same closed list for undo/leases. */
+/**
+ * Editable cells: the cost half only. The route is one global record whose
+ * fields are read-only in every period; the server keeps the same closed list
+ * for undo/leases.
+ */
 const RATE_EDITABLE_FIELDS = [
-    "assetId",
-    "productGroupId",
-    "originPointId",
-    "destinationPointId",
-    "countryFromId",
-    "countryToId",
-    "transportTypeId",
-    "vehicleTypeId",
-    "loadingTons",
     "freightRateRub",
     "freightRateUsd",
     "pprRateRub",
     "pprRateUsd",
     "deliveryRateRub",
     "deliveryRateUsd",
-    "priceKind",
     "note",
 ] as const;
+const CANONICAL_TABLE = "l_delivery_routes";
 
 type RateDraft = {
     assetId: string;
@@ -270,13 +265,15 @@ function derivedRatePatch(row: GridRow, ctx: RateDeriveContext): Partial<GridRow
     // One currency per pair is authoritative: the one the remote edit carried.
     // The other arrives stale in the local row and must be re-derived from it.
     for (const [rubField, usdField] of RATE_PAIRS) {
+        const rub = row[rubField];
+        const usd = row[usdField];
+        if (rub === null && usd === null) {
+            patch[rubField] = null;
+            patch[usdField] = null;
+            continue;
+        }
         const entered = ctx.changedField === usdField ? "usd" : "rub";
-        const pair = ratePair(
-            Number(row[rubField] ?? 0),
-            Number(row[usdField] ?? 0),
-            ctx.usdRate,
-            entered,
-        );
+        const pair = ratePair(Number(rub ?? 0), Number(usd ?? 0), ctx.usdRate, entered);
         patch[rubField] = pair.rub;
         patch[usdField] = pair.usd;
     }
@@ -556,7 +553,7 @@ export function LogisticsRatesSection({
     });
     selfCellHandlerRef.current = (event) => {
         if (event.section !== "logisticsRates") return;
-        const key = `l_rates/${event.rowId}/${event.field}`;
+        const key = `${CANONICAL_TABLE}/${event.rowId}/${event.field}`;
         setRemoteCellValues((current) =>
             applyRevisionedRemoteCell(current, key, event, readStartedAtRef.current),
         );
@@ -647,7 +644,7 @@ export function LogisticsRatesSection({
                 let remoteApplied = false;
                 let changedField: string | undefined;
                 for (const field of RATE_EDITABLE_FIELDS) {
-                    const key = `l_rates/${row.id}/${field}`;
+                    const key = `${CANONICAL_TABLE}/${row.id}/${field}`;
                     gridRow.canonicalCells[field] = key;
                     const remote = remoteCellValues.get(key);
                     if (remote !== undefined) {
@@ -829,15 +826,10 @@ export function LogisticsRatesSection({
     const createFromDraft = useCallback(
         async (current: RateDraft): Promise<boolean> => {
             if (createPendingRef.current) return false;
-            const requiredNumbers = [
-                current.loadingTons,
-                current.freightRateRub,
-                current.pprRateRub,
-                current.deliveryRateRub,
-            ];
-            // An incomplete draft simply stays in the grid: warning on every
-            // numeric keystroke was noise, the empty cells speak for themselves.
-            if (requiredNumbers.some((value) => value === null || !Number.isFinite(value))) {
+            // Only the route half is required. Cost cells are created lazily in
+            // the period where they are first typed, so an empty right half is
+            // a perfectly valid new record.
+            if (current.loadingTons === null || !Number.isFinite(current.loadingTons)) {
                 return false;
             }
             const priceKind = current.priceKind;
@@ -860,15 +852,29 @@ export function LogisticsRatesSection({
                     transportTypeId: current.transportTypeId,
                     vehicleTypeId: current.vehicleTypeId || null,
                     loadingTons: current.loadingTons ?? 0,
-                    // The counterpart of a USD entry was derived in the draft;
-                    // the create API stays RUB-only and the server stores both.
-                    freightRateRub: current.freightRateRub ?? 0,
-                    pprRateRub: current.pprRateRub ?? 0,
-                    deliveryRateRub: current.deliveryRateRub ?? 0,
                     priceKind,
-                    note: current.note.trim() || null,
                 };
-                await createLogisticsRate(payload);
+                const created = await createLogisticsRate(payload);
+                // Anything already typed on the right half becomes this period's
+                // cost row. Send one side of each RUB/USD pair — the server
+                // recomputes its counterpart with this period's FX rate.
+                for (const [rubField, usdField] of RATE_PAIRS) {
+                    const rub = current[rubField];
+                    const usd = current[usdField];
+                    const field = rub !== null ? rubField : usd !== null ? usdField : null;
+                    const value = field === rubField ? rub : field === usdField ? usd : null;
+                    if (field !== null && value !== null) {
+                        await updateLogisticsRateCell(created.id, field, value, periodDate);
+                    }
+                }
+                if (current.note.trim()) {
+                    await updateLogisticsRateCell(
+                        created.id,
+                        "note",
+                        current.note.trim(),
+                        periodDate,
+                    );
+                }
                 setDraft(emptyDraft());
                 refresh();
                 void refreshUndoState();
@@ -959,7 +965,12 @@ export function LogisticsRatesSection({
             setIsMutationPending(true);
             try {
                 for (const update of selected) {
-                    await updateLogisticsRateCell(update.rowId, update.field, update.value);
+                    await updateLogisticsRateCell(
+                        update.rowId,
+                        update.field,
+                        update.value,
+                        periodDate,
+                    );
                 }
                 return true;
             } catch (reason) {

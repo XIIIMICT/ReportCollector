@@ -44,19 +44,24 @@ SECTION_SHEET_NAMES: dict[str, str] = {
 ALLOWED_KEYS: dict[str, frozenset[str]] = {
     "logisticsRates": frozenset(
         {
+            "assetId",
             "assetName",
             "productGroupId",
             "productGroupName",
             "dangerous",
             "etsng",
             "direction",
+            "countryFromId",
             "countryFromName",
             "originPointId",
             "originPoint",
+            "countryToId",
             "countryToName",
             "destinationPointId",
             "destinationPoint",
+            "transportTypeId",
             "transportTypeName",
+            "vehicleTypeId",
             "vehicleTypeName",
             "loadingTons",
             "freightRateRub",
@@ -208,8 +213,37 @@ def _deviation_formulas(request: LogisticsExportViewRequest) -> dict[str, str]:
     return formulas
 
 
+# The grid sends the UUID keys of its select columns; the workbook shows the
+# human-readable labels already present in the row DTO (a soft-deleted label
+# carries the «УДАЛЕНО: » prefix).
+_RATES_DISPLAY_KEYS = {
+    "assetId": "assetName",
+    "countryFromId": "countryFromName",
+    "countryToId": "countryToName",
+    "transportTypeId": "transportTypeName",
+    "vehicleTypeId": "vehicleTypeName",
+}
+
+
+class _DisplayKeyRow:
+    """Expose a row's select keys as their display values to the workbook writer."""
+
+    def __init__(self, row: BaseModel) -> None:
+        self._values = row.model_dump()
+
+    def model_dump(self) -> dict[str, object]:
+        values = dict(self._values)
+        for key, display in _RATES_DISPLAY_KEYS.items():
+            if key in values and display in values:
+                values[key] = values[display]
+        return values
+
+
 def render_workbook(request: LogisticsExportViewRequest, rows: Sequence[BaseModel]) -> bytes:
     """Build the section workbook and return its bytes (no disk write)."""
+    export_rows: Sequence[BaseModel | _DisplayKeyRow] = (
+        [_DisplayKeyRow(row) for row in rows] if request.section == "logisticsRates" else rows
+    )
     sink = BytesIO()
     writer = TableWorkbookWriter(
         sink,
@@ -221,6 +255,6 @@ def render_workbook(request: LogisticsExportViewRequest, rows: Sequence[BaseMode
         calculated=_deviation_formulas(request),
         values_only=request.valuesOnly,
     )
-    writer.write_rows(rows)
+    writer.write_rows(export_rows)
     writer.close()
     return sink.getvalue()

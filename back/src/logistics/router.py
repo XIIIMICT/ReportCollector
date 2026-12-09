@@ -45,6 +45,7 @@ from .rates import (
     read_rate_row,
     read_rate_rows,
     read_rate_view,
+    read_route_period,
     update_rate_cell,
 )
 from .schemas import (
@@ -389,7 +390,7 @@ async def post_rate(
     request = request.model_copy(update={"assetId": asset_id})
     try:
         rate = await create_rate(session, request=request, editor=access.user)
-        row = await read_rate_row(session, rate.id)
+        row = await read_rate_row(session, rate.id, request.periodDate)
     except LogisticsValidationError as error:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(error)) from error
     except LogisticsNotFoundError as error:
@@ -428,18 +429,22 @@ async def patch_rate(
     access: EditorDependency,
     session_id: str = "",
 ) -> LogisticsRateRowRead:
-    """Edit one cell of a rate row (journal + room fan-out)."""
+    """Edit one cost cell of a route in the viewed period (journal + fan-out)."""
     scope = access.asset_ids if access.role == ProjectRole.ASSET_WORKER else None
+    period_date = request.periodDate
     try:
+        if period_date is None:
+            period_date = await read_route_period(session, rate_id)
         old_value, new_value = await update_rate_cell(
             session,
-            rate_id=rate_id,
+            route_id=rate_id,
             field=request.field,
             value=request.value,
+            period=period_date,
             editor=access.user,
             allowed_asset_ids=scope,
         )
-        row = await read_rate_row(session, rate_id)
+        row = await read_rate_row(session, rate_id, period_date)
     except LogisticsValidationError as error:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(error)) from error
     except LogisticsNotFoundError as error:
@@ -455,9 +460,7 @@ async def patch_rate(
             new_value=new_value,
         )
     ]
-    await _record_rate_updates(
-        session, access=access, applied=applied, period_date=row.periodDate, session_id=session_id
-    )
+    await _record_rate_updates(session, access=access, applied=applied, period_date=period_date, session_id=session_id)
     return row
 
 
@@ -468,9 +471,11 @@ async def delete_rate_endpoint(
     access: AdminDependency,
     session_id: str = "",
 ) -> None:
-    """Delete a rate row (journaled as an existence action; no dependents yet)."""
+    """Delete a route (only when it has no cost rows in any period)."""
     try:
-        period_date, snapshot = await delete_rate(session, rate_id=rate_id)
+        period_date, snapshot = await delete_rate(session, route_id=rate_id)
+    except LogisticsValidationError as error:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(error)) from error
     except LogisticsNotFoundError as error:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(error)) from error
     if session_id:

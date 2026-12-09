@@ -19,7 +19,11 @@ from src.logistics.core import (
 )
 from src.logistics.currency_rates import available_periods, rate_for_period, read_usd_rates
 from src.logistics.dictionaries import country_market, qualified_table
-from src.logistics.models import LogisticsPriceKind, LogisticsRate
+from src.logistics.models import (
+    LogisticsDeliveryCost,
+    LogisticsDeliveryRoute,
+    LogisticsPriceKind,
+)
 from src.logistics.schemas import (
     LogisticsRateCreateRequest,
     LogisticsRatePeriodRead,
@@ -44,9 +48,9 @@ _RUB_FIELDS: dict[str, str] = {
     "pprRateRub": "ppr_rate_rub",
     "deliveryRateRub": "delivery_rate_rub",
 }
-# The dollar cells are editable input fields now, not read-only projections.
-# Each pair is stored in both currencies; the field the client sent decides
-# which one is authoritative and which one the server recomputes.
+# The dollar cells are editable input fields, not read-only projections. Each
+# pair is stored in both currencies; the field the client sent decides which
+# one is authoritative and which one the server recomputes.
 _USD_FIELDS: dict[str, str] = {
     "freightRateUsd": "freight_rate_usd",
     "pprRateUsd": "ppr_rate_usd",
@@ -64,27 +68,34 @@ _RATE_LABELS: dict[str, str] = {
     "deliveryRateRub": "Отправка из А до Б, руб./т",
     "deliveryRateUsd": "Отправка из А до Б, дол./т",
 }
-_REFERENCE_FIELDS: dict[str, str] = {
-    "assetId": "org_id",
-    "countryFromId": "country_from_id",
-    "countryToId": "country_to_id",
-    "transportTypeId": "transport_type_id",
-}
-_ROUTEPOINT_FIELDS: dict[str, str] = {
-    "originPointId": "origin_point_id",
-    "destinationPointId": "destination_point_id",
-}
-RATE_EDITABLE_FIELDS: frozenset[str] = frozenset(
+# Route fields are read-only from the moment the route is created: the route is
+# one global record shown in every later period, so changing it in one period
+# would silently change history in all of them.
+RATE_EDITABLE_FIELDS: frozenset[str] = frozenset({*_RUB_FIELDS, *_USD_FIELDS, "note"})
+_ROUTE_FIELD_NAMES: frozenset[str] = frozenset(
     {
-        *_REFERENCE_FIELDS,
-        *_ROUTEPOINT_FIELDS,
+        "assetId",
         "productGroupId",
+        "countryFromId",
+        "countryToId",
+        "transportTypeId",
         "vehicleTypeId",
         "loadingTons",
-        *_RUB_FIELDS,
-        *_USD_FIELDS,
         "priceKind",
-        "note",
+        "originPointId",
+        "destinationPointId",
+    }
+)
+_EXTERNAL_KEY_FIELDS: frozenset[str] = frozenset(
+    {
+        "assetId",
+        "productGroupId",
+        "countryFromId",
+        "countryToId",
+        "transportTypeId",
+        "vehicleTypeId",
+        "originPointId",
+        "destinationPointId",
     }
 )
 
@@ -145,16 +156,29 @@ def _prev_period(period: date) -> date:
     return date(period.year - 1, 12, 1) if period.month == 1 else date(period.year, period.month - 1, 1)
 
 
-def _rate_nets(row: LogisticsRate) -> tuple[float, float]:
-    """Compute the net rates of one row: (rub, dollar)."""
-    return (
-        float(_net_rub(row.freight_rate_rub, row.ppr_rate_rub, row.delivery_rate_rub)),
-        _net_usd(row.freight_rate_usd, row.ppr_rate_usd, row.delivery_rate_usd),
+def _cost_nets(cost: LogisticsDeliveryCost | None) -> tuple[float | None, float | None]:
+    """Net rates of a cost row; an empty (or missing) row has no net at all."""
+    if cost is None or all(
+        getattr(cost, attr) is None for attr in ("freight_rate_rub", "ppr_rate_rub", "delivery_rate_rub")
+    ):
+        return None, None
+    rub = _net_rub(
+        cost.freight_rate_rub or Decimal(0),
+        cost.ppr_rate_rub or Decimal(0),
+        cost.delivery_rate_rub or Decimal(0),
     )
+    if all(getattr(cost, attr) is None for attr in ("freight_rate_usd", "ppr_rate_usd", "delivery_rate_usd")):
+        return float(rub), None
+    usd = _net_usd(
+        cost.freight_rate_usd or Decimal(0),
+        cost.ppr_rate_usd or Decimal(0),
+        cost.delivery_rate_usd or Decimal(0),
+    )
+    return float(rub), usd
 
 
-def _rate_key(row: LogisticsRate) -> tuple[UUID, UUID, UUID, UUID, UUID | None]:
-    """Return the natural identity of a rate: asset × route × transport × vehicle."""
+def _rate_key(row: LogisticsDeliveryRoute) -> tuple[UUID, UUID, UUID, UUID, UUID | None]:
+    """Natural identity of a route: asset × route × transport × vehicle."""
     return (
         row.org_id,
         row.country_from_id,
@@ -169,23 +193,23 @@ async def _prev_month_nets(
     *,
     period: date,
     org_ids: set[UUID],
-) -> dict[tuple[UUID, UUID, UUID, UUID, UUID | None], tuple[float, float]]:
-    """
-    Return the previous month's net rates keyed by the rate's identity.
-
-    A duplicated key (a data anomaly) keeps the LATEST row: the newest entry
-    wins as the map is built in `created_at` order.
-    """
+) -> dict[UUID, tuple[float | None, float | None]]:
+    """Previous month's net rates keyed by ROUTE id (only routes that existed then)."""
     prev = _prev_period(period)
     rows = (
         await session.exec(
-            select(LogisticsRate)
-            .where(col(LogisticsRate.period_date) == prev)
-            .where(col(LogisticsRate.org_id).in_(org_ids))
-            .order_by(col(LogisticsRate.created_at), col(LogisticsRate.id))
+            select(LogisticsDeliveryCost)
+            .join(
+                LogisticsDeliveryRoute,
+                col(LogisticsDeliveryCost.route_id) == col(LogisticsDeliveryRoute.id),
+            )
+            .where(col(LogisticsDeliveryCost.period_date) == prev)
+            .where(col(LogisticsDeliveryRoute.period_date) <= prev)
+            .where(col(LogisticsDeliveryRoute.org_id).in_(org_ids))
+            .order_by(col(LogisticsDeliveryCost.created_at), col(LogisticsDeliveryCost.id))
         )
     ).all()
-    return {_rate_key(row): _rate_nets(row) for row in rows}
+    return {row.route_id: _cost_nets(row) for row in rows}
 
 
 def _decimal(value: object, *, field: str) -> Decimal:
@@ -209,9 +233,9 @@ async def _require_external_tables(session: AsyncSession, schema: str) -> None:
     """
     Fail with a readable message when the corporate dictionaries are absent.
 
-    The «Ставки» table references them by FOREIGN KEY (migration 0035), so unlike
-    the read-only dictionaries there is no fallback here: without `dict` the form
-    cannot resolve a single label. The check is one cheap `to_regclass` query.
+    The route table references them by FOREIGN KEY (migration 0055), so unlike
+    the read-only dictionaries there is no fallback here. The check is one
+    cheap `to_regclass` query.
     """
     tables = (
         "orgs",
@@ -226,8 +250,6 @@ async def _require_external_tables(session: AsyncSession, schema: str) -> None:
     statement = text(f"SELECT {checks}").bindparams(
         **{f"t{index}": f"{schema}.{table}" for index, table in enumerate(tables)}
     )
-    # `session.exec` on raw SQL returns a Result (a Row per statement), so the
-    # single boolean must be unwrapped — a Row is always truthy.
     missing = (await session.exec(statement)).scalars().one()  # ty: ignore[no-matching-overload]
     if missing:
         message = (
@@ -323,40 +345,52 @@ async def _external_maps(
     )
 
 
+def _cost_float(cost: LogisticsDeliveryCost | None, attr: str) -> float | None:
+    if cost is None:
+        return None
+    value = getattr(cost, attr)
+    return float(value) if value is not None else None
+
+
 def _rate_row_read(
-    row: LogisticsRate,
+    route: LogisticsDeliveryRoute,
+    period: date,
+    cost: LogisticsDeliveryCost | None,
     orgs: OrgMap,
     countries: CountryMap,
     transports: TypeMap,
     vehicles: VehicleMap,
     groups: ProductGroupMap,
     routepoints: RoutePointMap,
-    prev_net: tuple[float, float] | None = None,
+    prev_net: tuple[float | None, float | None] | None = None,
 ) -> LogisticsRateRowRead:
-    org = orgs.get(row.org_id)
-    country_from = countries.get(row.country_from_id)
-    country_to = countries.get(row.country_to_id)
-    transport = transports.get(row.transport_type_id)
-    vehicle = vehicles.get(row.vehicle_type_id) if row.vehicle_type_id is not None else None
-    group = groups.get(row.product_group_id) if row.product_group_id is not None else None
-    origin = routepoints.get(row.origin_point_id) if row.origin_point_id is not None else None
-    destination = routepoints.get(row.destination_point_id) if row.destination_point_id is not None else None
-    net_rub = float(_net_rub(row.freight_rate_rub, row.ppr_rate_rub, row.delivery_rate_rub))
-    net_usd = _net_usd(row.freight_rate_usd, row.ppr_rate_usd, row.delivery_rate_usd)
-    if prev_net is None:
-        prev_rub = prev_usd = deviation = deviation_usd = None
-    else:
+    org = orgs.get(route.org_id)
+    country_from = countries.get(route.country_from_id)
+    country_to = countries.get(route.country_to_id)
+    transport = transports.get(route.transport_type_id)
+    vehicle = vehicles.get(route.vehicle_type_id) if route.vehicle_type_id is not None else None
+    group = groups.get(route.product_group_id) if route.product_group_id is not None else None
+    origin = routepoints.get(route.origin_point_id) if route.origin_point_id is not None else None
+    destination = routepoints.get(route.destination_point_id) if route.destination_point_id is not None else None
+    net_rub, net_usd = _cost_nets(cost)
+    prev_rub: float | None = None
+    prev_usd: float | None = None
+    deviation: float | None = None
+    deviation_usd: float | None = None
+    if prev_net is not None:
         prev_rub, prev_usd = prev_net
-        deviation = round(net_rub - prev_rub, 2)
-        deviation_usd = round(net_usd - prev_usd, 2)
+        if prev_rub is not None and net_rub is not None:
+            deviation = round(net_rub - prev_rub, 2)
+        if prev_usd is not None and net_usd is not None:
+            deviation_usd = round(net_usd - prev_usd, 2)
     # «%» is temporarily the same rub difference; the real percentage
     # formula arrives with the customer's source.
     return LogisticsRateRowRead(
-        id=row.id,
-        periodDate=row.period_date,
-        assetId=row.org_id,
+        id=route.id,
+        periodDate=period,
+        assetId=route.org_id,
         assetName=_deleted_label(*org) if org is not None else "",
-        productGroupId=row.product_group_id,
+        productGroupId=route.product_group_id,
         productGroupName=_deleted_label(group[0], group[3]) if group is not None else "",
         dangerous=group[1] if group is not None else False,
         etsng=group[2] if group is not None else "",
@@ -364,25 +398,25 @@ def _rate_row_read(
             country_from[1] if country_from is not None else None,
             country_to[1] if country_to is not None else None,
         ),
-        countryFromId=row.country_from_id,
+        countryFromId=route.country_from_id,
         countryFromName=_deleted_label(country_from[0], country_from[2]) if country_from is not None else "",
-        originPointId=row.origin_point_id,
+        originPointId=route.origin_point_id,
         originPoint=_deleted_label(*origin) if origin is not None else None,
-        countryToId=row.country_to_id,
+        countryToId=route.country_to_id,
         countryToName=_deleted_label(country_to[0], country_to[2]) if country_to is not None else "",
-        destinationPointId=row.destination_point_id,
+        destinationPointId=route.destination_point_id,
         destinationPoint=_deleted_label(*destination) if destination is not None else None,
-        transportTypeId=row.transport_type_id,
+        transportTypeId=route.transport_type_id,
         transportTypeName=_deleted_label(*transport) if transport is not None else "",
-        vehicleTypeId=row.vehicle_type_id,
+        vehicleTypeId=route.vehicle_type_id,
         vehicleTypeName=_deleted_label(*vehicle) if vehicle is not None else "",
-        loadingTons=float(row.loading_tons),
-        freightRateRub=float(row.freight_rate_rub),
-        freightRateUsd=float(row.freight_rate_usd),
-        pprRateRub=float(row.ppr_rate_rub),
-        pprRateUsd=float(row.ppr_rate_usd),
-        deliveryRateRub=float(row.delivery_rate_rub),
-        deliveryRateUsd=float(row.delivery_rate_usd),
+        loadingTons=float(route.loading_tons),
+        freightRateRub=_cost_float(cost, "freight_rate_rub"),
+        freightRateUsd=_cost_float(cost, "freight_rate_usd"),
+        pprRateRub=_cost_float(cost, "ppr_rate_rub"),
+        pprRateUsd=_cost_float(cost, "ppr_rate_usd"),
+        deliveryRateRub=_cost_float(cost, "delivery_rate_rub"),
+        deliveryRateUsd=_cost_float(cost, "delivery_rate_usd"),
         netRateRub=net_rub,
         netRateUsd=net_usd,
         prevNetRateRub=prev_rub,
@@ -390,12 +424,25 @@ def _rate_row_read(
         deviationRub=deviation,
         deviationUsd=deviation_usd,
         deviationPercent=deviation,
-        priceKind=row.price_kind,
-        note=row.note,
-        createdAt=row.created_at,
-        updatedAt=row.updated_at,
-        updatedBy=row.updated_by,
+        priceKind=route.price_kind,
+        note=cost.note if cost is not None else None,
+        createdAt=route.created_at,
+        updatedAt=cost.updated_at if cost is not None else route.updated_at,
+        updatedBy=(cost.updated_by if cost is not None else route.updated_by),
     )
+
+
+async def _costs_for(session: AsyncSession, period: date, route_ids: list[UUID]) -> dict[UUID, LogisticsDeliveryCost]:
+    if not route_ids:
+        return {}
+    rows = (
+        await session.exec(
+            select(LogisticsDeliveryCost)
+            .where(col(LogisticsDeliveryCost.period_date) == period)
+            .where(col(LogisticsDeliveryCost.route_id).in_(route_ids))
+        )
+    ).all()
+    return {row.route_id: row for row in rows}
 
 
 async def read_rate_rows(
@@ -405,37 +452,62 @@ async def read_rate_rows(
     row_ids: list[UUID] | None = None,
     asset_ids: set[UUID] | None = None,
 ) -> list[LogisticsRateRowRead]:
-    """Return the rows of one period with the computed labels and values."""
+    """
+    Return the rows visible in a period.
+
+    All routes started on or before it are shown; a missing cost row for this
+    period renders as empty right-hand cells.
+    """
     query = (
-        select(LogisticsRate)
-        .where(col(LogisticsRate.period_date) == period_date)
-        .order_by(col(LogisticsRate.created_at), col(LogisticsRate.id))
+        select(LogisticsDeliveryRoute)
+        .where(col(LogisticsDeliveryRoute.period_date) <= period_date)
+        .order_by(col(LogisticsDeliveryRoute.created_at), col(LogisticsDeliveryRoute.id))
     )
     if row_ids is not None:
-        query = query.where(col(LogisticsRate.id).in_(row_ids))
+        query = query.where(col(LogisticsDeliveryRoute.id).in_(row_ids))
     if asset_ids is not None:
-        # «Работник на активе» never sees another asset's rows.
-        query = query.where(col(LogisticsRate.org_id).in_(asset_ids))
-    rows = (await session.exec(query)).all()
+        query = query.where(col(LogisticsDeliveryRoute.org_id).in_(asset_ids))
+    routes = (await session.exec(query)).all()
+    costs = await _costs_for(session, period_date, [row.id for row in routes])
     orgs, countries, transports, vehicles, _mappings, groups, routepoints = await _external_maps(session)
-    # The month-over-month deviations need the previous month of the SAME
-    # natural identity (asset × route × transport × vehicle), scoped to the
-    # assets this read is allowed to see (None = the visible set itself).
-    scope = asset_ids if asset_ids is not None else {row.org_id for row in rows}
+    scope = asset_ids if asset_ids is not None else {row.org_id for row in routes}
     prev = await _prev_month_nets(session, period=period_date, org_ids=scope)
     return [
-        _rate_row_read(row, orgs, countries, transports, vehicles, groups, routepoints, prev.get(_rate_key(row)))
-        for row in rows
+        _rate_row_read(
+            row,
+            period_date,
+            costs.get(row.id),
+            orgs,
+            countries,
+            transports,
+            vehicles,
+            groups,
+            routepoints,
+            prev.get(row.id),
+        )
+        for row in routes
     ]
 
 
-async def read_rate_row(session: AsyncSession, rate_id: UUID) -> LogisticsRateRowRead:
-    row = await session.get(LogisticsRate, rate_id)
-    if row is None:
+async def read_rate_row(session: AsyncSession, route_id: UUID, period: date) -> LogisticsRateRowRead:
+    route = await session.get(LogisticsDeliveryRoute, route_id)
+    if route is None:
         _missing("Строка ставки не найдена.")
+    costs = await _costs_for(session, period, [route_id])
     orgs, countries, transports, vehicles, _mappings, groups, routepoints = await _external_maps(session)
-    prev = await _prev_month_nets(session, period=row.period_date, org_ids={row.org_id})
-    return _rate_row_read(row, orgs, countries, transports, vehicles, groups, routepoints, prev.get(_rate_key(row)))
+    prev = await _prev_month_nets(session, period=period, org_ids={route.org_id})
+    return _rate_row_read(
+        route,
+        period,
+        costs.get(route_id),
+        orgs,
+        countries,
+        transports,
+        vehicles,
+        groups,
+        routepoints,
+        prev.get(route_id),
+    )
 
 
 async def read_rate_view(
@@ -445,9 +517,6 @@ async def read_rate_view(
         _invalid("Месяц должен быть от 1 до 12.")
     period = date(year, month, 1)
     rates = await read_usd_rates(session)
-    # A month without a USD rate is not a selectable period at all: refuse it
-    # instead of inventing a conversion for rows the user cannot legitimately
-    # enter (a restored URL filter is normalized on the client).
     usd_rate = rate_for_period(rates, period)
     return LogisticsRateViewRead(
         periodDate=period,
@@ -464,35 +533,38 @@ async def read_rate_periods(session: AsyncSession) -> list[LogisticsRatePeriodRe
     ]
 
 
-def rate_snapshot(row: LogisticsRate) -> dict[str, object]:
-    """Return the replayable snapshot of a created row (the undo journal is JSON)."""
-    return {
-        "id": str(row.id),
-        # The creation timestamp keeps a restored (undone delete) row in its
+def rate_snapshot(route: LogisticsDeliveryRoute, cost: LogisticsDeliveryCost | None = None) -> dict[str, object]:
+    """Return the replayable snapshot of a created route (no cost at insert)."""
+    snapshot: dict[str, object] = {
+        "id": str(route.id),
+        # The creation timestamp keeps a restored (undone delete) route in its
         # place: the period view is ordered by it.
-        "createdAt": row.created_at.isoformat(),
-        "periodDate": row.period_date.isoformat(),
-        "assetId": str(row.org_id),
-        "productGroupId": str(row.product_group_id) if row.product_group_id is not None else None,
-        "countryFromId": str(row.country_from_id),
-        "originPointId": str(row.origin_point_id) if row.origin_point_id is not None else None,
-        "countryToId": str(row.country_to_id),
-        "destinationPointId": str(row.destination_point_id) if row.destination_point_id is not None else None,
-        "transportTypeId": str(row.transport_type_id),
-        "vehicleTypeId": str(row.vehicle_type_id) if row.vehicle_type_id is not None else None,
-        "loadingTons": float(row.loading_tons),
-        "freightRateRub": float(row.freight_rate_rub),
-        "freightRateUsd": float(row.freight_rate_usd),
-        "pprRateRub": float(row.ppr_rate_rub),
-        "pprRateUsd": float(row.ppr_rate_usd),
-        "deliveryRateRub": float(row.delivery_rate_rub),
-        "deliveryRateUsd": float(row.delivery_rate_usd),
-        # Computed server-side from the three editable rates; kept in the
-        # snapshot for the journal's readability, never trusted on replay.
-        "netRateRub": float(_net_rub(row.freight_rate_rub, row.ppr_rate_rub, row.delivery_rate_rub)),
-        "priceKind": row.price_kind.value,
-        "note": row.note,
+        "createdAt": route.created_at.isoformat(),
+        "periodDate": route.period_date.isoformat(),
+        "assetId": str(route.org_id),
+        "productGroupId": str(route.product_group_id) if route.product_group_id is not None else None,
+        "countryFromId": str(route.country_from_id),
+        "originPointId": str(route.origin_point_id) if route.origin_point_id is not None else None,
+        "countryToId": str(route.country_to_id),
+        "destinationPointId": str(route.destination_point_id) if route.destination_point_id is not None else None,
+        "transportTypeId": str(route.transport_type_id),
+        "vehicleTypeId": str(route.vehicle_type_id) if route.vehicle_type_id is not None else None,
+        "loadingTons": float(route.loading_tons),
+        "priceKind": route.price_kind.value,
     }
+    if cost is not None:
+        snapshot.update(
+            {
+                "freightRateRub": _cost_float(cost, "freight_rate_rub"),
+                "freightRateUsd": _cost_float(cost, "freight_rate_usd"),
+                "pprRateRub": _cost_float(cost, "ppr_rate_rub"),
+                "pprRateUsd": _cost_float(cost, "ppr_rate_usd"),
+                "deliveryRateRub": _cost_float(cost, "delivery_rate_rub"),
+                "deliveryRateUsd": _cost_float(cost, "delivery_rate_usd"),
+                "note": cost.note,
+            }
+        )
+    return snapshot
 
 
 async def _active_reference(
@@ -551,14 +623,16 @@ async def create_rate(
     *,
     request: LogisticsRateCreateRequest,
     editor: User,
-) -> LogisticsRate:
-    """Insert a complete rate row after validating its references."""
+) -> LogisticsDeliveryRoute:
+    """Insert ONE route row; the cost half stays empty until a cost is typed."""
     if request.periodDate.day != 1:
         _invalid("Период ставки должен быть первым числом месяца.")
     if request.assetId is None:
         _invalid("Выберите актив.")
     orgs, countries, transports, vehicles, mappings, groups, routepoints = await _external_maps(session)
-    usd_rate = rate_for_period(await read_usd_rates(session), request.periodDate)
+    # The period must have an FX rate even though no cost is written yet: the
+    # grid cannot show a conversion in a month the toolbar would refuse.
+    rate_for_period(await read_usd_rates(session), request.periodDate)
     org_id = await _active_reference(request.assetId, orgs, field="Актив")
     product_group_id = (
         await _active_reference(request.productGroupId, groups, field="Номенклатурная группа")
@@ -585,7 +659,7 @@ async def create_rate(
         mappings=mappings,
         vehicles=vehicles,
     )
-    rate = LogisticsRate(
+    route = LogisticsDeliveryRoute(
         id=uuid4(),
         period_date=request.periodDate,
         org_id=org_id,
@@ -595,169 +669,140 @@ async def create_rate(
         transport_type_id=transport_type_id,
         vehicle_type_id=vehicle_type_id,
         loading_tons=request.loadingTons,
-        freight_rate_rub=request.freightRateRub,
-        freight_rate_usd=_usd_dec(request.freightRateRub, usd_rate),
-        ppr_rate_rub=request.pprRateRub,
-        ppr_rate_usd=_usd_dec(request.pprRateRub, usd_rate),
-        delivery_rate_rub=request.deliveryRateRub,
-        delivery_rate_usd=_usd_dec(request.deliveryRateRub, usd_rate),
-        net_rate_rub=_net_rub(request.freightRateRub, request.pprRateRub, request.deliveryRateRub),
         price_kind=request.priceKind,
         origin_point_id=origin_point_id,
         destination_point_id=destination_point_id,
-        note=request.note.strip() if request.note and request.note.strip() else None,
         updater_user_id=editor.id,
     )
-    session.add(rate)
+    session.add(route)
     await session.flush()
-    return rate
+    return route
 
 
 @project_write(LOGISTICS_PROJECT_KEY, exclusive=False)
-async def delete_rate(session: AsyncSession, *, rate_id: UUID) -> tuple[date, dict[str, object]]:
-    """
-    Delete one rate row; return its period and the snapshot the journal needs.
-
-    The row has no dependents yet, so this is a plain delete. The caller
-    journals it as an existence action (`__created` with `newValue = None`), so
-    undo re-inserts the row and redo removes it again.
-    """
-    rate = await session.get(LogisticsRate, rate_id)
-    if rate is None:
+async def delete_rate(session: AsyncSession, *, route_id: UUID) -> tuple[date, dict[str, object]]:
+    """Delete a route only when NO cost row references it in any period."""
+    route = await session.get(LogisticsDeliveryRoute, route_id)
+    if route is None:
         _missing("Строка ставки не найдена.")
-    period = rate.period_date
-    snapshot = rate_snapshot(rate)
-    await session.delete(rate)
+    dependent = (
+        await session.exec(
+            select(LogisticsDeliveryCost.id).where(col(LogisticsDeliveryCost.route_id) == route_id).limit(1)
+        )
+    ).first()
+    if dependent is not None:
+        _invalid("Нельзя удалить маршрут: по нему есть данные о стоимости.")
+    period = route.period_date
+    snapshot = rate_snapshot(route)
+    await session.delete(route)
     await session.flush()
     return period, snapshot
+
+
+async def read_route_period(session: AsyncSession, route_id: UUID) -> date:
+    """Start period of a route — the default edit period for legacy callers."""
+    route = await session.get(LogisticsDeliveryRoute, route_id)
+    if route is None:
+        _missing("Строка ставки не найдена.")
+    return route.period_date
+
+
+async def _cost_row(session: AsyncSession, *, route_id: UUID, period: date, editor: User) -> LogisticsDeliveryCost:
+    costs = await _costs_for(session, period, [route_id])
+    cost = costs.get(route_id)
+    if cost is None:
+        cost = LogisticsDeliveryCost(
+            id=uuid4(),
+            route_id=route_id,
+            period_date=period,
+            updater_user_id=editor.id,
+        )
+        session.add(cost)
+        await session.flush()
+    return cost
+
+
+def _drop_empty_cost(cost: LogisticsDeliveryCost) -> bool:
+    """Return whether no cost field is filled — then the row must not survive."""
+    return all(
+        getattr(cost, attr) is None
+        for attr in (
+            "freight_rate_rub",
+            "freight_rate_usd",
+            "ppr_rate_rub",
+            "ppr_rate_usd",
+            "delivery_rate_rub",
+            "delivery_rate_usd",
+            "note",
+        )
+    )
 
 
 async def _update_rate_cell(
     session: AsyncSession,
     *,
-    rate_id: UUID,
+    route_id: UUID,
     field: str,
     value: object,
+    period: date | None,
     editor: User,
     allowed_asset_ids: set[UUID] | None = None,
 ) -> tuple[object, object]:
-    """Apply one editable cell; returns the journal's old/new values."""
+    """Apply one cost cell for the viewed period; return journal old/new values."""
     if field not in RATE_EDITABLE_FIELDS:
         _invalid(f"Поле «{field}» недоступно для редактирования.")
-    rate = await session.get(LogisticsRate, rate_id)
-    if rate is None:
+    route = await session.get(LogisticsDeliveryRoute, route_id)
+    if route is None or (allowed_asset_ids is not None and route.org_id not in allowed_asset_ids):
+        # A worker does not learn that another asset's route exists.
         _missing("Строка ставки не найдена.")
-    if allowed_asset_ids is not None and rate.org_id not in allowed_asset_ids:
-        # A worker does not learn that another asset's row exists.
-        _missing("Строка ставки не найдена.")
-    orgs, countries, transports, vehicles, mappings, groups, routepoints = await _external_maps(session)
+    period = route.period_date if period is None else period
+    if period.day != 1:
+        _invalid("Период ставки должен быть первым числом месяца.")
+    if period < route.period_date:
+        _invalid("Нельзя вносить стоимость в период раньше добавления маршрута.")
+    cost = await _cost_row(session, route_id=route_id, period=period, editor=editor)
     old: object
     new: object
-    if field in _REFERENCE_FIELDS:
-        labels = {
-            "assetId": orgs,
-            "countryFromId": countries,
-            "countryToId": countries,
-            "transportTypeId": transports,
-        }[field]
-        parsed = await _active_reference(value, labels, field=field)
-        attr = _REFERENCE_FIELDS[field]
-        old = getattr(rate, attr)
-        setattr(rate, attr, parsed)
-        new = parsed
-        if field == "transportTypeId":
-            # The dependent vehicle type cannot survive an incompatible change.
-            allowed = mappings.get(parsed, set())
-            if rate.vehicle_type_id is not None and rate.vehicle_type_id not in allowed:
-                rate.vehicle_type_id = None
-    elif field == "vehicleTypeId":
-        parsed_vehicle: UUID | None
-        if value is None or value == "":
-            parsed_vehicle = None
-        else:
-            try:
-                parsed_vehicle = UUID(str(value))
-            except ValueError:
-                _invalid("Некорректный тип подвижного состава.")
-        parsed_vehicle = await _validate_vehicle(
-            transport_type_id=rate.transport_type_id,
-            vehicle_type_id=parsed_vehicle,
-            mappings=mappings,
-            vehicles=vehicles,
-        )
-        old = rate.vehicle_type_id
-        rate.vehicle_type_id = parsed_vehicle
-        new = parsed_vehicle
-    elif field in _ROUTEPOINT_FIELDS:
-        attr = _ROUTEPOINT_FIELDS[field]
-        old = getattr(rate, attr)
-        other_attr = "destination_point_id" if attr == "origin_point_id" else "origin_point_id"
-        if value is None or value == "":
-            setattr(rate, attr, None)
-        else:
-            parsed_point = await _active_reference(
-                value,
-                routepoints,
-                field="Пункт отправления (А)" if attr == "origin_point_id" else "Пункт назначения (Б)",
-            )
-            other_point = getattr(rate, other_attr)
-            if parsed_point == other_point:
-                _invalid("Пункт отправления и пункт назначения должны различаться.")
-            setattr(rate, attr, parsed_point)
-        new = getattr(rate, attr)
-    elif field == "productGroupId":
-        old = rate.product_group_id
-        if value is None or value == "":
-            rate.product_group_id = None
-        else:
-            rate.product_group_id = await _active_reference(value, groups, field="Номенклатурная группа")
-        new = rate.product_group_id
-    elif field == "loadingTons":
-        old = rate.loading_tons
-        rate.loading_tons = _decimal(value, field="Загрузка в ТС, т")
-        new = rate.loading_tons
-    elif field in _RATE_PAIRS:
+    if field in _RATE_PAIRS:
         entered_attr, derived_attr = _RATE_PAIRS[field]
-        old = getattr(rate, entered_attr)
-        entered = _decimal(value, field=_RATE_LABELS[field])
-        # Only the typed currency is trusted; the counterpart is recomputed
-        # server-side with the FX rate of this row's month and persisted.
-        period_rate = rate_for_period(await read_usd_rates(session), rate.period_date)
-        derived = _usd_dec(entered, period_rate) if entered_attr.endswith("_rub") else _rub_dec(entered, period_rate)
-        setattr(rate, entered_attr, entered)
-        setattr(rate, derived_attr, derived)
-        # «Ставка за 1 тонну» is derived, never edited: keep its rub total in
-        # step with whichever of the three editable rates just changed.
-        rate.net_rate_rub = _net_rub(rate.freight_rate_rub, rate.ppr_rate_rub, rate.delivery_rate_rub)
-        new = getattr(rate, entered_attr)
-    elif field == "priceKind":
-        old = rate.price_kind
-        try:
-            rate.price_kind = LogisticsPriceKind(str(value))
-        except ValueError:
-            _invalid("Некорректный индикатив.")
-        new = rate.price_kind
+        old = getattr(cost, entered_attr)
+        entered = None if value in (None, "") else _decimal(value, field=_RATE_LABELS[field])
+        # Only the typed currency is trusted; the counterpart is recomputed with
+        # the USD rate of THIS period, not of the route's creation period.
+        period_rate = rate_for_period(await read_usd_rates(session), period)
+        if entered is None:
+            derived = None
+        elif entered_attr.endswith("_rub"):
+            derived = _usd_dec(entered, period_rate)
+        else:
+            derived = _rub_dec(entered, period_rate)
+        setattr(cost, entered_attr, entered)
+        setattr(cost, derived_attr, derived)
+        cost.net_rate_rub = (
+            _net_rub(
+                cost.freight_rate_rub or Decimal(0),
+                cost.ppr_rate_rub or Decimal(0),
+                cost.delivery_rate_rub or Decimal(0),
+            )
+            if any(
+                getattr(cost, attr) is not None for attr in ("freight_rate_rub", "ppr_rate_rub", "delivery_rate_rub")
+            )
+            else None
+        )
+        new = entered
     else:
-        old = rate.note
-        rate.note = str(value).strip() if value not in (None, "") else None
-        new = rate.note
-    rate.updated_at = datetime.now(UTC)
-    rate.updater_user_id = editor.id
-    session.add(rate)
+        old = cost.note
+        cost.note = str(value).strip() if value not in (None, "") else None
+        new = cost.note
+    old = float(old) if isinstance(old, Decimal) else old
+    new = float(new) if isinstance(new, Decimal) else new
+    if _drop_empty_cost(cost):
+        await session.delete(cost)
+    else:
+        cost.updated_at = datetime.now(UTC)
+        cost.updater_user_id = editor.id
+        session.add(cost)
     await session.flush()
-    # The journal is JSON: UUIDs and Decimals travel as strings/floats.
-    if isinstance(old, UUID):
-        old = str(old)
-    if isinstance(new, UUID):
-        new = str(new)
-    if isinstance(old, Decimal):
-        old = float(old)
-    if isinstance(new, Decimal):
-        new = float(new)
-    if isinstance(old, LogisticsPriceKind):
-        old = old.value
-    if isinstance(new, LogisticsPriceKind):
-        new = new.value
     return old, new
 
 
@@ -765,17 +810,19 @@ async def _update_rate_cell(
 async def update_rate_cell(
     session: AsyncSession,
     *,
-    rate_id: UUID,
+    route_id: UUID,
     field: str,
     value: object,
+    period: date | None,
     editor: User,
     allowed_asset_ids: set[UUID] | None = None,
 ) -> tuple[object, object]:
     return await _update_rate_cell(
         session,
-        rate_id=rate_id,
+        route_id=route_id,
         field=field,
         value=value,
+        period=period,
         editor=editor,
         allowed_asset_ids=allowed_asset_ids,
     )
@@ -788,32 +835,23 @@ async def apply_logistics_rate_value(
     field: str,
     value: object,
     editor: User,
+    period: date | None = None,
 ) -> None:
-    """Replay a rate edit (or a create) for the shared undo/redo stack."""
+    """Replay a route existence action or a cost edit for the undo/redo stack."""
     if field == "__created":
         if value is None:
-            row = await session.get(LogisticsRate, row_id)
-            if row is not None:
-                await session.delete(row)
+            route = await session.get(LogisticsDeliveryRoute, row_id)
+            if route is not None:
+                await session.delete(route)
                 await session.flush()
             return
         if not isinstance(value, dict):
             _invalid("Некорректное действие над строкой ставки.")
-        if await session.get(LogisticsRate, row_id) is not None:
+        if await session.get(LogisticsDeliveryRoute, row_id) is not None:
             return
         created_at = value.get("createdAt")
-        # A legacy snapshot may carry no USD keys and a period that has since
-        # left the source: replay uses the latest known rate, never a guess.
-        replay_rate = rate_for_period(
-            await read_usd_rates(session),
-            date.fromisoformat(str(value["periodDate"])),
-            allow_latest=True,
-        )
-        freight = Decimal(str(value["freightRateRub"]))
-        ppr = Decimal(str(value["pprRateRub"]))
-        delivery = Decimal(str(value["deliveryRateRub"]))
         session.add(
-            LogisticsRate(
+            LogisticsDeliveryRoute(
                 id=row_id,
                 **({"created_at": datetime.fromisoformat(str(created_at))} if isinstance(created_at, str) else {}),
                 period_date=date.fromisoformat(str(value["periodDate"])),
@@ -824,36 +862,22 @@ async def apply_logistics_rate_value(
                 transport_type_id=UUID(str(value["transportTypeId"])),
                 vehicle_type_id=(UUID(str(value["vehicleTypeId"])) if value.get("vehicleTypeId") is not None else None),
                 loading_tons=Decimal(str(value["loadingTons"])),
-                freight_rate_rub=freight,
-                # Snapshots written before 0044 have no USD keys; derive them
-                # exactly as the migration backfilled the existing rows.
-                freight_rate_usd=(
-                    Decimal(str(value["freightRateUsd"]))
-                    if value.get("freightRateUsd") is not None
-                    else _usd_dec(freight, replay_rate)
-                ),
-                ppr_rate_rub=ppr,
-                ppr_rate_usd=(
-                    Decimal(str(value["pprRateUsd"]))
-                    if value.get("pprRateUsd") is not None
-                    else _usd_dec(ppr, replay_rate)
-                ),
-                delivery_rate_rub=delivery,
-                delivery_rate_usd=(
-                    Decimal(str(value["deliveryRateUsd"]))
-                    if value.get("deliveryRateUsd") is not None
-                    else _usd_dec(delivery, replay_rate)
-                ),
-                net_rate_rub=_net_rub(freight, ppr, delivery),
                 price_kind=LogisticsPriceKind(str(value["priceKind"])),
                 origin_point_id=(UUID(str(value["originPointId"])) if value.get("originPointId") else None),
                 destination_point_id=(
                     UUID(str(value["destinationPointId"])) if value.get("destinationPointId") else None
                 ),
-                note=value.get("note") if isinstance(value.get("note"), str) else None,
                 updater_user_id=editor.id,
             )
         )
         await session.flush()
         return
-    await _update_rate_cell(session, rate_id=row_id, field=field, value=value, editor=editor)
+    # Without an explicit journal period, fall back to the route's own period.
+    await _update_rate_cell(
+        session,
+        route_id=row_id,
+        field=field,
+        value=value,
+        period=period,
+        editor=editor,
+    )

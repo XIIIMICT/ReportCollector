@@ -1,5 +1,7 @@
 """The «Ставки» main table: validation, computed columns and undo."""
 
+from typing import Any
+
 from conftest import signed_identity_headers
 from httpx2 import AsyncClient
 from sqlalchemy import text
@@ -26,8 +28,26 @@ ROUTEPOINT_ARCHIVED = "00000000-0000-0000-0000-000000000934"
 PERIOD = "2026-11-01"
 
 
+ROUTE_KEYS = frozenset(
+    {
+        "periodDate",
+        "assetId",
+        "productGroupId",
+        "countryFromId",
+        "countryToId",
+        "originPointId",
+        "destinationPointId",
+        "transportTypeId",
+        "vehicleTypeId",
+        "loadingTons",
+        "priceKind",
+    }
+)
+
+
 def payload(**overrides: object) -> dict[str, object]:
-    values = {
+    """Only the route half — cost cells are filled later, per period."""
+    values: dict[str, object] = {
         "periodDate": PERIOD,
         "assetId": ORG,
         "productGroupId": GROUP_AMMIAK,
@@ -36,18 +56,31 @@ def payload(**overrides: object) -> dict[str, object]:
         "transportTypeId": TRANSPORT_AUTO,
         "vehicleTypeId": VEHICLE_TENT,
         "loadingTons": 10.5,
-        "freightRateRub": 100.0,
-        "pprRateRub": 200.0,
-        "deliveryRateRub": 300.0,
-        "netRateRub": 400.0,
         "priceKind": "INDICATIVE",
-        "note": None,
     }
-    values.update(overrides)
+    values.update({key: value for key, value in overrides.items() if key in ROUTE_KEYS})
     return values
 
 
-async def create(client: AsyncClient, **overrides: object) -> dict[str, object]:
+async def patch_cell(
+    client: AsyncClient,
+    row_id: object,
+    field: str,
+    value: object,
+    period: str = PERIOD,
+) -> dict[str, Any]:
+    response = await client.patch(
+        f"/api/logistics/rates/{row_id}",
+        headers=ADMIN_HEADERS,
+        params={"session_id": "rates-test"},
+        json={"periodDate": period, "field": field, "value": value},
+    )
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+async def create(client: AsyncClient, **overrides: object) -> dict[str, Any]:
+    """Create the route, then fill any cost fields through the period PATCH."""
     response = await client.post(
         "/api/logistics/rates",
         headers=ADMIN_HEADERS,
@@ -55,7 +88,18 @@ async def create(client: AsyncClient, **overrides: object) -> dict[str, object]:
         json=payload(**overrides),
     )
     assert response.status_code == 201, response.text
-    return response.json()
+    row_id = str(response.json()["id"])
+    period = str(overrides.get("periodDate", PERIOD))
+    for field, value in overrides.items():
+        if field in ROUTE_KEYS or field == "netRateRub" or value is None:
+            continue
+        await patch_cell(client, row_id, field, value, period)
+    view = await client.get(
+        "/api/logistics/rates",
+        headers=ADMIN_HEADERS,
+        params={"month": int(period[5:7]), "year": int(period[:4])},
+    )
+    return next(item for item in view.json()["rows"] if item["id"] == row_id)
 
 
 async def test_rates_are_admin_only(client: AsyncClient) -> None:
@@ -64,7 +108,7 @@ async def test_rates_are_admin_only(client: AsyncClient) -> None:
 
 
 async def test_create_reads_computed_columns(client: AsyncClient) -> None:
-    row = await create(client)
+    row = await create(client, freightRateRub=100.0, pprRateRub=200.0, deliveryRateRub=300.0)
     assert row["assetName"] == "БСК"
     assert row["countryFromName"] == "Россия"
     assert row["transportTypeName"] == "Автомобильный"
@@ -106,20 +150,21 @@ async def test_rate_route_points_are_references_and_must_differ(client: AsyncCli
     assert refused.status_code == 400
     assert "различаться" in refused.json()["detail"]
 
+    # Route fields are read-only after creation: the route is global and an
+    # edit in one period would rewrite every later period's history.
     patched = await client.patch(
         f"/api/logistics/rates/{row['id']}",
         headers=ADMIN_HEADERS,
-        params={"session_id": "rates-test"},
         json={"field": "destinationPointId", "value": ROUTEPOINT_A},
     )
     assert patched.status_code == 400
-    assert "различаться" in patched.json()["detail"]
+    assert "недоступно" in patched.json()["detail"]
 
-    archived = await client.patch(
-        f"/api/logistics/rates/{row['id']}",
+    archived = await client.post(
+        "/api/logistics/rates",
         headers=ADMIN_HEADERS,
         params={"session_id": "rates-test"},
-        json={"field": "originPointId", "value": ROUTEPOINT_ARCHIVED},
+        json=payload(originPointId=ROUTEPOINT_ARCHIVED),
     )
     assert archived.status_code == 400
     assert "помечено на удаление" in archived.json()["detail"]
@@ -138,9 +183,8 @@ async def test_periods_come_only_from_months_with_a_usd_rate(client: AsyncClient
 
 
 async def test_net_rate_is_derived_from_the_three_rub_rates(client: AsyncClient) -> None:
-    # A contradictory net in the create payload is ignored: the server sums
-    # the three editable rates.
-    row = await create(client, netRateRub=999.0)
+    # The net is never typed: the server sums the three cost cells.
+    row = await create(client, freightRateRub=100.0, pprRateRub=200.0, deliveryRateRub=300.0)
     assert row["netRateRub"] == 600.0
     patched = await client.patch(
         f"/api/logistics/rates/{row['id']}",
@@ -173,8 +217,10 @@ async def test_editing_usd_recomputes_and_stores_rub(client: AsyncClient) -> Non
     assert body["freightRateUsd"] == 2.0
     # 2 * 83.90 = 167.80; the front-end never sent this value.
     assert body["freightRateRub"] == 167.8
-    assert body["netRateRub"] == 667.8
-    assert body["netRateUsd"] == 7.96
+    # The other two cost cells are still empty for this route: only the typed
+    # freight rate contributes to the net.
+    assert body["netRateRub"] == 167.8
+    assert body["netRateUsd"] == 2.0
     stored = await client.get("/api/logistics/rates", headers=ADMIN_HEADERS, params={"month": 11, "year": 2026})
     assert stored.json()["rows"][0]["freightRateRub"] == 167.8
 
@@ -216,16 +262,18 @@ async def test_undo_restores_both_currencies_after_a_usd_edit(client: AsyncClien
 
 
 async def test_deviations_compare_the_previous_month(client: AsyncClient) -> None:
-    # October is the previous month of the default period; an identical
-    # identity (asset × route × transport × vehicle) links the two rows.
-    prev = await create(client, periodDate="2026-10-01", freightRateRub=100.0)
-    assert prev["deviationRub"] is None  # September is empty
-    assert prev["prevNetRateRub"] is None
+    # ONE global route, with a cost row in each period it was filled in. The
+    # November view compares that route's November cost with its October cost.
+    route = await create(client, periodDate="2026-10-01", freightRateRub=100.0)
+    assert route["deviationRub"] is None  # September has no cost for it
+    assert route["prevNetRateRub"] is None
 
-    row = await create(client, freightRateRub=150.0)
-    # November's net (650) minus October's net (600).
-    assert row["prevNetRateRub"] == 600.0
-    assert row["prevNetRateUsd"] == 7.15
+    await patch_cell(client, route["id"], "freightRateRub", 150.0, "2026-11-01")
+    view = await client.get("/api/logistics/rates", headers=ADMIN_HEADERS, params={"month": 11, "year": 2026})
+    row = next(item for item in view.json()["rows"] if item["id"] == route["id"])
+    # November's net (150) minus October's net (100).
+    assert row["prevNetRateRub"] == 100.0
+    assert row["prevNetRateUsd"] == 1.19
     assert row["deviationRub"] == 50.0
     net_usd = row["netRateUsd"]
     prev_usd = row["prevNetRateUsd"]
@@ -235,17 +283,13 @@ async def test_deviations_compare_the_previous_month(client: AsyncClient) -> Non
     # «%» is temporarily the same rub difference (no division yet).
     assert row["deviationPercent"] == row["deviationRub"]
 
-    # A different identity has no previous month to compare against.
-    other = await create(client, countryFromId=COUNTRY_DE)
+    # A route created in November has no October cost to compare against.
+    other = await create(client)
     assert other["deviationRub"] is None
 
     # A PATCH response carries the deviation too (the single-row read).
-    patched = await client.patch(
-        f"/api/logistics/rates/{row['id']}",
-        headers=ADMIN_HEADERS,
-        json={"field": "pprRateRub", "value": 250.0},
-    )
-    assert patched.json()["deviationRub"] == 100.0
+    patched = await patch_cell(client, route["id"], "pprRateRub", 250.0, "2026-11-01")
+    assert patched["deviationRub"] == 300.0
 
 
 async def test_direction_uses_the_destination_market_for_russian_departures(client: AsyncClient) -> None:
@@ -264,80 +308,72 @@ async def test_direction_uses_the_destination_market_for_russian_departures(clie
 
 
 async def test_product_group_drives_hazard_and_etsng(client: AsyncClient) -> None:
-    row = await create(client)
-    patched = await client.patch(
+    row = await create(client, productGroupId=GROUP_SODA)
+    assert row["productGroupName"] == "Сода кальцинированная (003)"
+    assert row["dangerous"] is True
+    assert row["etsng"] == "2113"
+    cleared = await create(client, productGroupId=None)
+    assert cleared["productGroupId"] is None
+    assert cleared["dangerous"] is False
+    assert cleared["etsng"] == ""
+    # The group is part of the route: a later edit is refused.
+    refused = await client.patch(
         f"/api/logistics/rates/{row['id']}",
         headers=ADMIN_HEADERS,
-        params={"session_id": "rates-test"},
-        json={"field": "productGroupId", "value": GROUP_SODA},
+        json={"field": "productGroupId", "value": GROUP_AMMIAK},
     )
-    assert patched.status_code == 200, patched.text
-    body = patched.json()
-    assert body["productGroupName"] == "Сода кальцинированная (003)"
-    assert body["dangerous"] is True
-    assert body["etsng"] == "2113"
-    cleared = await client.patch(
-        f"/api/logistics/rates/{row['id']}",
-        headers=ADMIN_HEADERS,
-        params={"session_id": "rates-test"},
-        json={"field": "productGroupId", "value": None},
-    )
-    assert cleared.status_code == 200
-    assert cleared.json()["productGroupId"] is None
-    assert cleared.json()["dangerous"] is False
-    assert cleared.json()["etsng"] == ""
+    assert refused.status_code == 400
 
 
 async def test_vehicle_type_depends_on_the_transport_type(client: AsyncClient) -> None:
-    row = await create(client)
-    # Rail has its own vehicle set: the tent is cleared on the transport change.
-    moved = await client.patch(
-        f"/api/logistics/rates/{row['id']}",
+    # Rail has its own vehicle set: a tent is not a valid rail vehicle.
+    wrong = await client.post(
+        "/api/logistics/rates",
         headers=ADMIN_HEADERS,
-        json={"field": "transportTypeId", "value": TRANSPORT_RAIL},
-    )
-    assert moved.status_code == 200, moved.text
-    assert moved.json()["vehicleTypeId"] is None
-    wrong = await client.patch(
-        f"/api/logistics/rates/{row['id']}",
-        headers=ADMIN_HEADERS,
-        json={"field": "vehicleTypeId", "value": VEHICLE_TENT},
+        json=payload(transportTypeId=TRANSPORT_RAIL, vehicleTypeId=VEHICLE_TENT),
     )
     assert wrong.status_code == 400
-    allowed = await client.patch(
-        f"/api/logistics/rates/{row['id']}",
+    allowed = await create(client, transportTypeId=TRANSPORT_RAIL, vehicleTypeId=VEHICLE_GONDOLA)
+    assert allowed["vehicleTypeName"] == "Полувагон"
+    # Route fields cannot be changed later, in any period.
+    refused = await client.patch(
+        f"/api/logistics/rates/{allowed['id']}",
         headers=ADMIN_HEADERS,
-        json={"field": "vehicleTypeId", "value": VEHICLE_GONDOLA},
+        json={"field": "transportTypeId", "value": TRANSPORT_AUTO},
     )
-    assert allowed.status_code == 200
-    assert allowed.json()["vehicleTypeName"] == "Полувагон"
+    assert refused.status_code == 400
 
 
 async def test_a_transport_without_mappings_keeps_vehicle_null(client: AsyncClient) -> None:
     row = await create(client, transportTypeId=TRANSPORT_SEA, vehicleTypeId=None)
     assert row["vehicleTypeId"] is None
     assert row["vehicleTypeName"] == ""
-    invalid = await client.patch(
-        f"/api/logistics/rates/{row['id']}",
+    invalid = await client.post(
+        "/api/logistics/rates",
         headers=ADMIN_HEADERS,
-        json={"field": "vehicleTypeId", "value": VEHICLE_TENT},
+        json=payload(transportTypeId=TRANSPORT_SEA, vehicleTypeId=VEHICLE_TENT),
     )
     assert invalid.status_code == 400
 
 
 async def test_negative_or_precise_numbers_are_rejected(client: AsyncClient) -> None:
-    for field, value in (
-        ("loadingTons", -1),
-        ("loadingTons", 1.234),
-        ("freightRateRub", -0.01),
-        ("pprRateRub", 1.234),
-    ):
+    # Loading belongs to the route and is validated by the create DTO.
+    for field, value in (("loadingTons", -1), ("loadingTons", 1.234)):
         response = await client.post(
             "/api/logistics/rates",
             headers=ADMIN_HEADERS,
             json=payload(**{field: value}),
         )
         assert response.status_code == 422, (field, value, response.text)
+    # Cost cells are validated when they are first filled, per period.
+    row = await create(client)
+    for field, value in (("freightRateRub", -0.01), ("pprRateRub", 1.234)):
+        response = await client.patch(
+            f"/api/logistics/rates/{row['id']}",
+            headers=ADMIN_HEADERS,
+            json={"periodDate": PERIOD, "field": field, "value": value},
+        )
+        assert response.status_code == 400, (field, value, response.text)
 
 
 async def test_archived_references_are_rejected_and_shown_deleted(client: AsyncClient, db_session) -> None:
@@ -454,3 +490,65 @@ async def test_create_is_undoable_and_redoable(client: AsyncClient) -> None:
     assert redone.json()["applied"] is True
     view = await client.get("/api/logistics/rates", headers=ADMIN_HEADERS, params={"month": 11, "year": 2026})
     assert any(item["id"] == row["id"] for item in view.json()["rows"])
+
+
+async def test_route_is_global_and_cost_is_period_scoped(client: AsyncClient) -> None:
+    """A route added in October is shown in November with empty cost cells."""
+    route = await create(client, periodDate="2026-10-01", freightRateRub=100.0)
+    november = await client.get("/api/logistics/rates", headers=ADMIN_HEADERS, params={"month": 11, "year": 2026})
+    shown = next(item for item in november.json()["rows"] if item["id"] == route["id"])
+    assert shown["loadingTons"] == 10.5
+    assert shown["freightRateRub"] is None
+    assert shown["netRateRub"] is None
+
+    # Filling the SAME route in November creates a second, independent cost row.
+    await patch_cell(client, route["id"], "freightRateRub", 200.0, "2026-11-01")
+    november = await client.get("/api/logistics/rates", headers=ADMIN_HEADERS, params={"month": 11, "year": 2026})
+    shown = next(item for item in november.json()["rows"] if item["id"] == route["id"])
+    assert shown["freightRateRub"] == 200.0
+    october = await client.get("/api/logistics/rates", headers=ADMIN_HEADERS, params={"month": 10, "year": 2026})
+    earlier = next(item for item in october.json()["rows"] if item["id"] == route["id"])
+    assert earlier["freightRateRub"] == 100.0
+
+
+async def test_clearing_all_cost_cells_removes_the_cost_row(client: AsyncClient) -> None:
+    row = await create(client, freightRateRub=100.0, note="Временная запись")
+    assert row["freightRateRub"] == 100.0
+    await patch_cell(client, row["id"], "freightRateRub", None, PERIOD)
+    await patch_cell(client, row["id"], "note", None, PERIOD)
+    view = await client.get("/api/logistics/rates", headers=ADMIN_HEADERS, params={"month": 11, "year": 2026})
+    shown = next(item for item in view.json()["rows"] if item["id"] == row["id"])
+    assert shown["freightRateRub"] is None
+    assert shown["note"] is None
+    # The route itself survives: only its cost row was removed.
+    assert shown["loadingTons"] == 10.5
+
+
+async def test_route_deletion_is_refused_while_any_cost_row_exists(client: AsyncClient) -> None:
+    empty = await create(client)
+    deleted = await client.delete(
+        f"/api/logistics/rates/{empty['id']}",
+        headers=ADMIN_HEADERS,
+        params={"session_id": "rates-test"},
+    )
+    assert deleted.status_code == 204
+
+    filled = await create(client, freightRateRub=100.0)
+    refused = await client.delete(
+        f"/api/logistics/rates/{filled['id']}",
+        headers=ADMIN_HEADERS,
+        params={"session_id": "rates-test"},
+    )
+    assert refused.status_code == 400
+    assert "стоимости" in refused.json()["detail"]
+
+
+async def test_cost_cannot_be_entered_before_the_route_period(client: AsyncClient) -> None:
+    row = await create(client, periodDate="2026-11-01")
+    refused = await client.patch(
+        f"/api/logistics/rates/{row['id']}",
+        headers=ADMIN_HEADERS,
+        json={"periodDate": "2026-10-01", "field": "freightRateRub", "value": 100.0},
+    )
+    assert refused.status_code == 400
+    assert "раньше" in refused.json()["detail"]
