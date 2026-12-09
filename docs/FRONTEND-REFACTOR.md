@@ -71,9 +71,13 @@ base route CSS list. No bundle improvement is claimed.
   The former `--breakpoint-sm/md` overrides were removed (HeroUI uses literal
   media queries); the export dialog uses unconditional `max-w-[420px]`.
 - **Zustand / external store: not needed.** Panel filters stay URL-backed per
-  tab, grid filters/drafts/sorting stay scoped by project and section in
-  localStorage, transient state stays local, and RevoGrid owns its interaction
-  state. No measured cross-tree state or rerender problem exists.
+  tab, grid filters (including their search drafts) and sorting stay scoped by
+  project and section in localStorage, transient state stays local, and RevoGrid
+  owns its interaction state. The add-row draft is the one shared working state:
+  `shared/grid/draft-row-store.ts` is a tiny in-memory Map keyed by
+  project/section/scope so a tab switch or keyed remount cannot drop it, but a
+  page reload starts clean. No measured cross-tree state or rerender problem
+  exists.
 - **Duplication policy.** Shared grid primitives exist (clipboard I/O, neutral
   contracts/constants/types, skipped-cell reasons, edit decisions, selection
   naming, formatters/descriptors/cell rendering, scroll restore, scope notices,

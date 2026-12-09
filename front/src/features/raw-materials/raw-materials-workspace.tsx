@@ -57,6 +57,7 @@ import { useRemoteCellMaps } from "@/shared/collab/use-remote-cell-maps";
 import type { CollabCellChanged } from "@/shared/collab/ws-client";
 import { isValidEmail } from "@/shared/email";
 import { DataGrid, type DataGridHandle } from "@/shared/grid/data-grid";
+import { draftRowScope, useDraftRowState } from "@/shared/grid/draft-row-store";
 import {
     ADMIN_SECTIONS,
     exportFileName,
@@ -458,8 +459,10 @@ function SectionContent({
     const [replaceOpen, setReplaceOpen] = useState(false);
     const [approveOpen, setApproveOpen] = useState(false);
     const [selectedRowIds, setSelectedRowIds] = useState<string[]>([]);
-    const [placeholderDraft, setPlaceholderDraft] = useState<CreateDictionaryPayload>(() =>
-        initialPlaceholderDraft(section),
+    const placeholderDraftScope = draftRowScope(scrollForm, section, reportMonth ?? "");
+    const [placeholderDraft, setPlaceholderDraft] = useDraftRowState<CreateDictionaryPayload>(
+        placeholderDraftScope,
+        () => initialPlaceholderDraft(section),
     );
     const placeholderDraftRef = useRef(placeholderDraft);
     const placeholderCreatePendingRef = useRef(false);
@@ -515,13 +518,11 @@ function SectionContent({
         placeholderDraftRef.current = placeholderDraft;
     }, [placeholderDraft]);
 
-    // Section or month change: reset the placeholder-row state, selection,
-    // dialogs and archive viewing; data reloads through the loader
-    // (keyed by section/reportMonth).
+    // Section or month change: reset selection, dialogs and archive viewing;
+    // data reloads through the loader (keyed by section/reportMonth). The
+    // add-row draft is scoped by those same keys and is restored by
+    // `useDraftRowState`, so switching tabs no longer discards typed values.
     useEffect(() => {
-        const next = initialPlaceholderDraft(section);
-        placeholderDraftRef.current = next;
-        setPlaceholderDraft(next);
         setSelectedRowIds([]);
         setDeleteOpen(false);
         setApproveOpen(false);

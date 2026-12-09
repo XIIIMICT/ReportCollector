@@ -20,6 +20,7 @@ import { useCollabRoom, type CollabRoom } from "@/shared/collab/use-collab-room"
 import { useRemoteCellMaps } from "@/shared/collab/use-remote-cell-maps";
 import { isValidEmail } from "@/shared/email";
 import { DataGrid, type DataGridHandle } from "@/shared/grid/data-grid";
+import { draftRowScope, useDraftRowState } from "@/shared/grid/draft-row-store";
 import { exportFileName, type ReferenceOption, type GridRow } from "@/shared/grid/grid-config";
 import { buildGridResetState } from "@/shared/grid/grid-reset-state";
 import type { GridViewStats } from "@/shared/grid/grid-types";
@@ -140,7 +141,10 @@ export function MappingsUsersSection({
     const [selectedIds, setSelectedIds] = useState<string[]>([]);
     const [pending, setPending] = useState(false);
     const pendingCommitRef = useRef<Promise<boolean> | null>(null);
-    const [placeholderDraft, setPlaceholderDraft] = useState<UserDraft>(initialPlaceholderDraft);
+    const [placeholderDraft, setPlaceholderDraft] = useDraftRowState<UserDraft>(
+        draftRowScope("mappings", SECTION),
+        initialPlaceholderDraft,
+    );
     const placeholderDraftRef = useRef(placeholderDraft);
     const placeholderCreatePendingRef = useRef(false);
     const [undoState, setUndoState] = useState({ canUndo: false, canRedo: false });
