@@ -13,6 +13,7 @@ from src.auth.models import Project, ProjectRole, User, UserRole
 from src.auth.service import sync_project_memberships
 from src.collab.journal import AppliedCell
 from src.collab.locking import project_write
+from src.common.user_ordering import user_order_columns
 from src.config import get_settings
 from src.raw_materials.models import RawMaterialAsset, RawMaterialUserAsset
 from src.raw_materials.schemas import UserRowRead
@@ -57,10 +58,7 @@ async def read_user_rows(
         select(User, UserRole)
         .join(UserRole, col(UserRole.user_id) == col(User.id))
         .where(col(UserRole.project_id) == project_id, col(User.is_deleted).is_(False))
-        .order_by(
-            col(UserRole.is_active).desc(),
-            func.lower(func.coalesce(func.nullif(User.name, ""), User.email)),
-        )
+        .order_by(*user_order_columns(User.name, User.email, User.id))
     )
     if user_id is not None:
         query = query.where(col(User.id) == user_id)

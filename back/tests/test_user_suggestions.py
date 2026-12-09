@@ -48,3 +48,21 @@ async def test_suggestions_are_admin_only_and_sorted(client: AsyncClient, db_ses
         params={"project": MAPPINGS_PROJECT_KEY, "q": "зот"},
     )
     assert [row["email"] for row in filtered.json()] == ["z.inactive@example.ru"]
+
+
+async def test_suggestions_are_paged_and_tie_broken_by_email(client: AsyncClient, db_session) -> None:
+    for index in range(3):
+        await _add_user(db_session, f"same{index}@example.ru", "Одинаков ФИО")
+
+    params = {"project": MAPPINGS_PROJECT_KEY, "q": ""}
+    first = await client.get("/api/users/suggest", headers=ADMIN, params={**params, "limit": 2, "offset": 0})
+    second = await client.get("/api/users/suggest", headers=ADMIN, params={**params, "limit": 2, "offset": 2})
+    assert first.status_code == 200
+    assert second.status_code == 200
+    assert len(first.json()) == 2
+    first_emails = {row["email"] for row in first.json()}
+    assert not first_emails.intersection(row["email"] for row in second.json())
+
+    whole = await client.get("/api/users/suggest", headers=ADMIN, params={**params, "limit": 50})
+    tied = [row["email"] for row in whole.json() if row["fullname"] == "Одинаков ФИО"]
+    assert tied == ["same0@example.ru", "same1@example.ru", "same2@example.ru"]

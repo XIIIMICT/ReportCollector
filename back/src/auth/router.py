@@ -7,6 +7,7 @@ from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from src.auth.models import Project, ProjectRole, User, UserRole
+from src.common.user_ordering import user_order_columns
 from src.database import get_session
 
 from . import constants as auth_constants
@@ -160,12 +161,14 @@ async def suggest_users(
     project: Annotated[str, Query(min_length=1)],
     q: Annotated[str, Query()] = "",
     limit: Annotated[int, Query(ge=1, le=50)] = 20,
+    offset: Annotated[int, Query(ge=0)] = 0,
 ) -> list[UserSuggestionRead]:
     """
-    Existing app users a project admin may add, sorted by full name.
+    Existing app users a project admin may add, sorted by full name then email.
 
     Active members of THIS project are excluded; an inactive link is offered so
     the admin can reactivate it. Typed text searches both the name and email.
+    `offset` pages the picker; the client appends pages while scrolling.
     """
     admin = await upsert_current_user(session, identity, create=False)
     if admin is None:
@@ -202,10 +205,7 @@ async def suggest_users(
                 func.lower(func.coalesce(col(User.email), "")).contains(needle),
             )
         )
-    query = query.order_by(
-        func.lower(func.coalesce(func.nullif(col(User.name), ""), col(User.email))),
-        func.lower(func.coalesce(col(User.email), "")),
-    ).limit(limit)
+    query = query.order_by(*user_order_columns(User.name, User.email, User.id)).offset(offset).limit(limit)
     return [
         UserSuggestionRead(
             id=str(person.id),

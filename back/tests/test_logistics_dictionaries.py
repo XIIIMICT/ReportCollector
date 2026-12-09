@@ -245,7 +245,10 @@ async def test_nullable_group_flags_do_not_break_the_dictionaries(client: AsyncC
         assert response.status_code == 200, (path, response.text)
         rows = response.json()["rows"]
         group = next(row for row in rows if row.get("code") == "001" and row.get("name") == "Аммиак")
-        assert group["isHazardous"] is False
+        # The flat group options feed the rates reference, where an unset flag
+        # means «не опасный»; the nomenclature TREE keeps NULL so its boolean
+        # cell is empty instead of showing an unchecked checkbox.
+        assert group["isHazardous"] is (None if path.endswith("/nomenclature") else False)
         assert group["tariffNomenclature"] == ""
 
 

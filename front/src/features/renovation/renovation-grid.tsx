@@ -30,6 +30,7 @@ import {
 } from "react";
 
 import "@revolist/rv-pro-trial/styles.css";
+import { nextRenovationBoolean } from "@/features/renovation/renovation-boolean";
 import {
     ASSET_COLUMN_PROP,
     ASSET_COLUMN_WIDTH,
@@ -1087,9 +1088,20 @@ function RenovationGridInner(
         [],
     );
 
+    /**
+     * The checkbox's render value changes only after PATCH → refresh → reload.
+     * Without a pending value, rapid clicks re-send the SAME stale `next`, so
+     * the first click toggles and each following toggle needs more clicks.
+     * Hold the last accepted click per cell until its commit settles.
+     */
+    const pendingBooleanRef = useRef(new Map<string, boolean | null>());
+
     const columns = useMemo<ColumnRegular[]>(() => {
         const commitBoolean = (rowId: string, field: string, value: boolean | null) => {
+            const key = `${rowId}/${field}`;
+            pendingBooleanRef.current.set(key, value);
             void onCommit([{ rowId, field, value }]).then((ok) => {
+                pendingBooleanRef.current.delete(key);
                 if (!ok) onCommitFailed();
             });
         };
@@ -1235,15 +1247,14 @@ function RenovationGridInner(
                     const row = props.model as RenovationGridRow;
                     const disabled = !editableCell(field, row);
                     const allowsNull = field.allowNull !== false;
-                    const value =
+                    const serverValue =
                         props.value === true ? true : props.value === false ? false : null;
-                    const next: boolean | null = allowsNull
-                        ? value === true
-                            ? false
-                            : value === false
-                              ? null
-                              : true
-                        : value !== true;
+                    const pending = pendingBooleanRef.current.get(`${row.__id}/${field.dbName}`);
+                    // Take the cycle from the last ACCEPTED click, not from the
+                    // still-unrefreshed cell value. Otherwise a quick second
+                    // click re-sends the first click's value (1,2,3 clicks).
+                    const value = pending === undefined ? serverValue : pending;
+                    const next = nextRenovationBoolean(value, allowsNull);
                     if (allowsNull && value === null) {
                         return h("label", {
                             class: "report-cell__checkbox report-cell__checkbox--empty",

@@ -11,6 +11,7 @@ from src.auth.models import ProjectRole, User, UserRole
 from src.auth.service import sync_project_memberships
 from src.collab.journal import AppliedCell
 from src.collab.locking import project_write
+from src.common.user_ordering import user_order_columns
 from src.config import get_settings
 from src.kppk.constants import KPPK_PROJECT_KEY
 
@@ -27,7 +28,7 @@ async def read_kppk_user_rows(session: AsyncSession, *, row_ids: list[UUID] | No
             .join(UserRole, col(UserRole.user_id) == col(User.id))
             .where(col(UserRole.project_id) == project_id, col(User.is_deleted).is_(False))
             .where(True if row_ids is None else col(User.id).in_(row_ids))
-            .order_by(func.coalesce(User.name, User.email))
+            .order_by(*user_order_columns(User.name, User.email, User.id))
         )
     ).all()
     return [

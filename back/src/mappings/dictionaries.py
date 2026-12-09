@@ -200,7 +200,10 @@ async def read_nomenclature(session: AsyncSession) -> MappingsDictionaryRead[Map
                 itemType="Группа",
                 code=row.code,
                 name=row.name,
-                isHazardous=bool(row.is_hazardous or False),
+                # NULL stays NULL: a group with no corporate flag gets an EMPTY
+                # «Опасный» cell (the nullable-boolean contract of the plan's
+                # «Наличие МТР»), not an unchecked checkbox.
+                isHazardous=row.is_hazardous,
                 tariffNomenclature=row.tariff_nomenclature or "",
                 parentId=str(row.parent_id) if row.parent_id is not None else None,
                 createdAt=row.created_at,
