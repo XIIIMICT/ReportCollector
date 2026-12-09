@@ -657,3 +657,179 @@ test("an initial facet failure is visible and retryable", async () => {
     await waitFor(() => expect(screen.getByRole("option", { name: /^recovered/ })).toBeTruthy());
     expect(screen.queryByRole("alert")).toBeNull();
 });
+
+// ─── Prefill from the cell selected before the funnel was clicked ──────────
+
+test("a selected cell seeds the text search and narrows the facet request", async () => {
+    const searches: Array<FacetSearch | null | undefined> = [];
+    facetHandler = (_column, params = {}) => {
+        searches.push(params.search);
+        return Promise.resolve({
+            values: [{ value: "Насос", count: 3 }],
+            total: 1,
+            hasNulls: false,
+            rowCount: 3,
+        });
+    };
+    render(
+        <ColumnFilterPopover
+            column="name"
+            columnLabel="Наименование"
+            anchor={anchor}
+            facets={defaultFacets}
+            initial={null}
+            seed="Насос"
+            onApply={() => {}}
+            onClose={() => {}}
+        />,
+    );
+    const input = screen.getByRole("searchbox") as HTMLInputElement;
+    await waitFor(() => expect(input.value).toBe("Насос"));
+    await waitFor(() =>
+        expect(searches.some((search) => search?.kind === "text" && search.query === "Насос")).toBe(
+            true,
+        ),
+    );
+});
+
+test("a selected cell seeds the numeric MIN and leaves the MAX open", async () => {
+    const searches: Array<FacetSearch | null | undefined> = [];
+    facetHandler = (_column, params = {}) => {
+        searches.push(params.search);
+        return Promise.resolve({
+            values: [{ value: "1 234,50", count: 1 }],
+            total: 1,
+            hasNulls: false,
+            rowCount: 1,
+        });
+    };
+    render(
+        <ColumnFilterPopover
+            column="volume"
+            columnLabel="Объём"
+            anchor={anchor}
+            facets={defaultFacets}
+            initial={null}
+            order="number"
+            seed="1 234,50"
+            onApply={() => {}}
+            onClose={() => {}}
+        />,
+    );
+    const min = screen.getByLabelText("Минимум: Объём") as HTMLInputElement;
+    const max = screen.getByLabelText("Максимум: Объём") as HTMLInputElement;
+    await waitFor(() => expect(min.value).toBe("1234.5"));
+    expect(max.value).toBe("");
+    await waitFor(() =>
+        expect(
+            searches.some(
+                (search) =>
+                    search?.kind === "range" && search.min === 1234.5 && search.max === null,
+            ),
+        ).toBe(true),
+    );
+});
+
+test("a later opening without a selection clears the seeded MIN", async () => {
+    const props = {
+        column: "volume",
+        columnLabel: "Объём",
+        anchor,
+        facets: defaultFacets,
+        initial: null,
+        order: "number" as const,
+        onApply: () => {},
+        onClose: () => {},
+    };
+    const view = render(<ColumnFilterPopover {...props} seed="100" />);
+    const min = screen.getByLabelText("Минимум: Объём") as HTMLInputElement;
+    await waitFor(() => expect(min.value).toBe("100"));
+    view.rerender(<ColumnFilterPopover {...props} seed={null} />);
+    await waitFor(() =>
+        expect((screen.getByLabelText("Минимум: Объём") as HTMLInputElement).value).toBe(""),
+    );
+});
+
+test("a selected cell seeds the date MIN as the local midnight instant", async () => {
+    const expected = new Date(2026, 5, 15).getTime();
+    const searches: Array<FacetSearch | null | undefined> = [];
+    facetHandler = (_column, params = {}) => {
+        searches.push(params.search);
+        return Promise.resolve({
+            values: [{ value: "15.06.2026", count: 1 }],
+            total: 1,
+            hasNulls: false,
+            rowCount: 1,
+        });
+    };
+    render(
+        <ColumnFilterPopover
+            column="startDate"
+            columnLabel="Дата начала"
+            anchor={anchor}
+            facets={defaultFacets}
+            initial={null}
+            order="date"
+            dateOnly
+            seed="15.06.2026"
+            onApply={() => {}}
+            onClose={() => {}}
+        />,
+    );
+    await waitFor(() =>
+        expect(
+            searches.some((search) => search?.kind === "datetime" && search.min === expected),
+        ).toBe(true),
+    );
+});
+
+test("an instant column opens its window without asking the facet source", async () => {
+    let calls = 0;
+    facetHandler = () => {
+        calls += 1;
+        return Promise.resolve({ values: [], total: 0, hasNulls: false });
+    };
+    render(
+        <ColumnFilterPopover
+            column="createdAt"
+            columnLabel="Время добавления"
+            anchor={anchor}
+            facets={defaultFacets}
+            initial={null}
+            instant
+            onApply={() => {}}
+            onClose={() => {}}
+        />,
+    );
+    await waitFor(() => expect(document.querySelector(".column-filter__instant")).toBeTruthy());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(calls).toBe(0);
+});
+
+test("a selected cell seeds an instant column's opening bound", async () => {
+    const applied: unknown[] = [];
+    render(
+        <ColumnFilterPopover
+            column="createdAt"
+            columnLabel="Время добавления"
+            anchor={anchor}
+            facets={defaultFacets}
+            initial={null}
+            order="date"
+            instant
+            seed="15.06.2026, 08:45:00"
+            onApply={(filter) => applied.push(filter)}
+            onClose={() => {}}
+        />,
+    );
+    await waitFor(() => expect(document.querySelector(".column-filter__instant")).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: "Применить" }));
+    await waitFor(() => expect(applied.length).toBe(1));
+    expect(applied[0]).toMatchObject({
+        column: "createdAt",
+        values: [],
+        includeNulls: false,
+        from: new Date(2026, 5, 15, 8, 45, 0).toISOString(),
+        to: null,
+    });
+});

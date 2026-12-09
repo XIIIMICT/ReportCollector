@@ -294,6 +294,12 @@ export function RenovationWorkspace({
                     ...(filter.from != null || filter.to != null
                         ? { from: filter.from ?? null, to: filter.to ?? null }
                         : {}),
+                    // Numeric/date MIN–MAX are applied to ROWS, AND-ed with the
+                    // value list (an empty list means «no value constraint»).
+                    ...(filter.min != null ? { min: filter.min } : {}),
+                    ...(filter.max != null ? { max: filter.max } : {}),
+                    ...(filter.dateMin != null ? { dateMin: filter.dateMin } : {}),
+                    ...(filter.dateMax != null ? { dateMax: filter.dateMax } : {}),
                 })),
         [columnFilters],
     );
@@ -309,6 +315,8 @@ export function RenovationWorkspace({
         /** A numeric field with a fixed display precision. */
         decimals?: number;
         anchor: DOMRect;
+        /** Display text of the selected cell, used to prefill the popover. */
+        seed?: string | null | undefined;
     } | null>(null);
     // The row-number («№») range filter popover anchor (the corner's rect).
     const [rowFilterTarget, setRowFilterTarget] = useState<DOMRect | null>(null);
@@ -2147,7 +2155,7 @@ export function RenovationWorkspace({
                                         activeFilterColumns={activeFilterColumns}
                                         activeSorting={activeSorting}
                                         onSortColumn={toggleColumnSorting}
-                                        onOpenColumnFilter={(column, anchor) => {
+                                        onOpenColumnFilter={(column, anchor, seed) => {
                                             const field = meta.fields.find(
                                                 (candidate) => candidate.dbName === column,
                                             );
@@ -2183,6 +2191,7 @@ export function RenovationWorkspace({
                                                     decimals: field.decimals,
                                                 }),
                                                 anchor,
+                                                seed,
                                             });
                                         }}
                                         onOpenRowFilter={setRowFilterTarget}
@@ -2289,6 +2298,7 @@ export function RenovationWorkspace({
                     anchor={columnFilterTarget.anchor}
                     order={columnFilterTarget.order}
                     dateOnly={columnFilterTarget.dateOnly}
+                    seed={columnFilterTarget.seed}
                     decimals={columnFilterTarget.decimals}
                     instant={columnFilterTarget.instant === true}
                     {...(viewPlanId && { planId: viewPlanId })}

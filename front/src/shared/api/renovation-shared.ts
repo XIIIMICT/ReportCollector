@@ -504,6 +504,11 @@ export type RenovationColumnFilter = {
     /** A `timestamptz` window INSTEAD of `values` (both ends or one). */
     from?: string | null;
     to?: string | null;
+    /** Numeric/date MIN–MAX applied to rows, AND-ed with `values`. */
+    min?: number | null;
+    max?: number | null;
+    dateMin?: number | null;
+    dateMax?: number | null;
 };
 
 export type RenovationSortColumn = {

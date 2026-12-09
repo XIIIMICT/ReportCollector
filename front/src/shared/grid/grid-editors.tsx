@@ -1,4 +1,4 @@
-import { Calendar, ComboBox, DatePicker, Input, ListBox } from "@heroui/react";
+import { Calendar, ComboBox, DateField, DatePicker, Input, ListBox } from "@heroui/react";
 import { CalendarDate, parseDate } from "@internationalized/date";
 import type { EditorType } from "@revolist/react-datagrid";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -366,71 +366,81 @@ export function ReferenceEditor({
 /**
  * Date editor for plain-date cells (value is an ISO `YYYY-MM-DD` string or
  * null/empty). Opens a HeroUI DatePicker on the same dblclick path as the
- * reference/select editors; picking (or clearing) commits the chosen value
- * by saving the ISO string and closing the editor.
+ * reference/select editors. Its DateField is VISIBLE: the operator types the
+ * day/month/year segment by segment or opens the calendar beside the cell.
+ * A complete typed or picked value commits by saving the ISO string and
+ * closing the editor.
  */
-export function DateEditor({ column, save, close }: EditorType) {
+export function DateEditor({ column, save, close, val }: EditorType) {
     const rootRef = useRef<HTMLDivElement>(null);
-    const [value, setValue] = useState<CalendarDate | null>(() =>
-        parseDateCellValue(column.value ?? column.model[String(column.prop)]),
-    );
+    const [value, setValue] = useState<CalendarDate | null>(() => {
+        const typed = typedSeed(val, column);
+        return parseDateCellValue(typed ?? column.value ?? column.model[String(column.prop)]);
+    });
 
     return (
-        <div
-            ref={rootRef}
-            className="grid-autocomplete-editor"
-            onPointerDown={(event) => event.stopPropagation()}
-            onKeyDown={(event) => {
-                event.stopPropagation();
-                if (event.key === "Escape") close();
-            }}
-        >
-            <DatePicker
-                aria-label={String(column.column.name)}
-                value={value}
-                onChange={(next) => {
-                    setValue(next);
-                    // The picker clears the value when the user deletes the
-                    // field; a selected date serializes to `YYYY-MM-DD`.
-                    save(next === null ? "" : next.toString());
-                    close();
-                }}
-                granularity="day"
-                shouldCloseOnSelect
-                defaultOpen
-                hideTimeZone
+        <EditorShell close={close}>
+            <div
+                ref={rootRef}
+                className="grid-autocomplete-editor"
+                onPointerDown={(event) => event.stopPropagation()}
             >
-                <DatePicker.Trigger className="grid-autocomplete-editor__hidden-trigger" />
-                <DatePicker.Popover
-                    className="grid-date-editor__popover"
-                    // HeroUI's DatePicker.Popover does not wire a triggerRef to the
-                    // react-aria Popover (unlike Autocomplete), so the calendar
-                    // would float to the viewport's top-left. Anchor it explicitly
-                    // to the editor wrapper (which fills the cell).
-                    triggerRef={rootRef}
+                <DatePicker
+                    aria-label={String(column.column.name)}
+                    value={value}
+                    onChange={(next) => {
+                        setValue(next);
+                        // The picker clears the value when the user deletes the
+                        // field; a picked/typed date serializes to `YYYY-MM-DD`.
+                        save(next === null ? "" : next.toString());
+                        close();
+                    }}
+                    granularity="day"
+                    shouldForceLeadingZeros
+                    shouldCloseOnSelect
+                    hideTimeZone
                 >
-                    <Calendar>
-                        <Calendar.Header>
-                            <Calendar.Heading />
-                            <Calendar.NavButton slot="previous" aria-label="Предыдущий месяц">
-                                ‹
-                            </Calendar.NavButton>
-                            <Calendar.NavButton slot="next" aria-label="Следующий месяц">
-                                ›
-                            </Calendar.NavButton>
-                        </Calendar.Header>
-                        <Calendar.Grid>
-                            <Calendar.GridHeader>
-                                {(day) => <Calendar.HeaderCell>{day}</Calendar.HeaderCell>}
-                            </Calendar.GridHeader>
-                            <Calendar.GridBody>
-                                {(date) => <Calendar.Cell date={date} />}
-                            </Calendar.GridBody>
-                        </Calendar.Grid>
-                    </Calendar>
-                </DatePicker.Popover>
-            </DatePicker>
-        </div>
+                    {/* A VISIBLE DateField: the operator can type day/month/year
+                        segment by segment, or open the calendar beside the cell. */}
+                    <DateField.Group fullWidth variant="secondary">
+                        <DateField.Input>
+                            {(segment) => <DateField.Segment segment={segment} />}
+                        </DateField.Input>
+                        <DateField.Suffix>
+                            <DatePicker.Trigger>
+                                <DatePicker.TriggerIndicator />
+                            </DatePicker.Trigger>
+                        </DateField.Suffix>
+                    </DateField.Group>
+                    <DatePicker.Popover
+                        className="grid-date-editor__popover"
+                        // HeroUI's DatePicker.Popover does not wire a triggerRef to
+                        // the react-aria Popover, so anchor it to the editor wrapper.
+                        triggerRef={rootRef}
+                    >
+                        <Calendar>
+                            <Calendar.Header>
+                                <Calendar.Heading />
+                                <Calendar.NavButton slot="previous" aria-label="Предыдущий месяц">
+                                    ‹
+                                </Calendar.NavButton>
+                                <Calendar.NavButton slot="next" aria-label="Следующий месяц">
+                                    ›
+                                </Calendar.NavButton>
+                            </Calendar.Header>
+                            <Calendar.Grid>
+                                <Calendar.GridHeader>
+                                    {(day) => <Calendar.HeaderCell>{day}</Calendar.HeaderCell>}
+                                </Calendar.GridHeader>
+                                <Calendar.GridBody>
+                                    {(date) => <Calendar.Cell date={date} />}
+                                </Calendar.GridBody>
+                            </Calendar.Grid>
+                        </Calendar>
+                    </DatePicker.Popover>
+                </DatePicker>
+            </div>
+        </EditorShell>
     );
 }
 

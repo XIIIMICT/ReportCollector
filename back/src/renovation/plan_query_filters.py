@@ -120,6 +120,12 @@ async def _plan_id_issues(
     return int(incorrect), int(duplicates), incorrect_rows, duplicate_rows
 
 
+def _epoch_ms_to_date(value: int, time_zone: str | None) -> date:
+    """Convert a filter's epoch-ms bound to the calendar day in the browser's zone."""
+    zone = ZoneInfo(time_zone) if time_zone else UTC
+    return datetime.fromtimestamp(value / 1000, tz=zone).date()
+
+
 def _column_filter_condition(
     column_filter: RenovationColumnFilter,
     label_map: dict[UUID, str],
@@ -137,6 +143,7 @@ def _column_filter_condition(
     """
     column = column_filter.column
     value_conditions: list[ColumnElement[bool]] = []
+    range_conditions: list[ColumnElement[bool]] = []
     if (column_filter.from_ is not None or column_filter.to is not None) and _plan_audit_attr(column) is None:
         # A MIN–MAX window is the shape of an INSTANT column only; the audit
         # columns are routed to their own branch below. Any other column is
@@ -174,12 +181,20 @@ def _column_filter_condition(
             numbers = [_facet_number(value) for value in column_filter.values]
             if numbers:
                 value_conditions.append(raw.in_(numbers))
+            if column_filter.min is not None:
+                range_conditions.append(raw >= Decimal(str(column_filter.min)))
+            if column_filter.max is not None:
+                range_conditions.append(raw <= Decimal(str(column_filter.max)))
         elif meta.cell_type == "date":
             # The facet renders dates as ISO strings; asyncpg cannot compare a
             # date column to a varchar, so parse the selection back to dates.
             dates = [parsed for value in column_filter.values if (parsed := _facet_date(value)) is not None]
             if dates:
                 value_conditions.append(raw.in_(dates))
+            if column_filter.dateMin is not None:
+                range_conditions.append(raw >= _epoch_ms_to_date(column_filter.dateMin, time_zone))
+            if column_filter.dateMax is not None:
+                range_conditions.append(raw <= _epoch_ms_to_date(column_filter.dateMax, time_zone))
         elif column_filter.values:
             # Text columns are stored as strings the facet echoes back verbatim,
             # so an exact IN match is enough.
@@ -194,8 +209,13 @@ def _column_filter_condition(
             if isinstance(raw.property.columns[0].type, String):
                 empty_bucket = empty_bucket | (raw == "")
             value_conditions.append(empty_bucket)
+    conditions: list[ColumnElement[bool]] = []
     if value_conditions:
-        return or_(*value_conditions)
+        conditions.append(or_(*value_conditions))
+    if range_conditions:
+        conditions.append(and_(*range_conditions))
+    if conditions:
+        return and_(*conditions)
     # A filter that keeps nothing must match no row, never the whole table.
     return sa_false()
 

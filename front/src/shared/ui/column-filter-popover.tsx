@@ -24,6 +24,8 @@ import { usePopoverDismiss } from "@/shared/hooks/use-popover-dismiss";
 import { ColumnFilterDateRange, isDateRangeEmpty } from "@/shared/ui/column-filter-date-range";
 import {
     FACET_PAGE,
+    parseFacetInstant,
+    parseFacetNumber,
     type ColumnFilter,
     type FacetDateRange,
     type FacetOrder,
@@ -87,8 +89,13 @@ function instantWindowFrom(
     instant: boolean,
     initial: { from?: string | null | undefined; to?: string | null | undefined } | null,
     draft: { from?: string | null | undefined; to?: string | null | undefined } | null,
+    seed?: number | null,
 ): InstantRange {
     if (!instant) return { from: null, to: null };
+    // A selected cell takes precedence over the applied filter and the draft:
+    // it is the explicit «filter by this value» gesture, and for a timestamp
+    // column the matching control is the window's OPENING bound.
+    if (seed !== null && seed !== undefined) return { from: new Date(seed), to: null };
     const source = initial?.from || initial?.to ? initial : draft?.from || draft?.to ? draft : null;
     return {
         from: source?.from ? new Date(source.from) : null,
@@ -109,6 +116,7 @@ export function ColumnFilterPopover({
     dateOnly = false,
     storageScope,
     instant = false,
+    seed = null,
     onApply,
     onClose,
 }: {
@@ -157,6 +165,15 @@ export function ColumnFilterPopover({
      * option per row — only the MIN–MAX window, and that window matches ROWS.
      */
     instant?: boolean | undefined;
+    /**
+     * The display text of the cell that was selected when this filter was opened.
+     * It seeds the SEARCH control of the popover — the query for a text column,
+     * the MIN for a number/date column — so 「filter by the value I just clicked」
+     * takes one click instead of typing the number or date by hand. The filter
+     * COLUMN need not be the one the cell came from. The MAX stays open and the
+     * value selection stays as it was applied: the seed only narrows the controls.
+     */
+    seed?: string | null | undefined;
     onApply: (filter: ColumnFilter | null) => void;
     onClose: () => void;
 }) {
@@ -246,23 +263,60 @@ export function ColumnFilterPopover({
     const storedDraft = storageScope
         ? readFilterDraft<StoredFilterDraft>(storageScope.project, storageScope.section, column)
         : null;
-    const [query, setQuery] = useState(storedDraft?.query ?? "");
+    // A selected cell seeds the control that matches THIS column's type. The
+    // same text is parsed the same way the facets parse their buckets, so a
+    // formatted «1 234,50» or «03.02.2026, 08:45:00» lands as a usable bound.
+    const hasSeed = seed !== null && seed !== undefined && seed !== "";
+    const seedQuery = hasSeed && order === "text" ? seed : null;
+    const seedNumber = hasSeed && order === "number" ? parseFacetNumber(seed) : null;
+    const seedDate = hasSeed && order === "date" ? parseFacetInstant(seed) : null;
+    const [query, setQuery] = useState(seedQuery ?? storedDraft?.query ?? "");
     const [range, setRange] = useState<FacetRange>({
-        min: storedDraft?.min ?? null,
-        max: storedDraft?.max ?? null,
+        min: seedNumber ?? initial?.min ?? storedDraft?.min ?? null,
+        max: seedNumber !== null ? null : (initial?.max ?? storedDraft?.max ?? null),
     });
     const [dateRange, setDateRange] = useState<FacetDateRange>({
-        min: storedDraft?.dateMin ?? null,
-        max: storedDraft?.dateMax ?? null,
+        min: seedDate ?? initial?.dateMin ?? storedDraft?.dateMin ?? null,
+        max: seedDate !== null ? null : (initial?.dateMax ?? storedDraft?.dateMax ?? null),
     });
     // DateField emits a complete calendar value after each segment becomes
     // parseable. Do not reload the facet list while a segment is still being
     // typed: replacing the list underneath the controlled DatePicker resets
     // the already-entered day/month before the year segment is finished.
     const [dateSearchRange, setDateSearchRange] = useState<FacetDateRange>(() => ({
-        min: storedDraft?.dateMin ?? null,
-        max: storedDraft?.dateMax ?? null,
+        min: seedDate ?? initial?.dateMin ?? storedDraft?.dateMin ?? null,
+        max: seedDate !== null ? null : (initial?.dateMax ?? storedDraft?.dateMax ?? null),
     }));
+    // The popover is reused between openings, so a new selection must re-seed
+    // it even when React kept the instance (the exit animation is still running).
+    const seedKey = seed ? `${order}\u0000${seed}` : "";
+    const [loadedSeedKey, setLoadedSeedKey] = useState(seedKey);
+    if (seedKey !== loadedSeedKey) {
+        setLoadedSeedKey(seedKey);
+        if (seedQuery !== null) setQuery(seedQuery);
+        if (seedNumber !== null) setRange({ min: seedNumber, max: null });
+        if (seedDate !== null) {
+            setDateRange({ min: seedDate, max: null });
+            setDateSearchRange({ min: seedDate, max: null });
+        }
+        if (seedKey === "") {
+            // The next opening had no selection: a control prefilled last time
+            // must not survive as a phantom filter.
+            setQuery(storedDraft?.query ?? "");
+            setRange({
+                min: initial?.min ?? storedDraft?.min ?? null,
+                max: initial?.max ?? storedDraft?.max ?? null,
+            });
+            setDateRange({
+                min: initial?.dateMin ?? storedDraft?.dateMin ?? null,
+                max: initial?.dateMax ?? storedDraft?.dateMax ?? null,
+            });
+            setDateSearchRange({
+                min: initial?.dateMin ?? storedDraft?.dateMin ?? null,
+                max: initial?.dateMax ?? storedDraft?.dateMax ?? null,
+            });
+        }
+    }
     const dateEditingRef = useRef(false);
     // An INSTANT column keeps its own window: it is applied on its own (there is
     // no selection to commit), so it is seeded from the filter in force and
@@ -271,17 +325,20 @@ export function ColumnFilterPopover({
         ? readInstantWindow(storageScope.project, storageScope.section, column)
         : null;
     const [instantWindow, setInstantWindow] = useState<InstantRange>(() =>
-        instantWindowFrom(instant, initial, storedInstant),
+        instantWindowFrom(instant, initial, storedInstant, seedDate),
     );
     // The popover STAYS MOUNTED between openings (the grid owns it), so the state
     // seeded above keeps the values of a closed session — a reset filter left a
     // stale MIN in the field while the status no longer showed the filter. The
-    // window is re-seeded whenever the applied filter changes and on every open.
-    const instantFilterKey = instant ? `${initial?.from ?? ""}|${initial?.to ?? ""}` : "";
+    // window is re-seeded whenever the applied filter or the selection changes
+    // and on every open.
+    const instantFilterKey = instant
+        ? `${initial?.from ?? ""}|${initial?.to ?? ""}|${seedDate ?? ""}`
+        : "";
     const [loadedInstantKey, setLoadedInstantKey] = useState(instantFilterKey);
     if (instantFilterKey !== loadedInstantKey) {
         setLoadedInstantKey(instantFilterKey);
-        setInstantWindow(instantWindowFrom(instant, initial, storedInstant));
+        setInstantWindow(instantWindowFrom(instant, initial, storedInstant, seedDate));
     }
     const changeInstant = useCallback(
         (next: InstantRange) => {
@@ -403,6 +460,11 @@ export function ColumnFilterPopover({
     const searchRef = useRef<FacetSearch | null>(null);
 
     useEffect(() => {
+        // An INSTANT column renders no list — its window is the whole filter.
+        // Asking its source anyway would run a GROUP BY over one option per row
+        // (and the plan refuses the request with 422), so never load facets for
+        // it. This is what keeps the plan's timestamp columns cheap to open.
+        if (instant) return;
         let cancelled = false;
         const generation = ++queryGenerationRef.current;
         loadingRef.current = true;
@@ -493,7 +555,7 @@ export function ColumnFilterPopover({
         };
         // Not `facetSource`: a rebuilt client source must not restart the list
         // (see `facetSourceRef`) — only a different column or search does.
-    }, [column, searchKey, retryToken]);
+    }, [column, searchKey, retryToken, instant]);
 
     /**
      * Append the next window of distinct values.
@@ -775,13 +837,33 @@ export function ColumnFilterPopover({
         setIncludeNulls(next.has(NULL_KEY));
     };
 
+    // MIN–MAX bounds are APPLIED to rows, not just used to narrow the option
+    // list. They are AND-ed with the selected values; an empty value list means
+    // «no value constraint» (the same convention the plan's audit window uses).
+    const bounds = useMemo<Partial<ColumnFilter> | null>(() => {
+        if (instant) return null;
+        const next: Partial<ColumnFilter> = {};
+        if (order === "number" && !isRangeEmpty(range)) {
+            next.min = range.min;
+            next.max = range.max;
+        }
+        if (order === "date" && !isDateRangeEmpty(dateRange)) {
+            next.dateMin = dateRange.min;
+            next.dateMax = dateRange.max;
+        }
+        return Object.keys(next).length > 0 ? next : null;
+    }, [instant, order, range, dateRange]);
+
     const applied = useMemo(() => {
+        const rangeOnly = (): ColumnFilter | null =>
+            bounds ? { column, values: [], includeNulls: false, ...bounds } : null;
         const selectedPresets = presets.filter((preset) => presetSelection.includes(preset.value));
         if (selectedPresets.length > 0) {
             return {
                 column,
                 values: selectedPresets.map((preset) => preset.value),
                 includeNulls: false,
+                ...bounds,
             };
         }
         const keptValues =
@@ -801,7 +883,7 @@ export function ColumnFilterPopover({
         // NEVER while a search narrows the list: the kept set is then a POSITIVE
         // choice of the found values, and «no constraint» would silently undo it.
         if (search === null && allStillSelectedRef.current && (includeNulls || !hasNulls)) {
-            return null;
+            return rangeOnly();
         }
         // Without that state, every value the user actually saw must be kept —
         // otherwise the selection would claim values that are merely unloaded.
@@ -811,20 +893,23 @@ export function ColumnFilterPopover({
         // before React commits), and reading it here would claim "everything"
         // and silently drop the exclusion.
         const excludedSomewhere = keptValues.length !== kept.size;
-        if (search === null && allStillSelectedRef.current && !excludedSomewhere) return null;
+        if (search === null && allStillSelectedRef.current && !excludedSomewhere)
+            return rangeOnly();
         const keepsEverything =
             keptValues.length > 0 && keptValues.length === total && (keepsNulls || !hasNulls);
-        if (search === null && keepsEverything) return null;
+        if (search === null && keepsEverything) return rangeOnly();
         return {
             column,
             values: keptValues,
             includeNulls: keepsNulls,
             ...(presets.length > 0 ? { valueMode: "exact" as const } : {}),
+            ...bounds,
         } satisfies ColumnFilter;
         // `allActive` stays in the deps: it re-runs the memo after the master
         // toggle even though the decision reads the ref (which is not reactive).
     }, [
         allActive,
+        bounds,
         column,
         hasNulls,
         includeNulls,
@@ -848,7 +933,7 @@ export function ColumnFilterPopover({
     const [wasOpen, setWasOpen] = useState(isOpen);
     if (isOpen !== wasOpen) {
         setWasOpen(isOpen);
-        if (isOpen) setInstantWindow(instantWindowFrom(instant, initial, storedInstant));
+        if (isOpen) setInstantWindow(instantWindowFrom(instant, initial, storedInstant, seedDate));
     }
     // Guards a double close: the footer's «Применить» closes via SmartSelect,
     // and the owner removes this component right after.
@@ -956,7 +1041,14 @@ export function ColumnFilterPopover({
     useEffect(() => {
         if (thresholdReached) setSearchShown(true);
     }, [thresholdReached]);
-    const showSearch = forceSearchable || searchShown;
+    // A seeded control must be visible even when the column has fewer than ten
+    // buckets — otherwise the value the user clicked would be parsed but hidden.
+    const showSearch =
+        forceSearchable ||
+        searchShown ||
+        seedQuery !== null ||
+        seedNumber !== null ||
+        seedDate !== null;
 
     if (instant) {
         // A `timestamptz` column offers the WINDOW and nothing else: there is no

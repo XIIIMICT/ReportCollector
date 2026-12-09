@@ -54,6 +54,7 @@ import { extractRenovationEdits } from "@/features/renovation/renovation-grid-ed
 import {
     dateTemplate,
     dateTimeTemplate,
+    formatPlanCellValue,
     numberTemplate,
 } from "@/features/renovation/renovation-grid-format";
 import { computeLevelOffsets } from "@/features/renovation/renovation-grid-geometry";
@@ -306,8 +307,12 @@ export type RenovationGridProps = {
     activeSorting?: readonly RenovationSortColumn[];
     /** Toggle a header sort (Ctrl/Cmd adds a priority level). */
     onSortColumn?: (column: string, additive: boolean) => void;
-    /** Open the column-filter popover for a leaf header (anchor = its rect). */
-    onOpenColumnFilter?: (column: string, anchor: DOMRect) => void;
+    /**
+     * Open the column-filter popover for a leaf header (anchor = its rect).
+     * `seed` is the selected cell's display text, used to prefill the popover's
+     * search/MIN control when a cell range was selected before the click.
+     */
+    onOpenColumnFilter?: (column: string, anchor: DOMRect, seed?: string | null) => void;
     /** Open the «go to row» popover from the «№» corner (anchor = its rect). */
     onOpenRowFilter?: (anchor: DOMRect) => void;
 };
@@ -1370,6 +1375,27 @@ function RenovationGridInner(
         }
         return map;
     }, [loadedRows]);
+
+    /**
+     * Display text of the selected range's anchor cell. The plan's row values
+     * are already the resolved display strings for references, so formatting
+     * them with the cells' own rules gives the popover exactly the text the
+     * operator sees and can search for. A range outside the loaded window has
+     * no seed — the filter still opens, just without a prefill.
+     */
+    const seedFromSelection = useCallback((): string | null => {
+        const range = selectionRangeRef.current;
+        if (!range) return null;
+        const info = columnInfoAt(range.x);
+        const field = info?.prop ? fieldByDbName.get(info.prop) : undefined;
+        const row = rowsByIndex.get(range.y);
+        if (!field || !row || row.__aggregate) return null;
+        if (info?.prop === ASSET_COLUMN_PROP) {
+            const name = row.__assetName;
+            return name ? String(name) : null;
+        }
+        return formatPlanCellValue(field, row[field.dbName]) || null;
+    }, [columnInfoAt, fieldByDbName, rowsByIndex, selectionRangeRef]);
 
     const clearGridSelection = useCallback(() => {
         const grid = gridRef.current;
@@ -3801,6 +3827,7 @@ function RenovationGridInner(
                                         (
                                             event.currentTarget.parentElement ?? event.currentTarget
                                         ).getBoundingClientRect(),
+                                        seedFromSelection(),
                                     );
                                 }}
                             >
@@ -3894,6 +3921,7 @@ function RenovationGridInner(
                                         (
                                             event.currentTarget.parentElement ?? event.currentTarget
                                         ).getBoundingClientRect(),
+                                        seedFromSelection(),
                                     );
                                 }}
                             >

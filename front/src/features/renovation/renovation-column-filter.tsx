@@ -47,6 +47,7 @@ export function RenovationColumnFilterPopover({
     defaultFilter,
     storageScope,
     instant,
+    seed,
     decimals,
     onApply,
     onClose,
@@ -71,6 +72,8 @@ export function RenovationColumnFilterPopover({
     storageScope?: { project: string; section: string } | undefined;
     /** A `timestamptz` column: the popover asks for a window instead of values. */
     instant?: boolean | undefined;
+    /** Selected cell's display text, prefilled into the popover's search/MIN. */
+    seed?: string | null | undefined;
     /**
      * Digits after the decimal mark of a `number` column (`decimals` of the
      * field): the option list then reads exactly like the cells («1,50»).
@@ -133,6 +136,7 @@ export function RenovationColumnFilterPopover({
             defaultFilter={defaultFilter ?? null}
             storageScope={storageScope}
             instant={instant}
+            seed={seed}
             onApply={onApply}
             onClose={onClose}
         />

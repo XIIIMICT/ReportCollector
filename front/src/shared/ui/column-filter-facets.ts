@@ -39,6 +39,12 @@ export type ColumnFilter = {
      */
     from?: string | null;
     to?: string | null;
+    /** Numeric MIN–MAX applied to ROWS, AND-ed with `values`. */
+    min?: number | null;
+    max?: number | null;
+    /** Date/datetime MIN–MAX in epoch ms, AND-ed with `values`. */
+    dateMin?: number | null;
+    dateMax?: number | null;
 };
 
 /** Active filters keep application order; editing a filter keeps its place. */
@@ -68,7 +74,27 @@ export function rowMatchesOne(
 ): boolean {
     const display = facetDisplay(text(row));
     if (display === null) return filter.includeNulls;
-    return filter.values.includes(display);
+    // An empty value list means «no value constraint» when a range is present.
+    // The range is AND-ed with any selected values, exactly like the plan's
+    // numeric/date search but now applied to the rows themselves.
+    if (filter.values.length > 0 && !filter.values.includes(display)) return false;
+    if (filter.min !== null && filter.min !== undefined) {
+        const number = parseFacetNumber(display);
+        if (number === null || number < filter.min) return false;
+    }
+    if (filter.max !== null && filter.max !== undefined) {
+        const number = parseFacetNumber(display);
+        if (number === null || number > filter.max) return false;
+    }
+    if (filter.dateMin !== null && filter.dateMin !== undefined) {
+        const instant = parseFacetInstant(display);
+        if (instant === null || instant < filter.dateMin) return false;
+    }
+    if (filter.dateMax !== null && filter.dateMax !== undefined) {
+        const instant = parseFacetInstant(display);
+        if (instant === null || instant > filter.dateMax) return false;
+    }
+    return true;
 }
 
 /** Does this row survive every active filter? Columns combine with AND. */

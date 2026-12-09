@@ -21,17 +21,21 @@ import { renderDateTimeText } from "@/shared/grid/grid-config";
  * the column keeps all four digits the DB stores (`NUMERIC(18,4)`) and the
  * editor opens with the full saved value, so nothing is lost by the format.
  */
-export function numberTemplate(decimals: number | null | undefined) {
+export function formatPlanNumber(value: unknown, decimals: number | null | undefined): string {
+    if (value === null || value === undefined || value === "") return "";
+    const parsed = typeof value === "number" ? value : Number(String(value).replace(",", "."));
+    if (!Number.isFinite(parsed)) return String(value);
     const digits = decimals ?? 0;
-    const formatter = new Intl.NumberFormat("ru-RU", {
+    return new Intl.NumberFormat("ru-RU", {
         minimumFractionDigits: digits,
         maximumFractionDigits: digits,
-    });
+    }).format(parsed);
+}
+
+export function numberTemplate(decimals: number | null | undefined) {
     return (h: HyperFunc<VNode>, { value }: { value?: unknown }): VNode => {
-        if (value === null || value === undefined || value === "") return h("span", {});
-        const parsed = typeof value === "number" ? value : Number(String(value).replace(",", "."));
-        const label = Number.isFinite(parsed) ? formatter.format(parsed) : String(value);
-        return h("span", { class: "report-cell__number" }, label);
+        const label = formatPlanNumber(value, decimals);
+        return label ? h("span", { class: "report-cell__number" }, label) : h("span", {});
     };
 }
 
@@ -80,6 +84,24 @@ export function dateTemplate(h: HyperFunc<VNode>, { value }: { value?: unknown }
 export function dateTimeTemplate(h: HyperFunc<VNode>, { value }: { value?: unknown }): VNode {
     const label = formatPlanDateTime(value);
     return label ? h("span", {}, label) : h("span", {});
+}
+
+/**
+ * The text a plan cell shows, used to seed a header filter from the selected
+ * cell. The same rules as the cell templates: numbers with the field's own
+ * decimals, dates and audit instants in ru-RU, references as the label the
+ * backend already resolved into `values`. `""` for an empty cell.
+ */
+export function formatPlanCellValue(
+    field: { dbName: string; cellType: string; decimals?: number | null },
+    value: unknown,
+): string {
+    if (value === null || value === undefined || value === "") return "";
+    if (field.cellType === "number") return formatPlanNumber(value, field.decimals);
+    if (field.cellType === "date") return formatPlanDate(value);
+    if (field.dbName === "createdAt" || field.dbName === "updatedAt")
+        return formatPlanDateTime(value);
+    return typeof value === "boolean" ? (value ? "Да" : "Нет") : String(value);
 }
 
 /** `дд.мм.гггг` (or an ISO date) → `YYYY-MM-DD`; `null` when it is not a date. */
