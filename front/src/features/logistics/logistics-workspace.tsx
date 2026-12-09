@@ -102,11 +102,11 @@ const NOMENCLATURE_TREE_CONFIG: TreeConfig = {
 };
 // Stable identity: RevoGrid re-registers plugins when this array changes.
 const NOMENCLATURE_PLUGINS = [TreeDataPlugin];
-// The tab opens on products only. This is an ordinary client-side header
-// filter (the grid narrows its source in DataGrid) — no server request. The
-// operator can clear or change it like any other column filter.
-const NOMENCLATURE_PRODUCTS_ONLY: Record<string, ColumnFilter> = {
-    itemType: { column: "itemType", values: ["Продукт"], includeNulls: false },
+// The tab opens on nomenclature GROUPS only. This is an ordinary client-side
+// header filter (the grid narrows its source in DataGrid) — no server request.
+// The operator can clear or change it like any other column filter.
+const NOMENCLATURE_GROUPS_ONLY: Record<string, ColumnFilter> = {
+    itemType: { column: "itemType", values: ["Группа"], includeNulls: false },
 };
 // The tree plugin trims collapsed descendants; keep the original source number
 // on each row so «№» still identifies the same record after a collapse.
@@ -766,7 +766,7 @@ function LogisticsDictionarySection({
             plugins={section === "logisticsProductGroups" ? NOMENCLATURE_PLUGINS : undefined}
             treeConfig={section === "logisticsProductGroups" ? NOMENCLATURE_TREE_CONFIG : undefined}
             defaultFilters={
-                section === "logisticsProductGroups" ? NOMENCLATURE_PRODUCTS_ONLY : undefined
+                section === "logisticsProductGroups" ? NOMENCLATURE_GROUPS_ONLY : undefined
             }
             mergePlugins={section === "logisticsProductGroups" ? undefined : MERGE_PLUGINS}
             buildCellMerge={buildCellMerge}

@@ -2667,6 +2667,10 @@ export interface RenovationColumnFilter {
      * @minLength 1
      */
     column: string;
+    /** Datemax */
+    dateMax?: number | null;
+    /** Datemin */
+    dateMin?: number | null;
     /** From */
     from?: string | null;
     /**
@@ -2674,6 +2678,10 @@ export interface RenovationColumnFilter {
      * @default false
      */
     includeNulls?: boolean;
+    /** Max */
+    max?: number | null;
+    /** Min */
+    min?: number | null;
     /** To */
     to?: string | null;
     /** Valuemode */

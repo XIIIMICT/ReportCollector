@@ -6,8 +6,8 @@ import type { ColumnFilter } from "@/shared/ui/column-filter-facets";
 
 import { columnFiltersStorageKey, useGridColumnFilters } from "../use-grid-column-filters";
 
-const PRODUCTS_ONLY: Record<string, ColumnFilter> = {
-    itemType: { column: "itemType", values: ["Продукт"], includeNulls: false },
+const GROUPS_ONLY: Record<string, ColumnFilter> = {
+    itemType: { column: "itemType", values: ["Группа"], includeNulls: false },
 };
 const KEY = columnFiltersStorageKey("logistics", "logisticsProductGroups");
 
@@ -19,9 +19,9 @@ describe("useGridColumnFilters defaults", () => {
 
     test("applies the default when nothing is remembered", () => {
         const { result } = renderHook(() =>
-            useGridColumnFilters("logistics", "logisticsProductGroups", PRODUCTS_ONLY),
+            useGridColumnFilters("logistics", "logisticsProductGroups", GROUPS_ONLY),
         );
-        expect(result.current.filters).toEqual(PRODUCTS_ONLY);
+        expect(result.current.filters).toEqual(GROUPS_ONLY);
     });
 
     test("a remembered set replaces the default as a whole", () => {
@@ -30,7 +30,7 @@ describe("useGridColumnFilters defaults", () => {
         };
         window.localStorage.setItem(KEY, JSON.stringify(remembered));
         const { result } = renderHook(() =>
-            useGridColumnFilters("logistics", "logisticsProductGroups", PRODUCTS_ONLY),
+            useGridColumnFilters("logistics", "logisticsProductGroups", GROUPS_ONLY),
         );
         expect(result.current.filters).toEqual(remembered);
     });
@@ -41,14 +41,14 @@ describe("useGridColumnFilters defaults", () => {
                 useGridColumnFilters(
                     "logistics",
                     section,
-                    section === "logisticsProductGroups" ? PRODUCTS_ONLY : {},
+                    section === "logisticsProductGroups" ? GROUPS_ONLY : {},
                 ),
             { initialProps: { section: "logisticsProductGroups" } },
         );
-        expect(result.current.filters).toEqual(PRODUCTS_ONLY);
+        expect(result.current.filters).toEqual(GROUPS_ONLY);
         rerender({ section: "logisticsCountries" });
         expect(result.current.filters).toEqual({});
         rerender({ section: "logisticsProductGroups" });
-        expect(result.current.filters).toEqual(PRODUCTS_ONLY);
+        expect(result.current.filters).toEqual(GROUPS_ONLY);
     });
 });

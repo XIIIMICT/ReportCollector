@@ -49,7 +49,11 @@ export function isConstrainingFilter(filter: ColumnFilter): boolean {
         filter.values.length > 0 ||
         filter.includeNulls !== false ||
         (filter.from != null && filter.from !== "") ||
-        (filter.to != null && filter.to !== "")
+        (filter.to != null && filter.to !== "") ||
+        filter.min != null ||
+        filter.max != null ||
+        filter.dateMin != null ||
+        filter.dateMax != null
     );
 }
 
@@ -359,15 +363,23 @@ export function reviveFilters(raw: string): Record<string, ColumnFilter> {
         const hasWindow = "from" in filter || "to" in filter;
         const validBound = (bound: unknown) =>
             bound == null || (typeof bound === "string" && Number.isFinite(Date.parse(bound)));
+        const validNumber = (bound: unknown) =>
+            bound == null || (typeof bound === "number" && Number.isFinite(bound));
         // Preserve open ends too. Dropping the window turns a timestamp filter
         // into an empty value selection, which the server correctly matches to no rows.
         if (hasWindow && (!validBound(filter.from) || !validBound(filter.to))) continue;
+        if (!validNumber(filter.min) || !validNumber(filter.max)) continue;
+        if (!validNumber(filter.dateMin) || !validNumber(filter.dateMax)) continue;
         valid[column] = {
             column,
             values: filter.values,
             includeNulls: filter.includeNulls !== false,
             ...(filter.valueMode === "exact" ? { valueMode: "exact" as const } : {}),
             ...(hasWindow ? { from: filter.from ?? null, to: filter.to ?? null } : {}),
+            ...(filter.min !== undefined ? { min: filter.min } : {}),
+            ...(filter.max !== undefined ? { max: filter.max } : {}),
+            ...(filter.dateMin !== undefined ? { dateMin: filter.dateMin } : {}),
+            ...(filter.dateMax !== undefined ? { dateMax: filter.dateMax } : {}),
         };
     }
     return valid;

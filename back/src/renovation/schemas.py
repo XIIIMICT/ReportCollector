@@ -251,6 +251,13 @@ class RenovationColumnFilter(BaseModel):
     # whole window). `from_` is `from` — the name stays off SQLModel's API.
     from_: str | None = Field(default=None, alias="from")
     to: str | None = None
+    # Numeric/date MIN–MAX applied to ROWS, AND-ed with `values` (an empty
+    # `values` list means «no value constraint»). Kept separate from `from`/`to`
+    # so an audit instant window can never be confused with a plain date range.
+    min: float | None = None
+    max: float | None = None
+    dateMin: int | None = None
+    dateMax: int | None = None
 
 
 class RenovationSortColumn(BaseModel):

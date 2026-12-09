@@ -60,6 +60,7 @@ import {
 } from "@/shared/grid/use-grid-sorting";
 import {
     computeRowFacets,
+    facetDisplay,
     facetWindow,
     precedingColumnFilters,
     rowMatchesFilters,
@@ -817,6 +818,8 @@ function DataGridInner(
         column: string;
         label: string;
         anchor: DOMRect;
+        /** Display text of the selected cell, if any — seeds the popover. */
+        seed?: string | null;
     } | null>(null);
 
     const activeFilters = useMemo(
@@ -1369,6 +1372,24 @@ function DataGridInner(
         setSelectedRowIds,
         rowSelectionAnchorRef,
     });
+
+    /**
+     * The display text of the selected range's anchor cell — the value a header
+     * funnel uses to prefill its search/MIN control. Screen indexes go through
+     * `getVisibleRows()` (sorting/filtering changes them), and a pinned-row or
+     * placeholder selection is never a value to filter by.
+     */
+    const selectedCellSeed = useCallback(async (): Promise<string | null> => {
+        const range = selectionRangeRef.current;
+        if (!range || selectionInPinnedRowRef.current) return null;
+        const prop = flatColumns[range.x]?.prop;
+        if (prop === undefined || prop === null) return null;
+        const visible = await getVisibleRows();
+        const row = visible[range.y];
+        if (!row || row.isPlaceholder || row.isDeleted) return null;
+        const display = facetDisplay(facetText(String(prop), row));
+        return display && display !== "" ? display : null;
+    }, [facetText, flatColumns, getVisibleRows, selectionInPinnedRowRef, selectionRangeRef]);
 
     const handleRowNumberClick = useCallback(
         (event: MouseEvent, rowIndex: number, id: string) => {
@@ -3105,11 +3126,17 @@ function DataGridInner(
                             const cell = gridRef.current
                                 ?.querySelector(`.rgHeaderCell [data-prop="${funnel.prop}"]`)
                                 ?.closest(".rgHeaderCell");
-                            setFilterTarget({
-                                column: funnel.prop,
-                                label: funnel.label,
-                                anchor: (cell ?? event.currentTarget).getBoundingClientRect(),
-                            });
+                            // Measure BEFORE awaiting the visible rows: the click's
+                            // currentTarget is gone once the event handler returns.
+                            const anchor = (cell ?? event.currentTarget).getBoundingClientRect();
+                            void selectedCellSeed().then((seed) =>
+                                setFilterTarget({
+                                    column: funnel.prop,
+                                    label: funnel.label,
+                                    anchor,
+                                    seed,
+                                }),
+                            );
                         }}
                     >
                         <span className="header-filter-button__icon" aria-hidden="true" />
@@ -3452,6 +3479,8 @@ function DataGridInner(
                     anchor={filterTarget.anchor}
                     facets={facetSourceFor(filterTarget.column)}
                     order={facetOrder(filterTarget.column)}
+                    dateOnly={descriptorByKey.get(filterTarget.column)?.kind === "date"}
+                    seed={filterTarget.seed}
                     initial={columnFilters?.[filterTarget.column] ?? null}
                     storageScope={filterDraftScope}
                     // «По умолчанию» is the same state «Сбросить все фильтры

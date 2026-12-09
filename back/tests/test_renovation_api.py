@@ -1224,6 +1224,50 @@ async def test_plan_rows_filter_nulls_with_kept_number_and_date_values(client: A
         assert response.json()["total"] == expected_total, filter_
 
 
+async def test_plan_rows_numeric_range_filters_rows_and_combines_with_values(client: AsyncClient) -> None:
+    """`min`/`max` constrain ROWS; an empty `values` list means «no value constraint»."""
+
+    async def total(filters: list[dict[str, Any]]) -> int:
+        response = await client.post(
+            "/api/renovation/plan/rows/query",
+            headers=ADMIN_HEADERS,
+            params={"offset": 0, "limit": 100},
+            json={"filters": filters},
+        )
+        assert response.status_code == 200, response.text
+        return int(response.json()["total"])
+
+    column = "work_cost_rub_ex_vat"
+    assert await total([]) == 2  # the fixture rows carry 10 and 5
+    assert await total([{"column": column, "values": [], "includeNulls": False, "min": 7}]) == 1
+    assert await total([{"column": column, "values": [], "includeNulls": False, "max": 7}]) == 1
+    assert await total([{"column": column, "values": [], "includeNulls": False, "min": 7, "max": 7}]) == 0
+    # The range is AND-ed with the value list, never a replacement for it.
+    assert await total([{"column": column, "values": ["5"], "includeNulls": False, "min": 7}]) == 0
+
+
+async def test_plan_rows_date_range_filters_rows(client: AsyncClient) -> None:
+    """`dateMin`/`dateMax` are inclusive calendar days in the browser's zone."""
+
+    async def total(bounds: dict[str, int]) -> int:
+        response = await client.post(
+            "/api/renovation/plan/rows/query",
+            headers=ADMIN_HEADERS,
+            params={"offset": 0, "limit": 100, "tz": "UTC"},
+            json={"filters": [{"column": "work_start_date", "values": [], "includeNulls": False, **bounds}]},
+        )
+        assert response.status_code == 200, response.text
+        return int(response.json()["total"])
+
+    def ms(day: date) -> int:
+        return int(datetime(day.year, day.month, day.day, tzinfo=UTC).timestamp() * 1000)
+
+    assert await total({"dateMin": ms(date(2027, 1, 1))}) == 2
+    assert await total({"dateMin": ms(date(2027, 1, 2))}) == 0
+    assert await total({"dateMax": ms(date(2026, 12, 31))}) == 0
+    assert await total({"dateMin": ms(date(2027, 1, 1)), "dateMax": ms(date(2027, 1, 1))}) == 2
+
+
 async def test_read_plan_rows_omits_empty_cells(client: AsyncClient) -> None:
     """NULL cells are omitted from `values` (sparse payload); set ones survive."""
     response = await client.get(

@@ -109,9 +109,9 @@
     box-shadow: none !important;
 }
 
-/* DatePicker (date cells): the calendar popover is anchored explicitly to the
-   editor wrapper via triggerRef (see DateEditor), so only the visible field is
-   hidden — the floating calendar opens beside the cell. */
+/* DatePicker (date cells): the visible DateField fills the cell so the
+   operator can type the date segment by segment; the calendar popover is
+   anchored explicitly to the editor wrapper via triggerRef (see DateEditor). */
 .grid-autocomplete-editor [data-slot="date-picker"] {
     position: absolute !important;
     inset: 0 !important;
@@ -122,8 +122,8 @@
     box-shadow: none !important;
 }
 .grid-autocomplete-editor [data-slot="date-picker-trigger"] {
-    opacity: 0 !important;
-    pointer-events: none !important;
+    opacity: 1 !important;
+    pointer-events: auto !important;
 }
 .data-grid revogr-edit:has(.grid-autocomplete-editor),
 .renovation-grid revogr-edit:has(.grid-autocomplete-editor) {
