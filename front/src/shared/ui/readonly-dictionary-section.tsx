@@ -11,6 +11,7 @@ import { buildGridResetState } from "@/shared/grid/grid-reset-state";
 import type { GridViewStats } from "@/shared/grid/grid-types";
 import { useGridColumnFilters } from "@/shared/grid/use-grid-column-filters";
 import { useScopedAsyncData } from "@/shared/hooks/use-scoped-async-data";
+import type { ColumnFilter } from "@/shared/ui/column-filter-facets";
 import { GridErrorBoundary } from "@/shared/ui/grid-error-boundary";
 import { GridLoadingSkeleton } from "@/shared/ui/grid-loading-skeleton";
 import { toGridRow, type ClipboardActions } from "@/shared/ui/text-helpers";
@@ -72,6 +73,8 @@ export type ReadonlyDictionarySectionProps<Row extends ReadonlyDictionaryRow> = 
     /** Plugins registered only while merge ranges are non-empty (logistics). */
     mergePlugins?: GridPlugin[] | undefined;
     treeConfig?: TreeConfig | undefined;
+    /** Initial client-side header filter used only when nothing is remembered. */
+    defaultFilters?: Record<string, ColumnFilter> | undefined;
     /**
      * Build merge ranges over the loaded rows, e.g. the logistics grouped
      * tables. Rebuilt only when the rows, filters or sorting actually change.
@@ -114,6 +117,7 @@ export function ReadonlyDictionarySection<Row extends ReadonlyDictionaryRow>({
     plugins,
     mergePlugins,
     treeConfig,
+    defaultFilters,
     buildCellMerge,
     onSortingChange,
     onGridStatsChange,
@@ -126,7 +130,11 @@ export function ReadonlyDictionarySection<Row extends ReadonlyDictionaryRow>({
 }: ReadonlyDictionarySectionProps<Row>) {
     const gridRef = useRef<DataGridHandle>(null);
     const [sortingActive, setSortingActive] = useState(false);
-    const { filters, setFilters, clearFilters } = useGridColumnFilters(projectKey, section);
+    const { filters, setFilters, clearFilters } = useGridColumnFilters(
+        projectKey,
+        section,
+        defaultFilters,
+    );
     const { data, error, loading, loadedScope } = useScopedAsyncData(section, load, [
         load,
         section,

@@ -261,10 +261,12 @@ async def test_logistics_nomenclature_matches_mappings(client: AsyncClient) -> N
     assert all({"id", "itemType", "code", "name", "parentId"} <= row.keys() for row in body["rows"])
     soda = next(row for row in body["rows"] if row["name"] == "Сода кальцинированная")
     assert (soda["itemType"], soda["isHazardous"], soda["tariffNomenclature"]) == ("Группа", True, "2113")
-    product = next(row for row in body["rows"] if row["itemType"] == "Продукт")
-    # The flags belong to groups only: a product's hazard cell is null (an
-    # empty cell in the grid, not an unchecked checkbox), its code is empty.
-    assert (product["isHazardous"], product["tariffNomenclature"]) == (None, "")
+    # «Опасный» belongs to the group and is projected onto its products;
+    # «ЕТСНГ» stays group-only, so every product carries an empty string.
+    ammonia = next(row for row in body["rows"] if row["name"] == "Аммиак, т")
+    soda_product = next(row for row in body["rows"] if row["name"] == "Сода кальцинированная, т")
+    assert (ammonia["isHazardous"], ammonia["tariffNomenclature"]) == (False, "")
+    assert (soda_product["isHazardous"], soda_product["tariffNomenclature"]) == (True, "")
 
 
 async def test_regions_are_grouped_by_district_and_hide_deleted_subjects(client: AsyncClient) -> None:

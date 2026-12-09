@@ -223,7 +223,6 @@ export const DESCRIPTORS: Partial<Record<SectionId, ColumnDescriptor[]>> = {
         fixed("name", "Наименование", 300),
         fixed("code", "Код", 120),
         fixed("routepointTypeName", "Тип пункта", 160),
-        fixed("transportTypeName", "Тип ТС", 180),
         fixed("countryName", "Страна", 180),
         fixed("regionName", "Регион (для РФ)", 220),
         fixed("city", "Город", 180),
