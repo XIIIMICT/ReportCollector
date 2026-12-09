@@ -297,7 +297,8 @@ value to a product group, unit of measure and organization over a date period.
   plus a warning banner, while an existing EMPTY table stays empty
   (`external`, no rows). `back/dicts.sql` documents the expected shape;
   `just seed-dev-dict` creates `product_groups`/`products`/`uom` alongside the logistics
-  tables in dev/CI only. `dict.product_groups` also carries a `code`; the UI
+  tables in dev/CI only and adds newer columns (including `uom.parent_id`/
+  `conv_coeff`) to an existing local fixture; it never drops or deletes rows. `dict.product_groups` also carries a `code`; the UI
   calls the tab «Номенклатура», shows columns «Тип»/«Код»/«Наименование»/«Единица измерения», and
   labels a group as «Наименование (код)» in the mapping grid and its picker;
   `is_hazardous`/`tariff_nomenclature char(6)` on the same row feed the logistics rates'
