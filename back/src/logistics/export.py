@@ -35,7 +35,7 @@ SECTION_SHEET_NAMES: dict[str, str] = {
     "logisticsCountries": "Страны",
     "logisticsRegions": "Субъекты РФ",
     "logisticsRoutePoints": "Пункты отправки/доставки",
-    "logisticsTransportTypes": "Типы ТС и ПС",
+    "logisticsTransportTypes": "Типы транспорта и подвижного состава",
     "logisticsOrgs": "Активы",
     "logisticsUsers": "Пользователи",
 }
@@ -159,7 +159,7 @@ ALLOWED_KEYS: dict[str, frozenset[str]] = {
 
 
 # The grid merges the grouping column over its run: «Страны» group by market,
-# «Типы ТС» by the transport type, «Субъекты РФ» merge BOTH district columns
+# «Тип транспорта» by the transport type, «Субъекты РФ» merge BOTH district columns
 # over consecutive subjects (CellMergePlugin). The export mirrors it — only
 # when those columns are actually exported.
 DATA_MERGE_KEYS: dict[str, tuple[str, ...]] = {

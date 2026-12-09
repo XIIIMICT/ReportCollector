@@ -567,7 +567,7 @@ test("logistics dictionaries show nomenclature, the country card and «Ветк�
     // The RF-subject tab follows «Страны»; the old transport tab label is gone.
     expect(tabs.indexOf("Субъекты РФ")).toBeGreaterThan(tabs.indexOf("Страны"));
     expect(tabs).toContain("Пункты отправки/доставки");
-    expect(tabs).toContain("Типы ТС и ПС");
+    expect(tabs).toContain("Типы транспорта и подвижного состава");
     expect(tabs).not.toContain("Типы ТС и перевозки");
 
     await page.getByRole("tab", { name: "Субъекты РФ", exact: true }).click();

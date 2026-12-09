@@ -177,7 +177,7 @@ const LOGISTICS_TABS: readonly LogisticsTab[] = [
     {
         id: "logisticsTransportTypes",
         section: "logisticsTransportTypes",
-        label: "Типы ТС и ПС",
+        label: "Типы транспорта и подвижного состава",
         reportMonth: null,
         load: getLogisticsTransportTypes,
     },

@@ -177,7 +177,7 @@ export function logisticsRateDescriptors(
         },
         {
             key: "transportTypeId",
-            label: "Тип транспортного средства",
+            label: "Тип транспорта",
             width: 230,
             kind: "select",
             options: options.transportTypes,

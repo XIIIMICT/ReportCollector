@@ -27,7 +27,7 @@ export const SECTION_LABELS: Record<StaticSectionId, string> & Partial<Record<Se
         logisticsCountries: "Страны",
         logisticsRegions: "Субъекты РФ",
         logisticsRoutePoints: "Пункты отправки/доставки",
-        logisticsTransportTypes: "Типы ТС и ПС",
+        logisticsTransportTypes: "Типы транспорта и подвижного состава",
         logisticsOrgs: "Активы",
         logisticsUsers: "Пользователи",
         logisticsRates: "Ставки",

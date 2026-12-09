@@ -301,7 +301,7 @@ async def test_transport_type_export_merges_the_grouping_column(client: AsyncCli
         {
             "section": "logisticsTransportTypes",
             "columns": [
-                {"key": "transportType", "headerPath": ["Тип перевозки"], "width": 20},
+                {"key": "transportType", "headerPath": ["Тип транспорта"], "width": 20},
                 {"key": "vehicleType", "headerPath": ["Тип ТС"], "width": 20},
             ],
         },
