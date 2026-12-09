@@ -218,7 +218,10 @@ async def read_transport_types(
         seen.add(key)
         result.append(
             LogisticsTransportRowRead(
-                id=str(row.vehicle_id) if row.vehicle_id is not None else f"{row.transport_id}:",
+                # One vehicle card can be mapped to several transport types. An
+                # id made from the VEHICLE alone then repeats across rows, and the
+                # export rejects it as a duplicate row id. The pair is unique.
+                id=(f"{row.transport_id}:{row.vehicle_id}" if row.vehicle_id is not None else f"{row.transport_id}:"),
                 transportTypeId=str(row.transport_id),
                 transportType=transport_type,
                 vehicleTypeId=str(row.vehicle_id) if row.vehicle_id is not None else None,

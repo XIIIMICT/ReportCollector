@@ -208,7 +208,14 @@ export function logisticsRateDescriptors(
         rateCalculated("deviationUsd", "дол. без НДС", 140, ["Отклонение к предыдущему месяцу"]),
         rateCalculated("deviationPercent", "%", 100, ["Отклонение к предыдущему месяцу"]),
     ];
+    // The route is global and immutable on SAVED rows, but the trailing add-row
+    // is exactly where the route half is authored. `readOnly` would also lock
+    // that draft (the server already refuses edits to saved route cells), so use
+    // the grid's «creation fields only» flag instead: editable in the add-row,
+    // read-only everywhere else.
     return descriptors.map((descriptor) =>
-        ROUTE_FIELD_KEYS.has(descriptor.key) ? { ...descriptor, readOnly: true } : descriptor,
+        ROUTE_FIELD_KEYS.has(descriptor.key)
+            ? { ...descriptor, placeholderOnly: true }
+            : descriptor,
     );
 }

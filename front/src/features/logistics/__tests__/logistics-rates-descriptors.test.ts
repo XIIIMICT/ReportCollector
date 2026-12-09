@@ -58,6 +58,34 @@ describe("logisticsRateDescriptors", () => {
         ).toEqual(["point-b"]);
     });
 
+    it("lets the add-row author the route but locks it on saved rows", () => {
+        const columns = descriptors();
+        const routeKeys = [
+            "assetId",
+            "productGroupId",
+            "countryFromId",
+            "originPointId",
+            "countryToId",
+            "destinationPointId",
+            "transportTypeId",
+            "vehicleTypeId",
+            "loadingTons",
+            "priceKind",
+        ];
+        for (const key of routeKeys) {
+            const column = columns.find((candidate) => candidate.key === key);
+            expect(column, key).toBeDefined();
+            expect(column?.placeholderOnly, key).toBe(true);
+            // A blanket readOnly also locks the trailing add-row, so no rate
+            // can ever be created — that was the regression.
+            expect(column?.readOnly, key).toBeUndefined();
+        }
+        // Derived reference cells stay fixed on every row, add-row included.
+        for (const key of ["dangerous", "etsng", "direction"]) {
+            expect(columns.find((candidate) => candidate.key === key)?.fixed, key).toBe(true);
+        }
+    });
+
     it("derives «Опасный» and «ЕТСНГ» and drops the retired hazard-class column", () => {
         const keys = descriptors().map((column) => column.key);
         expect(keys).toContain("dangerous");

@@ -130,6 +130,16 @@
     background: transparent !important;
     border-color: transparent !important;
 }
+/* The calendar popover holds a typed DateField under the day grid. Its react-aria
+   portal wrapper has inline `display: contents`, which makes the hit test skip
+   the subtree and dismiss the editor instead of reaching the field. */
+body > div:has(> .grid-date-editor__popover) {
+    display: block !important;
+}
+.grid-date-editor__popover-field {
+    padding-top: 0.5rem;
+    border-top: 1px solid var(--border);
+}
 
 /* The users' email cell editor is a plain Input with a suggestions popover
    underneath it. Strip the ComboBox's field chrome (border, shadow, padding,

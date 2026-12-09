@@ -340,11 +340,12 @@ async def test_transport_types_are_grouped_and_sorted(client: AsyncClient, db_se
             "vehicle_type_id uuid NOT NULL, deleted_at timestamptz NULL)"
         )
     )
-    road, auto, sea, archived = uuid4(), uuid4(), uuid4(), uuid4()
+    road, auto, sea, air, archived = uuid4(), uuid4(), uuid4(), uuid4(), uuid4()
     for transport_id, shortname, deleted_at in (
         (road, "Железнодорожный", None),
         (auto, "Автомобильный", None),
         (sea, "Морской", None),
+        (air, "Воздушный", None),
         (archived, "Архивный", ARCHIVED_AT),
     ):
         await db_session.execute(
@@ -387,6 +388,9 @@ async def test_transport_types_are_grouped_and_sorted(client: AsyncClient, db_se
         (auto, gondola, ARCHIVED_AT),
         (auto, deleted_vehicle, None),
         (archived, tent, None),
+        # The same vehicle card is valid for two transport types. The rendered
+        # row ids must still be unique or «visible rows» export is refused.
+        (sea, tent, None),
     ):
         await db_session.execute(
             text(
@@ -406,14 +410,30 @@ async def test_transport_types_are_grouped_and_sorted(client: AsyncClient, db_se
     assert body["source"] == "external"
     assert [(row["transportType"], row["vehicleType"]) for row in body["rows"]] == [
         ("Автомобильный", "Тент"),
+        # A type with no mappings keeps one row with an empty vehicle cell.
+        ("Воздушный", ""),
         ("Железнодорожный", "Полувагон"),
         ("Железнодорожный", "Цистерна"),
-        # A type without mappings keeps its row, with an empty vehicle type.
-        ("Морской", ""),
+        ("Морской", "Тент"),
     ]
     # Consecutive rows of one type share the id the grid merges on.
-    assert body["rows"][1]["transportTypeId"] == body["rows"][2]["transportTypeId"]
-    assert body["rows"][0]["transportTypeId"] != body["rows"][1]["transportTypeId"]
+    assert body["rows"][2]["transportTypeId"] == body["rows"][3]["transportTypeId"]
+    assert body["rows"][0]["transportTypeId"] != body["rows"][2]["transportTypeId"]
+    # «Тент» belongs to both a road and a sea type: id from the vehicle alone
+    # would repeat and the export would reject the row list as duplicated.
+    ids = [row["id"] for row in body["rows"]]
+    assert len(set(ids)) == len(ids)
+    exported = await client.post(
+        "/api/logistics/export",
+        headers=ADMIN_HEADERS,
+        json={
+            "section": "logisticsTransportTypes",
+            "columns": [{"key": "transportType", "headerPath": ["Тип транспорта"], "width": 20}],
+            "rowIds": ids,
+            "fileName": "transport-types.xlsx",
+        },
+    )
+    assert exported.status_code == 200, exported.text
 
 
 async def test_orgs_read_all_prefixes(client: AsyncClient, db_session, monkeypatch) -> None:
