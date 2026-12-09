@@ -11,6 +11,7 @@ from src.auth.emails import normalize_email
 from src.auth.models import Project, ProjectRole, User, UserRole
 from src.collab.journal import AppliedCell
 from src.collab.locking import project_write
+from src.common.user_ordering import user_order_columns
 
 from .constants import MAPPINGS_PROJECT_KEY
 from .errors import MappingsNotFoundError, MappingsValidationError
@@ -63,7 +64,7 @@ async def read_mapping_users(
         select(User, UserRole)
         .join(UserRole, col(UserRole.user_id) == col(User.id))
         .where(col(UserRole.project_id) == project_id, col(User.is_deleted).is_(False))
-        .order_by(col(UserRole.is_active).desc(), func.coalesce(User.name, User.email))
+        .order_by(*user_order_columns(User.name, User.email, User.id))
     )
     if row_ids is not None:
         query = query.where(col(User.id).in_(row_ids))

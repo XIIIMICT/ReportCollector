@@ -216,6 +216,42 @@ async def test_countries_read_shortnames_and_market(client: AsyncClient, db_sess
     )
 
 
+async def test_nullable_group_flags_do_not_break_the_dictionaries(client: AsyncClient, db_session, monkeypatch) -> None:
+    """The corporate columns are nullable; every reader must normalize NULL."""
+    schema = _use_absent_schema(monkeypatch)
+    monkeypatch.setattr("src.mappings.dictionaries.MAPPINGS_SOURCE_SCHEMA", schema)
+    await _create_schema(db_session, schema)
+    await db_session.execute(
+        text(
+            f'CREATE TABLE "{schema}".product_groups '
+            "(id uuid PRIMARY KEY, code text NOT NULL, name text NOT NULL, "
+            "is_hazardous boolean NULL, tariff_nomenclature char(6) NULL, parent_id uuid NULL, "
+            "created_at timestamptz NULL, updated_at timestamptz NULL, deleted_at timestamptz NULL)"
+        )
+    )
+    await db_session.execute(
+        text(
+            f'INSERT INTO "{schema}".product_groups (id, code, name, is_hazardous, tariff_nomenclature) '
+            "VALUES ('00000000-0000-0000-0000-000000000501', '001', 'Аммиак', NULL, NULL)"
+        )
+    )
+    for path in (
+        "/api/logistics/dictionaries/product-groups",
+        "/api/logistics/dictionaries/nomenclature",
+        "/api/mappings/dictionaries/product-groups",
+        "/api/mappings/dictionaries/nomenclature",
+    ):
+        response = await client.get(path, headers=ADMIN_HEADERS)
+        assert response.status_code == 200, (path, response.text)
+        rows = response.json()["rows"]
+        group = next(row for row in rows if row.get("code") == "001" and row.get("name") == "Аммиак")
+        # The flat group options feed the rates reference, where an unset flag
+        # means «не опасный»; the nomenclature TREE keeps NULL so its boolean
+        # cell is empty instead of showing an unchecked checkbox.
+        assert group["isHazardous"] is (None if path.endswith("/nomenclature") else False)
+        assert group["tariffNomenclature"] == ""
+
+
 async def test_logistics_nomenclature_matches_mappings(client: AsyncClient) -> None:
     """The new tab reads the same corporate dict tree as «Мэппинги»."""
     response = await client.get("/api/logistics/dictionaries/nomenclature", headers=ADMIN_HEADERS)
@@ -223,6 +259,12 @@ async def test_logistics_nomenclature_matches_mappings(client: AsyncClient) -> N
     body = response.json()
     assert body.keys() >= {"source", "rows"}
     assert all({"id", "itemType", "code", "name", "parentId"} <= row.keys() for row in body["rows"])
+    soda = next(row for row in body["rows"] if row["name"] == "Сода кальцинированная")
+    assert (soda["itemType"], soda["isHazardous"], soda["tariffNomenclature"]) == ("Группа", True, "2113")
+    product = next(row for row in body["rows"] if row["itemType"] == "Продукт")
+    # The flags belong to groups only: a product's hazard cell is null (an
+    # empty cell in the grid, not an unchecked checkbox), its code is empty.
+    assert (product["isHazardous"], product["tariffNomenclature"]) == (None, "")
 
 
 async def test_regions_are_grouped_by_district_and_hide_deleted_subjects(client: AsyncClient) -> None:

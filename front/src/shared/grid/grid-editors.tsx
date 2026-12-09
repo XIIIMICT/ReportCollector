@@ -1,9 +1,10 @@
 import { Calendar, ComboBox, DatePicker, Input, ListBox } from "@heroui/react";
 import { CalendarDate, parseDate } from "@internationalized/date";
 import type { EditorType } from "@revolist/react-datagrid";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { suggestProjectUsers, type UserSuggestion } from "@/shared/api/user-suggestions";
+import { isValidEmail } from "@/shared/email";
 import { SmartSelect } from "@/shared/ui/smart-select";
 
 type SelectOption = {
@@ -121,6 +122,10 @@ export function MultiAssetEditor({ column, save, close }: EditorType) {
  * together, because `save` carries only one cell's value. In both cases creation
  * is triggered by the owner's placeholder commit.
  */
+const USER_SUGGEST_PAGE_SIZE = 20;
+const optionLabel = (option: UserSuggestion) =>
+    option.fullname ? `${option.fullname} (${option.email})` : option.email;
+
 export function UserEmailEditor({ column, save, close }: EditorType) {
     const projectKey = String((column.column as { projectKey?: string }).projectKey ?? "");
     const onUserPicked = (
@@ -130,9 +135,17 @@ export function UserEmailEditor({ column, save, close }: EditorType) {
     ).onUserPicked;
     const initial = String(column.value ?? column.model[String(column.prop)] ?? "");
     const [inputValue, setInputValue] = useState(initial);
+    // BOTH aspects are controlled. With only `inputValue` controlled, react-aria
+    // resets the input to the option's textValue («ФИО (email)») after a pick and
+    // fires a second onInputChange, which overwrote the address with the label.
+    const [selectedKey, setSelectedKey] = useState<string | null>(null);
     const [options, setOptions] = useState<UserSuggestion[]>([]);
     const [loading, setLoading] = useState(false);
+    const [loadingMore, setLoadingMore] = useState(false);
+    const hasMoreRef = useRef(false);
+    const loadingMoreRef = useRef(false);
     const chosenEmailRef = useRef<string | null>(null);
+    const chosenLabelRef = useRef<string | null>(null);
 
     useEffect(() => {
         if (!projectKey) return;
@@ -141,11 +154,19 @@ export function UserEmailEditor({ column, save, close }: EditorType) {
             void (async () => {
                 setLoading(true);
                 try {
-                    setOptions(
-                        await suggestProjectUsers(projectKey, inputValue, controller.signal),
+                    const page = await suggestProjectUsers(
+                        projectKey,
+                        inputValue,
+                        controller.signal,
                     );
+                    if (controller.signal.aborted) return;
+                    setOptions(page);
+                    hasMoreRef.current = page.length >= USER_SUGGEST_PAGE_SIZE;
                 } catch {
-                    if (!controller.signal.aborted) setOptions([]);
+                    if (!controller.signal.aborted) {
+                        setOptions([]);
+                        hasMoreRef.current = false;
+                    }
                 } finally {
                     if (!controller.signal.aborted) setLoading(false);
                 }
@@ -157,6 +178,46 @@ export function UserEmailEditor({ column, save, close }: EditorType) {
         };
     }, [projectKey, inputValue]);
 
+    const loadMore = useCallback(async () => {
+        if (!projectKey || !hasMoreRef.current || loadingMoreRef.current) return;
+        loadingMoreRef.current = true;
+        setLoadingMore(true);
+        try {
+            const page = await suggestProjectUsers(
+                projectKey,
+                inputValue,
+                undefined,
+                options.length,
+                USER_SUGGEST_PAGE_SIZE,
+            );
+            hasMoreRef.current = page.length >= USER_SUGGEST_PAGE_SIZE;
+            setOptions((current) => {
+                const seen = new Set(current.map((option) => option.email));
+                return [...current, ...page.filter((option) => !seen.has(option.email))];
+            });
+        } catch {
+            hasMoreRef.current = false;
+        } finally {
+            loadingMoreRef.current = false;
+            setLoadingMore(false);
+        }
+    }, [inputValue, options.length, projectKey]);
+
+    function commitCustom(next: string) {
+        if (onUserPicked) {
+            onUserPicked({
+                email: next,
+                // A previously picked suggestion's name must not leak into a
+                // now-custom address.
+                fullname: "",
+                emailCustom: true,
+                fullnameLocked: false,
+            });
+        } else {
+            save(next);
+        }
+    }
+
     return (
         <EditorShell close={close}>
             <ComboBox
@@ -167,40 +228,44 @@ export function UserEmailEditor({ column, save, close }: EditorType) {
                 allowsEmptyCollection
                 menuTrigger="focus"
                 inputValue={inputValue}
+                selectedKey={selectedKey}
                 onInputChange={(next) => {
-                    setInputValue(next);
-                    // Typing a custom email is ONE atomic draft patch: address
-                    // + the flags that keep ФИО optional/editable. Doing it in a
-                    // single patch (instead of `save` + a second patch) avoids
-                    // two concurrent commits racing into two creations.
-                    if (next !== chosenEmailRef.current) {
-                        chosenEmailRef.current = null;
-                        if (onUserPicked) {
-                            onUserPicked({
-                                email: next,
-                                // A previously picked suggestion's name must not
-                                // leak into a now-custom address.
-                                fullname: "",
-                                emailCustom: true,
-                                fullnameLocked: false,
-                            });
-                        } else {
-                            save(next);
-                        }
+                    // Defensive: even with a controlled selection, a library
+                    // reset to the option's label is not typing.
+                    if (next === chosenEmailRef.current || next === chosenLabelRef.current) {
+                        return;
                     }
+                    setInputValue(next);
+                    setSelectedKey(null);
+                    chosenEmailRef.current = null;
+                    chosenLabelRef.current = null;
+                    // Typing a custom email is ONE atomic draft patch: address
+                    // + the flags that keep ФИО optional/editable.
+                    commitCustom(next);
                 }}
                 onSelectionChange={(key) => {
-                    if (key === null) return;
+                    if (key === null) {
+                        setSelectedKey(null);
+                        return;
+                    }
                     const picked = options.find((option) => option.email === String(key));
                     if (!picked) return;
+                    const fullname = picked.fullname.trim();
                     chosenEmailRef.current = picked.email;
+                    chosenLabelRef.current = optionLabel(picked);
+                    setSelectedKey(picked.email);
                     setInputValue(picked.email);
                     onUserPicked?.({
                         email: picked.email,
-                        fullname: picked.fullname,
-                        fullnameLocked: true,
-                        emailCustom: false,
+                        fullname,
+                        // A suggestion without a name is still selectable: treat
+                        // it as a custom address so validation does not drop it.
+                        fullnameLocked: fullname !== "",
+                        emailCustom: fullname === "",
                     });
+                    // A pick has committed: close the editor (the create follows
+                    // in the section's placeholder commit).
+                    close();
                 }}
                 className="grid-user-editor"
             >
@@ -209,10 +274,34 @@ export function UserEmailEditor({ column, save, close }: EditorType) {
                         aria-label={String(column.column.name ?? "Email")}
                         placeholder="Email или ФИО"
                         className="grid-user-editor__input"
+                        onPaste={(event) => {
+                            // Excel copy/paste arrives as one input change. The
+                            // patch creates the user; close the picker too.
+                            const pasted = event.clipboardData.getData("text").trim();
+                            const input = event.currentTarget as HTMLInputElement;
+                            const start = input.selectionStart ?? inputValue.length;
+                            const end = input.selectionEnd ?? inputValue.length;
+                            const next =
+                                `${inputValue.slice(0, start)}${pasted}${inputValue.slice(end)}`.trim();
+                            if (isValidEmail(next)) window.setTimeout(() => close(), 0);
+                        }}
                     />
                     <ComboBox.Trigger className="grid-user-editor__trigger" />
                 </ComboBox.InputGroup>
-                <ComboBox.Popover className="grid-user-editor__popover">
+                <ComboBox.Popover
+                    className="grid-user-editor__popover"
+                    // The popover is portaled outside the grid. Without this,
+                    // RevoGrid clears focus on the outside mousedown and tears
+                    // the editor down before the option's click can land.
+                    onMouseDown={(event) => event.preventDefault()}
+                    onPointerDown={(event) => event.stopPropagation()}
+                    onScroll={(event) => {
+                        const element = event.currentTarget;
+                        if (element.scrollTop + element.clientHeight >= element.scrollHeight - 24) {
+                            void loadMore();
+                        }
+                    }}
+                >
                     <ListBox
                         renderEmptyState={() => (
                             <div className="text-muted p-3 text-sm">
@@ -224,18 +313,13 @@ export function UserEmailEditor({ column, save, close }: EditorType) {
                             <ListBox.Item
                                 key={option.email}
                                 id={option.email}
-                                textValue={
-                                    option.fullname
-                                        ? `${option.fullname} (${option.email})`
-                                        : option.email
-                                }
+                                textValue={optionLabel(option)}
                             >
-                                {option.fullname
-                                    ? `${option.fullname} (${option.email})`
-                                    : option.email}
+                                {optionLabel(option)}
                             </ListBox.Item>
                         ))}
                     </ListBox>
+                    {loadingMore ? <div className="text-muted p-3 text-sm">Загрузка…</div> : null}
                 </ComboBox.Popover>
             </ComboBox>
         </EditorShell>

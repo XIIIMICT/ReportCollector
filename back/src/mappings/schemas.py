@@ -51,6 +51,13 @@ class MappingsNomenclatureRowRead(DictServiceFields):
     name: str
     parentId: str | None = None
     uom: str | None = None
+    # Group-only flags: the rates grid derives «Опасный»/«ЕТСНГ» from the
+    # chosen group, and the «Номенклатура» tab shows them next to the group.
+    # The tree passes NULL straight through — an unset corporate flag on a
+    # group AND every product row render as a genuinely empty cell (no
+    # unchecked checkbox), exactly like the plan's nullable «Наличие МТР».
+    isHazardous: bool | None = None
+    tariffNomenclature: str = ""
 
 
 class MappingsProductRowRead(DictServiceFields):

@@ -829,8 +829,9 @@ export function LogisticsRatesSection({
                 current.pprRateRub,
                 current.deliveryRateRub,
             ];
+            // An incomplete draft simply stays in the grid: warning on every
+            // numeric keystroke was noise, the empty cells speak for themselves.
             if (requiredNumbers.some((value) => value === null || !Number.isFinite(value))) {
-                toast.warning("Введите загрузку и все три ставки — рубли или доллары");
                 return false;
             }
             const priceKind = current.priceKind;

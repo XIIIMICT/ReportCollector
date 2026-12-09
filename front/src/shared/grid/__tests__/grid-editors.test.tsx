@@ -5,12 +5,20 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 
 import { ReferenceEditor, SelectEditor, UserEmailEditor } from "../grid-editors";
 
-mock.module("@/shared/api/user-suggestions", () => ({
-    suggestProjectUsers: async () => [
-        { id: "1", email: "ivanov@test.local", fullname: "Иванов Иван" },
-        { id: "2", email: "petrov@test.local", fullname: "Петров Пётр" },
-    ],
-}));
+const suggestionPool = [
+    { id: "1", email: "ivanov@test.local", fullname: "Иванов Иван" },
+    { id: "2", email: "petrov@test.local", fullname: "Петров Пётр" },
+    ...Array.from({ length: 23 }, (_, index) => ({
+        id: `more-${index}`,
+        email: `more${index}@test.local`,
+        fullname: `Сотрудник ${index}`,
+    })),
+];
+const suggestMock = mock(
+    async (_project: string, _query: string, _signal?: AbortSignal, offset = 0, _limit = 20) =>
+        suggestionPool.slice(offset, offset + 20),
+);
+mock.module("@/shared/api/user-suggestions", () => ({ suggestProjectUsers: suggestMock }));
 
 afterEach(cleanup);
 
@@ -243,6 +251,46 @@ test("user editor opens a focused plain input with its suggestions popover", asy
     expect(suggestion).toBeTruthy();
 });
 
+test("picking a user fills the bare email and never patches the display label", async () => {
+    const patches: Record<string, unknown>[] = [];
+    render(
+        <UserEmailEditor
+            column={
+                {
+                    prop: "email",
+                    model: { email: "" },
+                    column: {
+                        name: "Email",
+                        projectKey: "raw",
+                        onUserPicked: (patch: Record<string, unknown>) => patches.push(patch),
+                    },
+                } as unknown as EditorType["column"]
+            }
+            save={() => {}}
+            close={() => {}}
+        />,
+    );
+    const input = (await screen.findByPlaceholderText("Email или ФИО")) as HTMLInputElement;
+    const suggestion = await screen.findByRole("option", {
+        name: "Иванов Иван (ivanov@test.local)",
+    });
+    fireEvent.pointerDown(suggestion);
+    fireEvent.pointerUp(suggestion);
+    fireEvent.click(suggestion);
+    // react-aria resets the controlled input to the option's textValue after
+    // the pick. That reset must be ignored: one picked-user patch, bare email.
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    expect(patches).toEqual([
+        {
+            email: "ivanov@test.local",
+            fullname: "Иванов Иван",
+            fullnameLocked: true,
+            emailCustom: false,
+        },
+    ]);
+    expect(input.value).toBe("ivanov@test.local");
+});
+
 test("user editor keeps the popover open while the async option list is empty", async () => {
     render(
         <UserEmailEditor
@@ -257,7 +305,35 @@ test("user editor keeps the popover open while the async option list is empty", 
             close={() => {}}
         />,
     );
-    // No project key → no suggestions are ever fetched. The popover must still
+    // No project key → no suggestions are fetched. The popover must still
     // open (allowsEmptyCollection) and explain why the list is empty.
     expect(await screen.findByText("Пользователи не найдены")).toBeTruthy();
+});
+
+test("scrolling the picker loads the next page instead of capping at 20 users", async () => {
+    render(
+        <UserEmailEditor
+            column={
+                {
+                    prop: "email",
+                    model: { email: "" },
+                    column: { name: "Email", projectKey: "raw", onUserPicked: () => {} },
+                } as unknown as EditorType["column"]
+            }
+            save={() => {}}
+            close={() => {}}
+        />,
+    );
+    await screen.findByRole("option", { name: "Иванов Иван (ivanov@test.local)" });
+    expect(document.querySelectorAll(".list-box-item").length).toBe(20);
+    const popover = document.querySelector(".grid-user-editor__popover") as HTMLElement;
+    expect(popover).toBeTruthy();
+    Object.defineProperty(popover, "scrollHeight", { value: 1000, configurable: true });
+    Object.defineProperty(popover, "clientHeight", { value: 100, configurable: true });
+    popover.scrollTop = 900;
+    fireEvent.scroll(popover);
+    await waitFor(() => expect(suggestMock).toHaveBeenCalledWith("raw", "", undefined, 20, 20));
+    expect(
+        await screen.findByRole("option", { name: "Сотрудник 4 (more4@test.local)" }),
+    ).toBeTruthy();
 });

@@ -5,7 +5,6 @@ from typing import cast
 from uuid import UUID
 
 from pydantic import BaseModel
-from sqlalchemy import func
 from sqlalchemy.orm.attributes import InstrumentedAttribute
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -13,6 +12,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from src.auth.models import Project, User
 from src.common.export import safe_sheet_name
 from src.common.query_exports import QueryExportSpec, TableSource
+from src.common.user_ordering import user_order_columns
 
 from .assets import read_renovation_asset_rows
 from .catalogs import plan_field_for_catalog, read_renovation_catalog_rows
@@ -36,7 +36,7 @@ async def resolve_export_source(session: AsyncSession, spec: QueryExportSpec) ->
             .join(RUserRole, col(RUserRole.user_id) == col(User.id))
             .join(Project, col(Project.id) == col(RUserRole.project_id))
             .where(col(Project.key) == RENOVATION_PROJECT_KEY, col(User.is_deleted).is_(False))
-            .order_by(col(RUserRole.is_active).desc(), func.coalesce(col(User.name), ""), col(User.id))
+            .order_by(*user_order_columns(User.name, User.email, User.id))
         )
     else:
         ids = (

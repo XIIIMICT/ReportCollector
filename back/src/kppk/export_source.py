@@ -11,6 +11,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from src.auth.models import Project, User, UserRole
 from src.common.export import safe_sheet_name, validate_columns_allowed, validate_export_shape
 from src.common.query_exports import QueryExportSpec, TableSource
+from src.common.user_ordering import user_order_columns
 from src.kppk.constants import KPPK_PROJECT_KEY, market_order_sql
 from src.kppk.core import KppkNotFoundError
 from src.kppk.dictionaries import read_org_names, read_org_rows, read_product_position_rows, read_raw_rows
@@ -70,7 +71,7 @@ async def resolve_export_source(session: AsyncSession, spec: QueryExportSpec) ->
                 .join(UserRole, col(UserRole.user_id) == col(User.id))
                 .join(Project, col(Project.id) == col(UserRole.project_id))
                 .where(col(Project.key) == KPPK_PROJECT_KEY, col(User.is_deleted).is_(False))
-                .order_by(func.coalesce(User.name, User.email), col(User.id))
+                .order_by(*user_order_columns(User.name, User.email, User.id))
             )
 
         async def load(row_ids: list[UUID]) -> Sequence[BaseModel]:

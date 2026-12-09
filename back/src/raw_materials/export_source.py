@@ -13,6 +13,7 @@ from src.auth.constants import RAW_MATERIALS_PROJECT_KEY
 from src.auth.models import Project, User, UserRole
 from src.common.export import safe_sheet_name
 from src.common.query_exports import QueryExportSpec, TableSource
+from src.common.user_ordering import user_order_columns
 
 from .dictionaries import read_asset_rows, read_delivery_basis_rows, read_raw_material_rows
 from .export import CALCULATED_OPERANDS, REFERENCE_LISTS, SECTION_SHEET_NAMES
@@ -91,7 +92,7 @@ async def resolve_export_source(session: AsyncSession, spec: QueryExportSpec) ->
             .join(UserRole, col(UserRole.user_id) == col(User.id))
             .join(Project, col(Project.id) == col(UserRole.project_id))
             .where(col(Project.key) == RAW_MATERIALS_PROJECT_KEY, col(User.is_deleted).is_(False))
-            .order_by(col(UserRole.is_active).desc(), func.coalesce(col(User.name), ""), col(User.id))
+            .order_by(*user_order_columns(User.name, User.email, User.id))
         )
     spec.request = request.model_dump(mode="json")  # pin the resolved month before enqueue
 

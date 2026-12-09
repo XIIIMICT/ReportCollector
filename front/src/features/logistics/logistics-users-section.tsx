@@ -95,6 +95,14 @@ function placeholderPayload(draft: UserDraft): LogisticsUserCreatePayload | null
     };
 }
 
+/** The signed-in admin never edits or deletes their own membership. */
+function isSelfRow(row: GridRow | undefined, currentUserEmail: string | undefined): boolean {
+    return (
+        currentUserEmail !== undefined &&
+        String(row?.email ?? "").toLowerCase() === currentUserEmail.toLowerCase()
+    );
+}
+
 /** The grants travel as a journal value (`{ids, names}`); the cell shows names. */
 function assetNamesOf(value: unknown): string[] {
     if (Array.isArray(value)) return value.map(String);
@@ -116,6 +124,7 @@ function assetNamesOf(value: unknown): string[] {
  * room, leases, presence) and every edit is journaled for undo/redo.
  */
 export function LogisticsUsersSection({
+    currentUserEmail,
     keycloakEnabled,
     headerPinned,
     showServiceColumns,
@@ -132,6 +141,8 @@ export function LogisticsUsersSection({
     onUndoStateChange,
     onRoomChange,
 }: {
+    /** The signed-in admin's email; their own row is view-only. */
+    currentUserEmail: string | undefined;
     keycloakEnabled: boolean;
     headerPinned: boolean;
     showServiceColumns: boolean;
@@ -282,6 +293,11 @@ export function LogisticsUsersSection({
             gridRow.lockedCells = String(gridRow.role) === "asset_worker" ? [] : ["assetNames"];
             // A user picked from the suggest list keeps an immutable ФИО.
             if (row.fullname) gridRow.fullnameLocked = true;
+            // Own membership is view-only: no role/asset edit, no paste.
+            if (isSelfRow(gridRow, currentUserEmail)) {
+                gridRow.readOnlyRow = true;
+                gridRow.lockedCells = ["role", "assetNames"];
+            }
             return gridRow;
         });
         const placeholder = placeholderRow(placeholderDraft);
@@ -289,7 +305,7 @@ export function LogisticsUsersSection({
         // the worker role is chosen, and the hover hint explains why.
         placeholder.lockedCells = String(placeholder.role) === "asset_worker" ? [] : ["assetNames"];
         return [...base, placeholder];
-    }, [placeholderDraft, remoteCellValues, room, rows]);
+    }, [currentUserEmail, placeholderDraft, remoteCellValues, room, rows]);
     const selectedRows = useMemo(
         () => gridRows.filter((row) => selectedRowIds.includes(row.id)),
         [gridRows, selectedRowIds],
@@ -383,17 +399,31 @@ export function LogisticsUsersSection({
 
     useEffect(() => {
         const selectedActive = selectedRow?.isActive === true;
+        const selectedSelf = isSelfRow(selectedRow, currentUserEmail);
         onDeleteState({
-            canDelete: selectedRowIds.length === 1 && !isMutationPending && !selectedActive,
+            canDelete:
+                selectedRowIds.length === 1 &&
+                !isMutationPending &&
+                !selectedActive &&
+                !selectedSelf,
             blockedReason:
                 selectedRowIds.length !== 1
                     ? NO_ROW_SELECTED_REASON
-                    : selectedActive
-                      ? "Сначала снимите доступ пользователя к проекту, затем удаляйте."
-                      : null,
+                    : selectedSelf
+                      ? "Нельзя удалить себя из проекта."
+                      : selectedActive
+                        ? "Сначала снимите доступ пользователя к проекту, затем удаляйте."
+                        : null,
             onDelete: openDelete,
         });
-    }, [isMutationPending, onDeleteState, openDelete, selectedRow, selectedRowIds.length]);
+    }, [
+        currentUserEmail,
+        isMutationPending,
+        onDeleteState,
+        openDelete,
+        selectedRow,
+        selectedRowIds.length,
+    ]);
 
     const createRecord = useCallback(
         async (payload: LogisticsUserCreatePayload) => {
@@ -401,10 +431,14 @@ export function LogisticsUsersSection({
             placeholderCreatePendingRef.current = true;
             setIsMutationPending(true);
             try {
-                await createLogisticsUser(payload);
+                const created = await createLogisticsUser(payload);
                 refresh();
                 void refreshUndoState();
                 toast.success("Пользователь добавлен");
+                // Keep the range one cell right of the email IN THE NEW ROW.
+                // A sort may have moved it: the grid resolves the id through
+                // the visible source once the refreshed rows arrive.
+                gridRef.current?.focusCreatedRow(String(created.id), "fullname");
                 const next = initialPlaceholderDraft();
                 placeholderDraftRef.current = next;
                 setPlaceholderDraft(next);

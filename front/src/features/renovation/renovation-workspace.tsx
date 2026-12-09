@@ -1301,7 +1301,26 @@ export function RenovationWorkspace({
         async (updates: CellUpdate[]): Promise<boolean> => {
             setIsMutationPending(true);
             try {
-                await updateRenovationCells(updates);
+                const result = await updateRenovationCells(updates);
+                // The PATCH already returns the cells the server recomputed.
+                // Apply them now instead of waiting for the full reload: without
+                // this the service/derived columns keep the previous values
+                // until another HTTP round trip finishes.
+                const derived: Array<{ rowId: string; fields: Record<string, unknown> }> = [
+                    ...result.calculated.map((cell) => ({
+                        rowId: cell.rowId,
+                        fields: { [cell.field]: cell.value },
+                    })),
+                    ...result.renovationIds.map((item) => ({
+                        rowId: item.rowId,
+                        fields: {
+                            work_or_repair_code: item.value,
+                            __renovationId: item.value,
+                            __missingComponents: item.missingComponents,
+                        },
+                    })),
+                ];
+                if (derived.length > 0) patchLoadedRows(derived);
                 setUndoCount((count) => count + 1);
                 setRedoCount(0);
                 refresh();
@@ -1313,7 +1332,7 @@ export function RenovationWorkspace({
                 setIsMutationPending(false);
             }
         },
-        [refresh],
+        [patchLoadedRows, refresh],
     );
 
     const commit = useCallback(

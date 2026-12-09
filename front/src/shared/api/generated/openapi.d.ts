@@ -1669,6 +1669,8 @@ export interface MappingsNomenclatureRowRead {
     createdAt?: string | null;
     /** Id */
     id: string;
+    /** Ishazardous */
+    isHazardous?: boolean | null;
     /** Itemtype */
     itemType: "Группа" | "Продукт";
     /**
@@ -1680,6 +1682,11 @@ export interface MappingsNomenclatureRowRead {
     name: string;
     /** Parentid */
     parentId?: string | null;
+    /**
+     * Tariffnomenclature
+     * @default ""
+     */
+    tariffNomenclature?: string;
     /** Uom */
     uom?: string | null;
     /** Updatedat */

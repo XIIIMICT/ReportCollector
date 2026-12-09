@@ -323,8 +323,10 @@ async def read_product_groups(session: AsyncSession) -> LogisticsDictionaryRead[
                 id=str(row.id),
                 code=row.code,
                 name=row.name,
-                isHazardous=bool(row.is_hazardous),
-                tariffNomenclature=row.tariff_nomenclature,
+                # The corporate columns are nullable: a NULL flag means
+                # «не опасный», a NULL nomenclature means no code to show.
+                isHazardous=bool(row.is_hazardous or False),
+                tariffNomenclature=row.tariff_nomenclature or "",
             )
             for row in rows
         ],

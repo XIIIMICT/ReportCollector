@@ -41,6 +41,11 @@ contracts. Keep one home per fact.
   product groups, currencies, route points with their types, RF subjects and
   federal districts) are read-only here; `back/dicts.sql`. Every lookup filters
   `deleted_at IS NULL`; a soft-deleted referenced row keeps its «УДАЛЕНО: » label.
+  The corporate `is_hazardous`/`tariff_nomenclature` columns are nullable:
+  the flat `product-groups` option readers normalize NULL to false/empty
+  string (the rates' «Опасный» is always a boolean); the shared NOMENCLATURE
+  TREE passes a NULL hazard flag through for both groups and products so its
+  cell renders empty, like the plan's nullable «Наличие МТР».
   A missing
   table returns a demo list with `source="fallback"`. The FX source
   `planning_currency_rates` lives in `LOGISTICS_RAW_SCHEMA` (default `raw`);

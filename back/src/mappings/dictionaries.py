@@ -95,8 +95,10 @@ async def read_product_groups(session: AsyncSession) -> MappingsDictionaryRead[M
                 id=str(row.id),
                 code=row.code,
                 name=row.name,
-                isHazardous=bool(row.is_hazardous),
-                tariffNomenclature=row.tariff_nomenclature,
+                # The corporate columns are nullable: a NULL flag means
+                # «не опасный», a NULL nomenclature means no code to show.
+                isHazardous=bool(row.is_hazardous or False),
+                tariffNomenclature=row.tariff_nomenclature or "",
                 parentId=str(row.parent_id) if row.parent_id is not None else None,
                 createdAt=row.created_at,
                 updatedAt=row.updated_at,
@@ -198,6 +200,11 @@ async def read_nomenclature(session: AsyncSession) -> MappingsDictionaryRead[Map
                 itemType="Группа",
                 code=row.code,
                 name=row.name,
+                # NULL stays NULL: a group with no corporate flag gets an EMPTY
+                # «Опасный» cell (the nullable-boolean contract of the plan's
+                # «Наличие МТР»), not an unchecked checkbox.
+                isHazardous=row.is_hazardous,
+                tariffNomenclature=row.tariff_nomenclature or "",
                 parentId=str(row.parent_id) if row.parent_id is not None else None,
                 createdAt=row.created_at,
                 updatedAt=row.updated_at,

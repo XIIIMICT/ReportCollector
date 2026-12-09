@@ -102,9 +102,16 @@ them for migration `0035`/`0052`/`0054` (the rates table's foreign keys).
   `deleted_at IS NULL` on every table it touches. «Номенклатура»
   (`logisticsProductGroups`, immediately before «Страны») reuses the mappings
   reader: `GET /api/logistics/dictionaries/nomenclature` projects the same
-  `dict.product_groups` + `dict.products` tree (see the «Мэппинги» section).
+  `dict.product_groups` + `dict.products` tree (see the «Мэппинги» section);
+  the tree exposes «Опасный»/«ЕТСНГ» next to group rows; a NULL hazard flag —
+  whether on a group or on a product — stays NULL and renders as an EMPTY
+  cell (no checkbox placeholder), the same contract as the plan's nullable
+  «Наличие МТР». A product's tariff code is always empty.
   `GET /dictionaries/product-groups` returns the flat group options for the
-  rates table (`name (code)`), carrying the hazard/tariff flags.
+  rates table (`name (code)`), carrying the hazard/tariff flags. Both corporate
+  columns are NULLABLE: those flat option readers turn a NULL `is_hazardous`
+  into false and a NULL `tariff_nomenclature` into an empty string, because
+  the rates' computed «Опасный» is always a boolean.
   «Страны» returns `shortname`, `fullname`, `alpha2`, `alpha3`, the membership
   flags `sng`/`ts`/`brics`/`eu` and the computed `market` (`alpha2="RU"` → «РФ»;
   `ts` or `sng` → «БЗ»; otherwise «ДЗ»); «Активы» returns full `dict.orgs` rows (`branch`, `shortname`,
