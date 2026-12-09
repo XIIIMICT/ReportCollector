@@ -49,6 +49,7 @@ import {
     buildHistoryActions,
 } from "@/shared/ui/action-items";
 import { AppHeader } from "@/shared/ui/app-header";
+import type { ColumnFilter } from "@/shared/ui/column-filter-facets";
 import { ExcelExportDialog } from "@/shared/ui/excel-export-dialog";
 import { FormStatus } from "@/shared/ui/form-status";
 import { MONTH_OPTIONS } from "@/shared/ui/month-options";
@@ -101,6 +102,12 @@ const NOMENCLATURE_TREE_CONFIG: TreeConfig = {
 };
 // Stable identity: RevoGrid re-registers plugins when this array changes.
 const NOMENCLATURE_PLUGINS = [TreeDataPlugin];
+// The tab opens on products only. This is an ordinary client-side header
+// filter (the grid narrows its source in DataGrid) — no server request. The
+// operator can clear or change it like any other column filter.
+const NOMENCLATURE_PRODUCTS_ONLY: Record<string, ColumnFilter> = {
+    itemType: { column: "itemType", values: ["Продукт"], includeNulls: false },
+};
 // The tree plugin trims collapsed descendants; keep the original source number
 // on each row so «№» still identifies the same record after a collapse.
 const withSourceRowNumber = (row: LogisticsRow, index: number) => ({
@@ -758,6 +765,9 @@ function LogisticsDictionarySection({
             toGridRow={withSourceRowNumber}
             plugins={section === "logisticsProductGroups" ? NOMENCLATURE_PLUGINS : undefined}
             treeConfig={section === "logisticsProductGroups" ? NOMENCLATURE_TREE_CONFIG : undefined}
+            defaultFilters={
+                section === "logisticsProductGroups" ? NOMENCLATURE_PRODUCTS_ONLY : undefined
+            }
             mergePlugins={section === "logisticsProductGroups" ? undefined : MERGE_PLUGINS}
             buildCellMerge={buildCellMerge}
             onGridStatsChange={onGridStatsChange}

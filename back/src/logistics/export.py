@@ -112,7 +112,6 @@ ALLOWED_KEYS: dict[str, frozenset[str]] = {
             "name",
             "code",
             "routepointTypeName",
-            "transportTypeName",
             "countryName",
             "regionName",
             "city",

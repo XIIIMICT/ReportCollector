@@ -211,6 +211,10 @@ async def read_nomenclature(session: AsyncSession) -> MappingsDictionaryRead[Map
             )
             for row in rows
         ]
+    # Products have no corporate hazard column of their own: the flag belongs
+    # to the owning group and is projected onto every product in that group.
+    # A group with a NULL flag keeps NULL on its products too (empty cell).
+    hazard_by_group = {group.id: group.isHazardous for group in groups}
 
     products: list[MappingsNomenclatureRowRead] = []
     if products_exist:
@@ -237,6 +241,7 @@ async def read_nomenclature(session: AsyncSession) -> MappingsDictionaryRead[Map
                 code=row.code,
                 name=row.fullname,
                 parentId=str(row.product_group_id),
+                isHazardous=hazard_by_group.get(str(row.product_group_id)),
                 uom=row.shortname if row.shortname is not None else None,
                 createdAt=row.created_at,
                 updatedAt=row.updated_at,

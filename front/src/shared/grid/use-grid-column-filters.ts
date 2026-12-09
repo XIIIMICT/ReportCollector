@@ -404,14 +404,31 @@ function write(key: string, filters: Record<string, ColumnFilter>): void {
  *
  * Pass the result straight to `DataGrid`:
  * `filters={filters} onFiltersChange={setFilters}`.
+ *
+ * `defaults` is an opt-in initial filter for tables that must open on a
+ * particular slice (the logistics nomenclature opens on products only). It is
+ * a client-side filter like any other — the source is narrowed in `DataGrid`,
+ * no server request is involved — and a remembered filter set replaces it.
  */
-export function useGridColumnFilters(project: string, section: string | null) {
+export function useGridColumnFilters(
+    project: string,
+    section: string | null,
+    defaults: Record<string, ColumnFilter> = {},
+) {
     const key = section === null ? null : columnFiltersStorageKey(project, section);
-    const [filters, setFilters] = useState<Record<string, ColumnFilter>>(() => ({
+    const readFor = (storageKey: string | null): Record<string, ColumnFilter> => {
+        if (storageKey === null) return {};
+        const stored = read(storageKey);
+        // A remembered set wins AS A WHOLE: if the operator removed one of the
+        // defaults but kept another filter, merging the defaults back would
+        // silently re-add the column they cleared.
+        return Object.keys(stored).length > 0 ? stored : { ...defaults };
+    };
+    const [filters, setFilters] = useState<Record<string, ColumnFilter>>(() =>
         // Read on first render of this table. `key` is fixed for the lifetime of
         // the hook instance: a table is mounted per section.
-        ...(key !== null ? read(key) : {}),
-    }));
+        readFor(key),
+    );
 
     // The table keeps its hook across an in-page section switch (the same table
     // component renders every dictionary), so the filters are RELOADED when the
@@ -423,7 +440,7 @@ export function useGridColumnFilters(project: string, section: string | null) {
     const [loadedKey, setLoadedKey] = useState(key);
     if (key !== loadedKey) {
         setLoadedKey(key);
-        setFilters(key !== null ? read(key) : {});
+        setFilters(readFor(key));
     }
 
     const update = useCallback(
