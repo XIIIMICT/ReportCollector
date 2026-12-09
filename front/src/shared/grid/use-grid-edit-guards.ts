@@ -59,6 +59,7 @@ export function useGridEditGuards({
             row.isDeleted ||
             descriptor.fixed ||
             descriptor.kind === "calculated" ||
+            (descriptor.placeholderOnly === true && row.isPlaceholder !== true) ||
             (keycloakEnabled &&
                 (section === "users" || section === "kppkUsers" || section === "logisticsUsers") &&
                 !row.isPlaceholder &&
