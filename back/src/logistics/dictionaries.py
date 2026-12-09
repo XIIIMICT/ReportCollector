@@ -188,7 +188,10 @@ async def read_transport_types(
     rows = (
         await session.exec(  # ty: ignore[no-matching-overload]
             text(
-                f"SELECT t.id AS transport_id, t.shortname AS transport_type, "  # noqa: S608 — identifiers are whitelisted
+                # DISTINCT: the corporate schema has no unique constraint on
+                # the mapping pairs, so repeated active pairs would render the
+                # same row twice in the grid and in the Excel export.
+                f"SELECT DISTINCT t.id AS transport_id, t.shortname AS transport_type, "  # noqa: S608 — identifiers are whitelisted
                 f"v.id AS vehicle_id, v.name AS vehicle_type "
                 f"FROM {transport} t "
                 "LEFT JOIN ("
@@ -202,19 +205,27 @@ async def read_transport_types(
             )
         )
     ).all()
-    return _payload(
-        [
+    # Corporate data can also carry two vehicle cards with the same name but
+    # different ids; dedupe the rendered labels as well, not just the SQL rows.
+    seen: set[tuple[str, str]] = set()
+    result: list[LogisticsTransportRowRead] = []
+    for row in rows:
+        transport_type = row.transport_type or ""
+        vehicle_type = row.vehicle_type or ""
+        key = (transport_type, vehicle_type)
+        if key in seen:
+            continue
+        seen.add(key)
+        result.append(
             LogisticsTransportRowRead(
                 id=str(row.vehicle_id) if row.vehicle_id is not None else f"{row.transport_id}:",
                 transportTypeId=str(row.transport_id),
-                transportType=row.transport_type,
+                transportType=transport_type,
                 vehicleTypeId=str(row.vehicle_id) if row.vehicle_id is not None else None,
-                vehicleType=row.vehicle_type or "",
+                vehicleType=vehicle_type,
             )
-            for row in rows
-        ],
-        external=True,
-    )
+        )
+    return _payload(result, external=True)
 
 
 # ─── Organizations ─────────────────────────────────────────────────────────

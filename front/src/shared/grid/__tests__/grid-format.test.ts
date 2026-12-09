@@ -12,6 +12,7 @@ import {
     formatMonthName,
     pixelsToExcelWidth,
     placeholderLastCellCompare,
+    SECTION_LABELS,
     renderDateText,
     renderDateTimeText,
     renderFixedDecimalsText,
@@ -188,6 +189,15 @@ describe("export file name", () => {
         expect(exportFileName("renovationCatalog:work_category", null, now)).toBe(
             "renovationCatalog:work_category (13.08.2026, 01.12.05).xlsx",
         );
+    });
+
+    test("a section label with a slash produces a path-free file name", () => {
+        const now = new Date(2026, 7, 13, 1, 12, 5);
+        expect(SECTION_LABELS.logisticsRoutePoints).toContain("/");
+        const name = exportFileName("logisticsRoutePoints", null, now);
+        expect(name).toBe("Пункты отправки доставки (13.08.2026, 01.12.05).xlsx");
+        expect(name).not.toMatch(/[\\/]/);
+        expect(name.endsWith(".xlsx")).toBe(true);
     });
 
     test("formatMonthName is lowercase Russian and falls back on bad input", () => {
