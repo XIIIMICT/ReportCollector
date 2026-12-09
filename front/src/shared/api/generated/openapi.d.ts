@@ -1803,7 +1803,7 @@ export interface MappingsProductRowRead {
 
 /**
  * MappingsUomRowRead
- * One immutable `dict.uom` option.
+ * One immutable `dict.uom` option (a hierarchical unit).
  */
 export interface MappingsUomRowRead {
     /**
@@ -1811,6 +1811,8 @@ export interface MappingsUomRowRead {
      * @default ""
      */
     code?: string;
+    /** Convcoeff */
+    convCoeff?: number | null;
     /** Createdat */
     createdAt?: string | null;
     /**
@@ -1820,6 +1822,13 @@ export interface MappingsUomRowRead {
     fullname?: string;
     /** Id */
     id: string;
+    /**
+     * Itemtype
+     * @default "Эталонная"
+     */
+    itemType?: "Эталонная" | "Производная";
+    /** Parentid */
+    parentId?: string | null;
     /** Shortname */
     shortname: string;
     /** Updatedat */

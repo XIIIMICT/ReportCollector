@@ -306,7 +306,14 @@ value to a product group, unit of measure and organization over a date period.
   labelled «Ветка», as in «Логистика»; short/long name, ИНН, Russian and
   English prefixes, entry/exit dates); the
   mappings pickers still label an active by `prefix_ru`. The unit tab «Единицы
-  измерения» shows `dict.uom(code, shortname, fullname)`; all dict rows expose
+  измерения» is hierarchical, like «Номенклатура»: `dict.uom.parent_id` is a
+  nullable self-reference, and the tab shows «Тип» («Эталонная» when `parent_id`
+  is NULL, otherwise «Производная»), «Код», «Краткое/Полное наименование» and
+  the numeric «Коэффициент перевода в эталон» (`dict.uom.conv_coeff`, nullable
+  `numeric(9,9)`, shown with all nine decimals). «Тип» has only two values, so
+  its header filter is a fixed two-option list with no text search, and it hosts
+  the tree expand/collapse control. `itemType` is derived in the backend reader
+  so the grid and the Excel export agree. All dict rows expose
   `createdAt`/`updatedAt` as hidden service columns. Every dictionary LIST
   filters `deleted_at IS NULL`; only a label lookup BY ID may show «УДАЛЕНО: …».
   `dict.products` is the third «Мэппинги» table: a

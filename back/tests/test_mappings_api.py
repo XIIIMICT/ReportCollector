@@ -61,6 +61,15 @@ async def test_dictionaries_are_admin_only_and_external(client: AsyncClient) -> 
     assert [row["shortname"] for row in uom.json()["rows"]] == ["м³", "т", "шт"]
     assert uom.json()["rows"][0]["code"] == "М3К"
     assert uom.json()["rows"][0]["fullname"] == "Кубический метр"
+    # Units are hierarchical: the derived unit carries the parent, the type is
+    # derived from it, and the conversion factor comes from `conv_coeff`.
+    uom_by_shortname = {row["shortname"]: row for row in uom.json()["rows"]}
+    assert uom_by_shortname["м³"]["parentId"] == "00000000-0000-0000-0000-000000000601"
+    assert uom_by_shortname["м³"]["itemType"] == "Производная"
+    assert uom_by_shortname["м³"]["convCoeff"] == 0.001
+    assert uom_by_shortname["т"]["parentId"] is None
+    assert uom_by_shortname["т"]["itemType"] == "Эталонная"
+    assert uom_by_shortname["т"]["convCoeff"] is None
     orgs = await client.get("/api/mappings/dictionaries/orgs", headers=ADMIN_HEADERS)
     by_prefix = {row["prefixRu"]: row for row in orgs.json()["rows"]}
     assert by_prefix["БСК"]["inn"] == "0000000000"
@@ -422,7 +431,7 @@ async def test_export_accepts_reference_keys_and_dict_sections(client: AsyncClie
             "mappingsProductGroups",
             ["level", "itemType", "code", "name", "uom"],
         ),
-        ("mappingsUom", ["code", "shortname", "fullname"]),
+        ("mappingsUom", ["itemType", "code", "shortname", "fullname", "convCoeff"]),
         ("mappingsOrgs", ["prefixRu", "fullname", "inn", "createdAt"]),
     )
     for section, keys in cases:

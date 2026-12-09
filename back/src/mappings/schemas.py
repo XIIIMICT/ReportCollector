@@ -72,12 +72,19 @@ class MappingsProductRowRead(DictServiceFields):
 
 
 class MappingsUomRowRead(DictServiceFields):
-    """One immutable `dict.uom` option."""
+    """One immutable `dict.uom` option (a hierarchical unit)."""
 
     id: str
     code: str = ""
     shortname: str
     fullname: str = ""
+    # Corporate `dict.uom.parent_id`: null is an эталонная unit, every other
+    # unit is производная. `itemType` is DERIVED here, not stored, so the grid
+    # and the Excel export always show the same two values for that column.
+    parentId: str | None = None
+    itemType: Literal["Эталонная", "Производная"] = "Эталонная"
+    # `dict.uom.conv_coeff` — nullable numeric(9,9) conversion factor.
+    convCoeff: float | None = None
 
 
 class MappingsOrgRowRead(DictServiceFields):

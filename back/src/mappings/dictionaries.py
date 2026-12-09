@@ -269,7 +269,15 @@ async def read_uom(session: AsyncSession) -> MappingsDictionaryRead[MappingsUomR
     if not await relation_exists(session, "uom"):
         return _payload(
             [
-                MappingsUomRowRead(id=f"fallback-uom:{index}", code=f"{index:03d}", shortname=name, fullname=name)
+                MappingsUomRowRead(
+                    id=f"fallback-uom:{index}",
+                    code=f"{index:03d}",
+                    shortname=name,
+                    fullname=name,
+                    parentId=None,
+                    itemType="Эталонная",
+                    convCoeff=None,
+                )
                 for index, name in enumerate(FALLBACK_UOM, start=1)
             ],
             external=False,
@@ -277,7 +285,7 @@ async def read_uom(session: AsyncSession) -> MappingsDictionaryRead[MappingsUomR
     rows = (
         await session.exec(  # ty: ignore[no-matching-overload]
             text(
-                f"SELECT id, code, shortname, fullname, created_at, updated_at "  # noqa: S608 — whitelisted identifier
+                f"SELECT id, code, shortname, fullname, parent_id, conv_coeff, created_at, updated_at "  # noqa: S608 — whitelisted identifier
                 f"FROM {_qualified(MAPPINGS_SOURCE_SCHEMA, 'uom')} "
                 "WHERE deleted_at IS NULL ORDER BY shortname"
             )
@@ -290,6 +298,9 @@ async def read_uom(session: AsyncSession) -> MappingsDictionaryRead[MappingsUomR
                 code=row.code,
                 shortname=row.shortname,
                 fullname=row.fullname,
+                parentId=str(row.parent_id) if row.parent_id is not None else None,
+                itemType="Эталонная" if row.parent_id is None else "Производная",
+                convCoeff=float(row.conv_coeff) if row.conv_coeff is not None else None,
                 createdAt=row.created_at,
                 updatedAt=row.updated_at,
             )

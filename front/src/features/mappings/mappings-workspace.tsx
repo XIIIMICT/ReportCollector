@@ -56,17 +56,20 @@ import { MappingsUsersSection } from "./mappings-users-section";
 
 const PROJECT_KEY = "mappings";
 
-// The «Номенклатура» tab is one flat list whose parent links build the tree.
-// Groups keep `parentId` from dict.product_groups; products point at their
-// product_group_id. Everything starts expanded (maintainer decision).
-const NOMENCLATURE_TREE_CONFIG: TreeConfig = {
+// Both hierarchical read-only dictionaries are flat lists whose parent links
+// build the tree: «Номенклатура» (dict.product_groups + products) and
+// «Единицы измерения» (dict.uom.parent_id). Everything starts expanded
+// (maintainer decision).
+const DICTIONARY_TREE_CONFIG: TreeConfig = {
     idField: "id",
     parentIdField: "parentId",
     rootParentId: null,
     expandAll: true,
 };
 // Stable identity: RevoGrid re-registers plugins when this array changes.
-const NOMENCLATURE_PLUGINS = [TreeDataPlugin];
+const DICTIONARY_PLUGINS = [TreeDataPlugin];
+const isTreeSection = (section: DictionarySection) =>
+    section === "mappingsProductGroups" || section === "mappingsUom";
 // The tree plugin trims collapsed descendants; RevoGrid would then renumber
 // the visible rows. Keep the original source number on each row so the
 // «№» column still identifies the same record after a collapse.
@@ -531,8 +534,8 @@ function MappingsDictionarySection({
             rowHeight={rowHeight}
             fillDirection={fillDirection}
             toGridRow={withSourceRowNumber}
-            plugins={section === "mappingsProductGroups" ? NOMENCLATURE_PLUGINS : undefined}
-            treeConfig={section === "mappingsProductGroups" ? NOMENCLATURE_TREE_CONFIG : undefined}
+            plugins={isTreeSection(section) ? DICTIONARY_PLUGINS : undefined}
+            treeConfig={isTreeSection(section) ? DICTIONARY_TREE_CONFIG : undefined}
             onGridStatsChange={onGridStatsChange}
             onSelectionLabelChange={onSelectionLabelChange}
             onSelectionDetailChange={onSelectionDetailChange}
