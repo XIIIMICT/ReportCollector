@@ -307,9 +307,20 @@ export const DESCRIPTORS: Partial<Record<SectionId, ColumnDescriptor[]>> = {
         fixed("uom", "Единица измерения", 180),
     ],
     mappingsUom: [
-        fixed("code", "Код", 90),
-        fixed("shortname", "Краткое наименование", 260),
+        // «Тип» replaces a numeric nesting level: only two values, derived from
+        // `parentId`, so the header filter is a fixed two-option list with no
+        // text search (the popover's short-list rule). It also hosts the tree
+        // expand/collapse control, like «Тип» in «Номенклатура».
+        { ...fixed("itemType", "Тип", 110), tree: true },
+        { ...fixed("code", "Код", 90), tree: true },
+        { ...fixed("shortname", "Краткое наименование", 260), tree: true },
         fixed("fullname", "Полное наименование", 340),
+        // dict.uom.conv_coeff is numeric(9,9): keep all nine decimal places.
+        {
+            ...fixed("convCoeff", "Коэффициент перевода в эталон", 260),
+            kind: "number",
+            decimals: 9,
+        },
     ],
     // Like «Логистика»: the ONLY organization column is `prefix_ru`; the tab is
     // «Активы» and the column shows its abbreviation.

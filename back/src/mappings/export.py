@@ -65,7 +65,9 @@ ALLOWED_KEYS: dict[str, frozenset[str]] = {
             "updatedBy",
         }
     ),
-    MAPPINGS_SECTION_UOM: frozenset({"code", "shortname", "fullname", "createdAt", "updatedAt", "updatedBy"}),
+    MAPPINGS_SECTION_UOM: frozenset(
+        {"itemType", "code", "shortname", "fullname", "convCoeff", "createdAt", "updatedAt", "updatedBy"}
+    ),
     MAPPINGS_SECTION_ORGS: frozenset(
         {
             "branch",

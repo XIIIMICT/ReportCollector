@@ -214,6 +214,26 @@ describe("getEditableKeys", () => {
         expect(groupColumns.find((column) => column.key === "isHazardous")?.allowsNull).toBe(true);
         expect(getEditableKeys("kppkUsers", true, true).has("orgNames")).toBe(false);
     });
+
+    test("units of measurement are a tree with a two-value type and a precise coefficient", () => {
+        const columns = DESCRIPTORS.mappingsUom ?? [];
+        expect(columns.map((column) => column.key)).toEqual([
+            "itemType",
+            "code",
+            "shortname",
+            "fullname",
+            "convCoeff",
+        ]);
+        expect(columns[0]?.label).toBe("Тип");
+        // The tree control lives on «Тип», exactly as on «Номенклатура».
+        expect(columns[0]?.tree).toBe(true);
+        // The only two values mean the popover shows no free-text search.
+        expect(columns[0]?.kind).toBe("text");
+        expect(columns[4]?.label).toBe("Коэффициент перевода в эталон");
+        expect(columns[4]?.kind).toBe("number");
+        // dict.uom.conv_coeff is numeric(9,9): all nine decimals must show.
+        expect(columns[4]?.decimals).toBe(9);
+    });
 });
 
 describe("KPPK grouped and realization sets", () => {

@@ -425,7 +425,8 @@ async def _ensure_test_dict(conn) -> None:
         (
             "CREATE TABLE IF NOT EXISTS uom "
             "(id uuid PRIMARY KEY, code varchar(3) NOT NULL, shortname text NOT NULL, "
-            "fullname text NOT NULL, created_at timestamptz NULL, updated_at timestamptz NULL, "
+            "fullname text NOT NULL, parent_id uuid NULL, conv_coeff numeric(9,9) NULL, "
+            "created_at timestamptz NULL, updated_at timestamptz NULL, "
             "deleted_at timestamptz NULL)"
         ),
         (
@@ -445,6 +446,8 @@ async def _ensure_test_dict(conn) -> None:
         "ALTER TABLE orgs ADD COLUMN IF NOT EXISTS exit_date date",
         "ALTER TABLE orgs ADD COLUMN IF NOT EXISTS created_at timestamptz",
         "ALTER TABLE orgs ADD COLUMN IF NOT EXISTS updated_at timestamptz",
+        "ALTER TABLE uom ADD COLUMN IF NOT EXISTS parent_id uuid",
+        "ALTER TABLE uom ADD COLUMN IF NOT EXISTS conv_coeff numeric(9,9)",
         "ALTER TABLE uom ADD COLUMN IF NOT EXISTS code varchar(3)",
         "ALTER TABLE uom ADD COLUMN IF NOT EXISTS fullname text",
         "ALTER TABLE uom ADD COLUMN IF NOT EXISTS created_at timestamptz",
@@ -607,11 +610,12 @@ async def _ensure_test_dict(conn) -> None:
             "ON CONFLICT (month, currency_id) DO NOTHING"
         ),
         (
-            "INSERT INTO uom (id, code, shortname, fullname, created_at, updated_at) VALUES "
-            "('00000000-0000-0000-0000-000000000601', 'ТОН', 'т', 'Тонна', now(), now()), "
-            "('00000000-0000-0000-0000-000000000602', 'ШТК', 'шт', 'Штука', now(), now()), "
-            "('00000000-0000-0000-0000-000000000603', 'М3К', 'м³', 'Кубический метр', now(), now()), "
-            "('00000000-0000-0000-0000-000000000604', 'АРХ', 'архивная', 'Архивная единица', now(), now()) "
+            "INSERT INTO uom (id, code, shortname, fullname, parent_id, conv_coeff, created_at, updated_at) VALUES "
+            "('00000000-0000-0000-0000-000000000601', 'ТОН', 'т', 'Тонна', NULL, NULL, now(), now()), "
+            "('00000000-0000-0000-0000-000000000602', 'ШТК', 'шт', 'Штука', NULL, NULL, now(), now()), "
+            "('00000000-0000-0000-0000-000000000603', 'М3К', 'м³', 'Кубический метр', "
+            "'00000000-0000-0000-0000-000000000601', 0.001000000, now(), now()), "
+            "('00000000-0000-0000-0000-000000000604', 'АРХ', 'архивная', 'Архивная единица', NULL, NULL, now(), now()) "
             "ON CONFLICT (id) DO NOTHING"
         ),
         ("UPDATE uom SET deleted_at = now() WHERE id = '00000000-0000-0000-0000-000000000604'"),
@@ -632,6 +636,8 @@ async def _ensure_test_dict(conn) -> None:
         "ALTER TABLE orgs ADD COLUMN IF NOT EXISTS exit_date date",
         "ALTER TABLE orgs ADD COLUMN IF NOT EXISTS created_at timestamptz",
         "ALTER TABLE orgs ADD COLUMN IF NOT EXISTS updated_at timestamptz",
+        "ALTER TABLE uom ADD COLUMN IF NOT EXISTS parent_id uuid",
+        "ALTER TABLE uom ADD COLUMN IF NOT EXISTS conv_coeff numeric(9,9)",
         "ALTER TABLE uom ADD COLUMN IF NOT EXISTS code varchar(3)",
         "ALTER TABLE uom ADD COLUMN IF NOT EXISTS fullname text",
         "ALTER TABLE uom ADD COLUMN IF NOT EXISTS created_at timestamptz",
