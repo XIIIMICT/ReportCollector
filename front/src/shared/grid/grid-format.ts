@@ -77,7 +77,11 @@ export function exportFileName(
         section === "materialMovement"
             ? `Движение сырья — ${reportMonth ? formatMonthName(reportMonth) : "отчёт"}`
             : (SECTION_LABELS[section] ?? section);
-    return `${base} (${stamp}).xlsx`;
+    // The server rejects paths in file names; «Пункты отправки/доставки» is a
+    // legitimate TAB label but a forbidden FILE name. Only the generated name
+    // is sanitized — the label in the UI stays as it is.
+    const safeBase = base.replace(/[\\/]/g, " ");
+    return `${safeBase} (${stamp}).xlsx`;
 }
 
 const GRID_COLLATOR = new Intl.Collator("ru-RU", {

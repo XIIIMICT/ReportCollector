@@ -359,11 +359,14 @@ async def test_transport_types_are_grouped_and_sorted(client: AsyncClient, db_se
             )
         )
     tank, gondola, tent, deleted_vehicle = uuid4(), uuid4(), uuid4(), uuid4()
+    duplicate_gondola = uuid4()
     for vehicle_id, name, deleted_at in (
         (tank, "Цистерна", None),
         (gondola, "Полувагон", None),
         (tent, "Тент", None),
         (deleted_vehicle, "Удалённый", ARCHIVED_AT),
+        # The corporate schema is read-only and may carry the same label twice.
+        (duplicate_gondola, "Полувагон", None),
     ):
         await db_session.execute(
             text(
@@ -374,6 +377,10 @@ async def test_transport_types_are_grouped_and_sorted(client: AsyncClient, db_se
         (road, tank, None),
         (road, gondola, None),
         (auto, tent, None),
+        # Repeated active pairs and duplicate vehicle labels must not duplicate
+        # the rendered rows (the corporate mapping table has no UNIQUE key).
+        (road, tank, None),
+        (road, duplicate_gondola, None),
         # A deleted mapping and a mapping to a deleted vehicle are ignored.
         (auto, gondola, ARCHIVED_AT),
         (auto, deleted_vehicle, None),
