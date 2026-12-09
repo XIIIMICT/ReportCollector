@@ -27,6 +27,7 @@ import { useRemoteCellMaps } from "@/shared/collab/use-remote-cell-maps";
 import type { CollabCellChanged } from "@/shared/collab/ws-client";
 import { isValidEmail } from "@/shared/email";
 import { DataGrid, type DataGridHandle } from "@/shared/grid/data-grid";
+import { draftRowScope, useDraftRowState } from "@/shared/grid/draft-row-store";
 import { exportFileName, type GridRow, type ReferenceOption } from "@/shared/grid/grid-config";
 import { buildGridResetState } from "@/shared/grid/grid-reset-state";
 import type { GridViewStats } from "@/shared/grid/grid-types";
@@ -182,7 +183,10 @@ export function LogisticsUsersSection({
     const [deleteOpen, setDeleteOpen] = useState(false);
     const [isMutationPending, setIsMutationPending] = useState(false);
     const pendingCommitRef = useRef<Promise<boolean> | null>(null);
-    const [placeholderDraft, setPlaceholderDraft] = useState<UserDraft>(initialPlaceholderDraft);
+    const [placeholderDraft, setPlaceholderDraft] = useDraftRowState<UserDraft>(
+        draftRowScope("logistics", "logisticsUsers"),
+        initialPlaceholderDraft,
+    );
     const placeholderDraftRef = useRef(placeholderDraft);
     const placeholderCreatePendingRef = useRef(false);
     const { filters, setFilters, clearFilters } = useGridColumnFilters(

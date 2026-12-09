@@ -56,6 +56,7 @@ import { useRemoteCellMaps } from "@/shared/collab/use-remote-cell-maps";
 import type { CollabCellChanged } from "@/shared/collab/ws-client";
 import { isValidEmail } from "@/shared/email";
 import { DataGrid, type DataGridHandle } from "@/shared/grid/data-grid";
+import { draftRowScope, useDraftRowState } from "@/shared/grid/draft-row-store";
 import {
     exportFileName,
     KPPK_GROUPED_POSITION_DESCRIPTORS,
@@ -523,8 +524,14 @@ function KppkSection({
     const { data: authConfig } = useAsyncData<AuthConfig | null>(getAuthConfig, []);
     const keycloakEnabled = authConfig?.keycloakEnabled === true;
     const [selectedRowIds, setSelectedRowIds] = useState<string[]>([]);
-    const [placeholderDraft, setPlaceholderDraft] = useState<KppkDraft>(() =>
-        initialDraft(section, exciseMode),
+    const placeholderDraftScope = draftRowScope(
+        scrollForm ?? KPPK_PROJECT_KEY,
+        section,
+        exciseMode ? "excise" : "grouped",
+    );
+    const [placeholderDraft, setPlaceholderDraft] = useDraftRowState<KppkDraft>(
+        placeholderDraftScope,
+        () => initialDraft(section, exciseMode),
     );
     const placeholderDraftRef = useRef(placeholderDraft);
     const createPendingRef = useRef(false);
@@ -533,14 +540,6 @@ function KppkSection({
     useEffect(() => {
         placeholderDraftRef.current = placeholderDraft;
     }, [placeholderDraft]);
-
-    // Switching a tab's shape (or the tab itself) drops the half-filled draft:
-    // the cells of the grouped view mean nothing in the excise view.
-    useEffect(() => {
-        const reset = initialDraft(section, exciseMode);
-        placeholderDraftRef.current = reset;
-        setPlaceholderDraft(reset);
-    }, [exciseMode, section]);
 
     const refresh = useCallback(() => setReloadKey((key) => key + 1), []);
 

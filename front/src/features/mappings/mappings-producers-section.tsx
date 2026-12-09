@@ -25,6 +25,7 @@ import { useCollabRoom, type CollabRoom } from "@/shared/collab/use-collab-room"
 import { useRemoteCellMaps } from "@/shared/collab/use-remote-cell-maps";
 import type { CollabCellChanged } from "@/shared/collab/ws-client";
 import { DataGrid, type DataGridHandle } from "@/shared/grid/data-grid";
+import { draftRowScope, useDraftRowState } from "@/shared/grid/draft-row-store";
 import {
     exportFileName,
     type GridRow,
@@ -150,7 +151,10 @@ export function MappingsProducersSection({
 }) {
     const gridRef = useRef<DataGridHandle>(null);
     const [reloadKey, setReloadKey] = useState(0);
-    const [draft, setDraft] = useState<ProducerDraft>(emptyDraft);
+    const [draft, setDraft] = useDraftRowState<ProducerDraft>(
+        draftRowScope("mappings", SECTION),
+        emptyDraft,
+    );
     const [deleteOpen, setDeleteOpen] = useState(false);
     const [selectedRowIds, setSelectedRowIds] = useState<string[]>([]);
     const [isMutationPending, setIsMutationPending] = useState(false);

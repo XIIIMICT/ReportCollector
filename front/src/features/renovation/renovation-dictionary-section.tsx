@@ -32,6 +32,7 @@ import { canonicalCellKey, type CollabRoom } from "@/shared/collab/use-collab-ro
 import { useRemoteCellMaps } from "@/shared/collab/use-remote-cell-maps";
 import { isValidEmail } from "@/shared/email";
 import { DataGrid, type DataGridHandle } from "@/shared/grid/data-grid";
+import { draftRowScope, useDraftRowState } from "@/shared/grid/draft-row-store";
 import {
     getEditableKeys,
     renovationCatalogDescriptors,
@@ -282,8 +283,15 @@ export function RenovationDictionarySection({
         async () => {},
     );
     const placeholderCreatePendingRef = useRef(false);
-    const [placeholderDraft, setPlaceholderDraft] = useState<Record<string, unknown>>(() =>
-        initialPlaceholderDraft(isDictionarySection(section) ? section : RENOVATION_ASSETS_SECTION),
+    const [placeholderDraft, setPlaceholderDraft] = useDraftRowState<Record<string, unknown>>(
+        draftRowScope(
+            "renovation",
+            isDictionarySection(section) ? section : RENOVATION_ASSETS_SECTION,
+        ),
+        () =>
+            initialPlaceholderDraft(
+                isDictionarySection(section) ? section : RENOVATION_ASSETS_SECTION,
+            ),
     );
     const placeholderDraftRef = useRef(placeholderDraft);
 
@@ -329,11 +337,9 @@ export function RenovationDictionarySection({
         [dictSection, catalogId],
     );
 
-    // Section switch: reset the placeholder-row state and selection.
+    // Section switch: reset selection. The add-row draft is scoped by
+    // `dictSection` and restored by `useDraftRowState`.
     useEffect(() => {
-        const next = initialPlaceholderDraft(dictSection);
-        placeholderDraftRef.current = next;
-        setPlaceholderDraft(next);
         setSelectedRowIds([]);
         setDeleteOpen(false);
     }, [dictSection]);
