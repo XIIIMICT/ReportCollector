@@ -1168,18 +1168,20 @@ export interface LogisticsProductGroupRowRead {
 
 /**
  * LogisticsRateCellUpdate
- * One editable cell of a rate; the service validates the field/value pair.
+ * One cost cell of a route; without `periodDate` the route's own period is used.
  */
 export interface LogisticsRateCellUpdate {
     /** Field */
     field: string;
+    /** Perioddate */
+    periodDate?: string | null;
     /** Value */
     value: any;
 }
 
 /**
  * LogisticsRateCreateRequest
- * Insert a complete rate row; optional references stay NULL.
+ * Insert the route half only; cost cells are filled later, per period.
  */
 export interface LogisticsRateCreateRequest {
     /** Assetid */
@@ -1194,16 +1196,10 @@ export interface LogisticsRateCreateRequest {
      * @format uuid
      */
     countryToId: string;
-    /** Deliveryraterub */
-    deliveryRateRub: number | string;
     /** Destinationpointid */
     destinationPointId?: string | null;
-    /** Freightraterub */
-    freightRateRub: number | string;
     /** Loadingtons */
     loadingTons: number | string;
-    /** Note */
-    note?: string | null;
     /** Originpointid */
     originPointId?: string | null;
     /**
@@ -1211,8 +1207,6 @@ export interface LogisticsRateCreateRequest {
      * @format date
      */
     periodDate: string;
-    /** Pprraterub */
-    pprRateRub: number | string;
     /**
      * The nature of a price in the «Логистика» main table.
      *
@@ -1278,9 +1272,9 @@ export interface LogisticsRateRowRead {
     /** Dangerous */
     dangerous: boolean;
     /** Deliveryraterub */
-    deliveryRateRub: number;
+    deliveryRateRub?: number | null;
     /** Deliveryrateusd */
-    deliveryRateUsd: number;
+    deliveryRateUsd?: number | null;
     /** Destinationpoint */
     destinationPoint: string | null;
     /** Destinationpointid */
@@ -1296,9 +1290,9 @@ export interface LogisticsRateRowRead {
     /** Etsng */
     etsng: string;
     /** Freightraterub */
-    freightRateRub: number;
+    freightRateRub?: number | null;
     /** Freightrateusd */
-    freightRateUsd: number;
+    freightRateUsd?: number | null;
     /**
      * Id
      * @format uuid
@@ -1307,9 +1301,9 @@ export interface LogisticsRateRowRead {
     /** Loadingtons */
     loadingTons: number;
     /** Netraterub */
-    netRateRub: number;
+    netRateRub?: number | null;
     /** Netrateusd */
-    netRateUsd: number;
+    netRateUsd?: number | null;
     /** Note */
     note: string | null;
     /** Originpoint */
@@ -1322,9 +1316,9 @@ export interface LogisticsRateRowRead {
      */
     periodDate: string;
     /** Pprraterub */
-    pprRateRub: number;
+    pprRateRub?: number | null;
     /** Pprrateusd */
-    pprRateUsd: number;
+    pprRateUsd?: number | null;
     /** Prevnetraterub */
     prevNetRateRub: number | null;
     /** Prevnetrateusd */

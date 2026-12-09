@@ -10,7 +10,7 @@ from .kppk.models import (
     KppkRealization,
     KppkRealizationPlan,
 )
-from .logistics.models import LogisticsRate, LogisticsUserAsset
+from .logistics.models import LogisticsDeliveryCost, LogisticsDeliveryRoute, LogisticsUserAsset
 from .raw_materials.models import (
     AssetRawMaterial,
     DeliveryBasis,
@@ -42,7 +42,8 @@ __all__ = [
     "KppkRaw",
     "KppkRealization",
     "KppkRealizationPlan",
-    "LogisticsRate",
+    "LogisticsDeliveryCost",
+    "LogisticsDeliveryRoute",
     "LogisticsUserAsset",
     "MaterialMovement",
     "MovementPeriod",

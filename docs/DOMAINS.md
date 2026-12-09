@@ -132,9 +132,18 @@ them for migration `0035`/`0052`/`0054` (the rates table's foreign keys).
   banner. An existing but EMPTY table is a real empty dictionary
   (`source="external"`, no rows) — the fallback never hides it. The existence
   check is `to_regclass`, so a missing `dict` schema is safe.
-- **«Ставки»** (`l_rates`, model `back/src/logistics/models.py`, read model
-  `back/src/logistics/rates.py`): the project's main table, one row per
-  asset × nomenclature group/route/transport per month. `product_group_id`
+- **«Ставки»** (since migration 0055: `l_delivery_routes` + `l_delivery_costs`,
+  models `back/src/logistics/models.py`, read model `back/src/logistics/rates.py`):
+  the project's main table, split into the delivery ROUTE and the delivery COST.
+  A route is ONE global row per asset × route × transport, stamped with the
+  period it was added (`period_date`, first day of the month); it is shown in
+  every period view whose month is >= that start period and its fields are
+  read-only. A cost row is keyed by `(route_id, period_date)` — the period in
+  which its numbers were entered — is absent until a cost cell is first filled
+  and is deleted when every cost cell is cleared again. `UNIQUE(route_id,
+  period_date)` prevents duplicates; the FK to the route is `ON DELETE RESTRICT`,
+  which is also the application rule that a route with any cost row cannot be
+  deleted. `product_group_id`
   (`0052_logistics_product_groups`) replaced the NULL text placeholder
   `product`; it has a DB-only FK into `dict.product_groups` and is validated
   against that dictionary like the other references. `0054_logistics_routepoints`
@@ -145,10 +154,12 @@ them for migration `0035`/`0052`/`0054` (the rates table's foreign keys).
   stamp a new row). The reference columns (`org_id`, `country_from_id`,
   `country_to_id`, `transport_type_id`, `vehicle_type_id`) store the source
   UUIDs and carry FOREIGN KEYs into `dict` (`ondelete="RESTRICT"`), so a
-  physically deleted dictionary row cannot be removed while a rate references
+  physically deleted dictionary row cannot be removed while a route references
   it. A soft-deleted one (`deleted_at`) stays valid and the read model prefixes
-  its label with «УДАЛЕНО: ». Migration `0035_logistics_rates` creates the table
-  and the FK constraints, `0052_logistics_product_groups` adds the group FK and
+  its label with «УДАЛЕНО: ». Migration `0055_logistics_delivery_route_and_cost`
+  drops the old `l_rates` (no production data had been entered) and creates the
+  two new tables with the same external FK targets; `0035_logistics_rates`
+  created that original table, `0052_logistics_product_groups` adds the group FK and
   drops the retired `hazard_class_value`/`product` columns; the model keeps plain
   UUID columns, so `SQLModel.metadata` can be built without the external schema
   (the metadata
@@ -182,16 +193,16 @@ them for migration `0035`/`0052`/`0054` (the rates table's foreign keys).
   sends only the field the user typed (`freightRateUsd` or `freightRateRub`);
   the backend recomputes the counterpart with the USD rate of that month from
   `raw.planning_currency_rates` (joined to `dict.currencies`, `str_code='USD'`)
-  and persists BOTH values in `l_rates`, so a
+  and persists BOTH values in `l_delivery_costs` (of the VIEWED period), so a
   forged pair from the browser can never be stored. `netRateRub`/`netRateUsd`
   remain derived: the former sums the stored rub rates, the latter the stored
-  dollar rates. A USD-only new row is derived locally into the RUB-only create
-  payload, then the server stores both. The draft row starts with EMPTY rate
-  cells: all three rates and the loading weight must be entered explicitly.
+  dollar rates. The create payload carries no cost values at all — the draft
+  starts with EMPTY rate cells and only the route half (loading weight included)
+  is required; any cost typed first is written with a follow-up PATCH.
   For a multi-cell paste containing both currencies of one pair only the LAST
   field seen for that pair is sent; the rest of the patch is unchanged. Migration
-  `0045_l_rates_period_org_index` adds `(period_date, org_id)` for the period view
-  and previous-month net lookup. The «Периоды» filter is NOT a hardcoded range:
+  `0045` added `(period_date, org_id)` for the old period view; migration 0055
+  carries the equivalent range index on `l_delivery_routes`. The «Периоды» filter is NOT a hardcoded range:
   `GET /api/logistics/rates/periods` lists only months with a USD rate; a month
   without one is refused by `/rates` and by the export (`400`) and cannot be
   selected in the UI. `priceKind` has no default in the draft and is required

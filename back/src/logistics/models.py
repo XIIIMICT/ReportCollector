@@ -5,7 +5,19 @@ from decimal import Decimal
 from enum import StrEnum
 from uuid import UUID, uuid4
 
-from sqlalchemy import Column, Date, DateTime, ForeignKey, Index, Numeric, Text, UniqueConstraint, Uuid, text
+from sqlalchemy import (
+    Column,
+    Date,
+    DateTime,
+    ForeignKey,
+    ForeignKeyConstraint,
+    Index,
+    Numeric,
+    Text,
+    UniqueConstraint,
+    Uuid,
+    text,
+)
 from sqlalchemy import Enum as SAEnum
 from sqlmodel import Field, SQLModel
 
@@ -35,32 +47,29 @@ LOGISTICS_PRICE_KIND = SAEnum(
 )
 
 
-class LogisticsRate(UpdaterDisplay, table=True):
+class LogisticsDeliveryRoute(UpdaterDisplay, table=True):
     """
-    One «Ставка» row of the main logistics table.
+    The left part of a «Ставка» row: the delivery route.
 
-    Computed values are NOT stored: the direction, «Опасный»/«ЕТСНГ» (read from
-    the product group), the dollar equivalents and the month-over-month
-    deviations are produced by the read model. The rub rates and the loading
-    weight are stored as decimals with two places.
+    A route is ONE global record stamped with the period in which it was added.
+    It is shown in every period view whose month is >= that start period, and
+    its fields are read-only from then on. The cost half lives in
+    `LogisticsDeliveryCost`, keyed by (route, viewed period); an empty cost
+    cell simply means no cost row exists for that period yet.
     """
 
-    __tablename__ = "l_rates"
+    __tablename__ = "l_delivery_routes"
     __table_args__ = (
-        Index("ix_l_rates_period", "period_date"),
-        # Period views and the previous-month net lookup both filter by month
-        # and asset; keep that composite alongside the legacy single-column one.
-        Index("ix_l_rates_period_org", "period_date", "org_id"),
+        Index("ix_l_delivery_routes_period", "period_date"),
+        Index("ix_l_delivery_routes_period_org", "period_date", "org_id"),
     )
 
     id: UUID = Field(default_factory=uuid4, primary_key=True)
     period_date: date = Field(sa_column=Column(Date, nullable=False))
     # External references: the DB has FKs to the corporate `dict` schema
-    # (migration 0035); the model stays plain UUIDs so the metadata can be
+    # (migration 0055); the model stays plain UUIDs so the metadata can be
     # compared/created without the external tables.
     org_id: UUID = Field(sa_column=Column(Uuid, nullable=False))
-    # External reference into `dict.product_groups` (DB-only FK in migration
-    # 0052); the label, «Опасный» and «ЕТСНГ» are resolved from that dictionary.
     product_group_id: UUID | None = Field(
         default=None,
         sa_column=Column(Uuid, nullable=True, comment="Номенклатурная группа → dict.product_groups.id"),
@@ -70,18 +79,7 @@ class LogisticsRate(UpdaterDisplay, table=True):
     transport_type_id: UUID = Field(sa_column=Column(Uuid, nullable=False))
     vehicle_type_id: UUID | None = Field(default=None, sa_column=Column(Uuid, nullable=True))
     loading_tons: Decimal = Field(sa_column=Column(Numeric(18, 2), nullable=False))
-    freight_rate_rub: Decimal = Field(sa_column=Column(Numeric(18, 2), nullable=False))
-    # Stored counterparts of the three rub rates. The client may type either
-    # currency; the server recomputes and persists BOTH from the entered one.
-    freight_rate_usd: Decimal = Field(sa_column=Column(Numeric(18, 2), nullable=False))
-    ppr_rate_rub: Decimal = Field(sa_column=Column(Numeric(18, 2), nullable=False))
-    ppr_rate_usd: Decimal = Field(sa_column=Column(Numeric(18, 2), nullable=False))
-    delivery_rate_rub: Decimal = Field(sa_column=Column(Numeric(18, 2), nullable=False))
-    delivery_rate_usd: Decimal = Field(sa_column=Column(Numeric(18, 2), nullable=False))
-    net_rate_rub: Decimal = Field(sa_column=Column(Numeric(18, 2), nullable=False))
     price_kind: LogisticsPriceKind = Field(sa_column=Column(LOGISTICS_PRICE_KIND, nullable=False))
-    # External references into `dict.routepoints` (DB-only FKs in migration
-    # 0054); the «name (code)» labels are resolved from that dictionary.
     origin_point_id: UUID | None = Field(
         default=None,
         sa_column=Column(Uuid, nullable=True, comment="Пункт отправления (А) → dict.routepoints.id"),
@@ -90,6 +88,48 @@ class LogisticsRate(UpdaterDisplay, table=True):
         default=None,
         sa_column=Column(Uuid, nullable=True, comment="Пункт назначения (Б) → dict.routepoints.id"),
     )
+    created_at: datetime = Field(
+        default_factory=utc_now, sa_column=Column(DateTime(timezone=True), nullable=False, server_default=text("now()"))
+    )
+    updated_at: datetime = Field(
+        default_factory=utc_now, sa_column=Column(DateTime(timezone=True), nullable=False, server_default=text("now()"))
+    )
+    updater_user_id: UUID | None = Field(default=None, foreign_key="app_users.id", ondelete="SET NULL")
+
+
+class LogisticsDeliveryCost(UpdaterDisplay, table=True):
+    """
+    The right part of a «Ставка» row: the cost of one route in one period.
+
+    Cost records are created lazily — only when a cost cell is first filled —
+    and removed when every cost cell is cleared again. The FK is RESTRICT, so a
+    route with any cost record in any period cannot be deleted.
+    """
+
+    __tablename__ = "l_delivery_costs"
+    __table_args__ = (
+        UniqueConstraint("route_id", "period_date", name="uq_l_delivery_costs_route_period"),
+        ForeignKeyConstraint(
+            ["route_id"],
+            ["l_delivery_routes.id"],
+            ondelete="RESTRICT",
+            name="fk_l_delivery_costs_route",
+        ),
+        Index("ix_l_delivery_costs_period", "period_date"),
+    )
+
+    id: UUID = Field(default_factory=uuid4, primary_key=True)
+    route_id: UUID = Field(sa_column=Column(Uuid, nullable=False))
+    period_date: date = Field(sa_column=Column(Date, nullable=False))
+    freight_rate_rub: Decimal | None = Field(default=None, sa_column=Column(Numeric(18, 2), nullable=True))
+    # The client may type either currency; the server recomputes and persists
+    # BOTH from the entered one, using the USD rate of THIS period.
+    freight_rate_usd: Decimal | None = Field(default=None, sa_column=Column(Numeric(18, 2), nullable=True))
+    ppr_rate_rub: Decimal | None = Field(default=None, sa_column=Column(Numeric(18, 2), nullable=True))
+    ppr_rate_usd: Decimal | None = Field(default=None, sa_column=Column(Numeric(18, 2), nullable=True))
+    delivery_rate_rub: Decimal | None = Field(default=None, sa_column=Column(Numeric(18, 2), nullable=True))
+    delivery_rate_usd: Decimal | None = Field(default=None, sa_column=Column(Numeric(18, 2), nullable=True))
+    net_rate_rub: Decimal | None = Field(default=None, sa_column=Column(Numeric(18, 2), nullable=True))
     note: str | None = Field(default=None, sa_column=Column(Text, nullable=True))
     created_at: datetime = Field(
         default_factory=utc_now, sa_column=Column(DateTime(timezone=True), nullable=False, server_default=text("now()"))
@@ -98,6 +138,11 @@ class LogisticsRate(UpdaterDisplay, table=True):
         default_factory=utc_now, sa_column=Column(DateTime(timezone=True), nullable=False, server_default=text("now()"))
     )
     updater_user_id: UUID | None = Field(default=None, foreign_key="app_users.id", ondelete="SET NULL")
+
+
+# Kept as an alias so the collaboration/journal code can refer to the single
+# canonical grid-row table while the physical table is now the route half.
+LogisticsRate = LogisticsDeliveryRoute
 
 
 class LogisticsUserAsset(UpdaterDisplay, table=True):
@@ -126,7 +171,7 @@ class LogisticsUserAsset(UpdaterDisplay, table=True):
     updater_user_id: UUID | None = Field(default=None, foreign_key="app_users.id", ondelete="SET NULL")
 
 
-for _model in (LogisticsRate, LogisticsUserAsset):
+for _model in (LogisticsDeliveryRoute, LogisticsDeliveryCost, LogisticsUserAsset):
     apply_table_comments(SQLModel.metadata.tables[_model.__tablename__])
     if "updater_user_id" in _model.model_fields:
         configure_updater(_model)

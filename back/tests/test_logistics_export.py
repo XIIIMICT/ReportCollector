@@ -24,6 +24,40 @@ RATE_COLUMNS = [
     {"key": "loadingTons", "headerPath": ["Загрузка в ТС, т"], "width": 14},
 ]
 
+# The full key set the real grid descriptors send, including the UUID keys of
+# its select columns. All of them must be in the backend allow-list.
+GRID_RATE_KEYS = [
+    "assetId",
+    "productGroupId",
+    "dangerous",
+    "etsng",
+    "priceKind",
+    "direction",
+    "countryFromId",
+    "originPointId",
+    "countryToId",
+    "destinationPointId",
+    "transportTypeId",
+    "vehicleTypeId",
+    "loadingTons",
+    "freightRateRub",
+    "freightRateUsd",
+    "pprRateRub",
+    "pprRateUsd",
+    "deliveryRateRub",
+    "deliveryRateUsd",
+    "netRateRub",
+    "netRateUsd",
+    "note",
+    "deviationRub",
+    "deviationUsd",
+    "deviationPercent",
+    "createdAt",
+    "updatedAt",
+    "updatedBy",
+]
+GRID_RATE_COLUMNS = [{"key": key, "headerPath": [key], "width": 20} for key in GRID_RATE_KEYS]
+
 
 async def _add_user(client: AsyncClient, email: str, role: str, assets: list[str] | None = None) -> None:
     response = await client.post(
@@ -90,6 +124,27 @@ async def test_rates_export_renders_the_grid_columns(client: AsyncClient) -> Non
     assert sheet.title == "Ставки"
     assert [cell.value for cell in sheet[1]] == ["Актив", "Направление", "Загрузка в ТС, т"]
     assert [cell.value for cell in sheet[2]] == ["БСК", "ДЗ", 20]
+
+
+async def test_rates_export_accepts_the_full_grid_column_set(client: AsyncClient) -> None:
+    await _create_rate(client, tons=20)
+    response = await _export(
+        client,
+        {
+            "section": "logisticsRates",
+            "month": 11,
+            "year": 2026,
+            "columns": GRID_RATE_COLUMNS,
+            "fileName": "Ставки.xlsx",
+        },
+    )
+    assert response.status_code == 200, response.text
+    sheet = load_workbook(BytesIO(response.content)).active
+    values = dict(zip((cell.value for cell in sheet[1]), (cell.value for cell in sheet[2]), strict=False))
+    # Select keys export their READABLE labels, not the raw UUIDs.
+    assert values["assetId"] == "БСК"
+    assert values["transportTypeId"] == "Автомобильный"
+    assert values["vehicleTypeId"] == "Тент"
 
 
 async def test_rates_export_shows_the_product_group_computed_columns(client: AsyncClient) -> None:

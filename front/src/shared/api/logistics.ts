@@ -64,6 +64,7 @@ export type LogisticsUserCreatePayload = {
 export type LogisticsRateRow = LogisticsRateRowRead;
 export type LogisticsRateView = LogisticsRateViewRead;
 
+/** Only the route half is sent — cost cells are filled per viewed period. */
 export type LogisticsRateCreatePayload = {
     periodDate: string;
     /** null for an asset worker — the server stamps their asset. */
@@ -76,11 +77,7 @@ export type LogisticsRateCreatePayload = {
     transportTypeId: string;
     vehicleTypeId: string | null;
     loadingTons: number;
-    freightRateRub: number;
-    pprRateRub: number;
-    deliveryRateRub: number;
     priceKind: LogisticsPriceKind;
-    note: string | null;
 };
 
 export type LogisticsUndoResult = {
@@ -198,8 +195,10 @@ export async function updateLogisticsRateCell(
     id: string,
     field: string,
     value: unknown,
+    periodDate: string,
 ): Promise<LogisticsRateRow> {
     return requestWrite(`/api/logistics/rates/${id}?session_id=${getCollabSessionId()}`, "PATCH", {
+        periodDate,
         field,
         value,
     });

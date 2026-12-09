@@ -277,7 +277,14 @@ async def _switch_entry(
                     user=user,
                 )
             elif target_table in LOGISTICS_TABLES:
-                await apply_logistics_rate_value(session, row_id=row_id, field=field, value=value, editor=user)
+                await apply_logistics_rate_value(
+                    session,
+                    row_id=row_id,
+                    field=field,
+                    value=value,
+                    editor=user,
+                    period=_parse_month(action["reportMonth"]),
+                )
             elif target_table == ProductProducerMapping.__tablename__:
                 await apply_producer_mapping_value(session, row_id=row_id, field=field, value=value, editor=user)
             elif target_table in MAPPINGS_TABLES:

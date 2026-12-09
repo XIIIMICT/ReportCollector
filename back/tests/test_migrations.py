@@ -49,7 +49,7 @@ def config_for(connection) -> Config:
 def ignore_external_rate_fks(obj: object, name: str | None, type_: str, reflected: bool, compare_to: object) -> bool:
     """Ignore the DB-only FKs of the app tables into the external `dict` schema.
 
-    `l_rates` (0035), `l_user_assets` (0037) and `m_product_group_mappings`
+    `l_delivery_routes` (0055), `l_user_assets` (0037) and `m_product_group_mappings`
     (0046) reference `dict` rows;
     the models declare plain UUID columns (the metadata must be buildable
     without the corporate schema), so those constraints exist only in the DB
@@ -61,7 +61,7 @@ def ignore_external_rate_fks(obj: object, name: str | None, type_: str, reflecte
         and reflected
         and compare_to is None
         and getattr(table, "name", None)
-        in {"l_rates", "l_user_assets", "m_product_group_mappings", "m_product_producer_mappings"}
+        in {"l_delivery_routes", "l_user_assets", "m_product_group_mappings", "m_product_producer_mappings"}
     )
 
 

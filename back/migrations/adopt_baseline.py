@@ -154,7 +154,8 @@ _LEGACY_MISSING_TABLES: frozenset[str] = frozenset(
         "kppk_production_plan",
         "kppk_markets",
         "l_hazard_classes",
-        "l_rates",
+        "l_delivery_routes",
+        "l_delivery_costs",
         "l_user_assets",
     }
 )
@@ -410,11 +411,11 @@ def _is_legacy_equivalent(diff: tuple) -> bool:
         _schema, table, column = diff[1], diff[2], diff[3]
         return table in _LEGACY_EXTRA_COLUMNS and column.name in _LEGACY_EXTRA_COLUMNS[table]
     if isinstance(diff, tuple) and len(diff) >= 2 and diff[0] == "remove_fk":
-        # 0035/0037/0046 add FKs from `l_rates`/`l_user_assets`/
+        # 0035/0037/0046/0055 add FKs from `l_delivery_routes`/`l_user_assets`/
         # `m_product_group_mappings` into the external `dict` schema; the models
         # keep plain UUID columns, so these constraints are DB-only.
         return getattr(diff[1].table, "name", None) in {
-            "l_rates",
+            "l_delivery_routes",
             "l_user_assets",
             "m_product_group_mappings",
             "m_product_producer_mappings",

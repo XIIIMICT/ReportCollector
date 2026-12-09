@@ -270,7 +270,9 @@ class RoomAccess:
                 col(model.period_date) == date.fromisoformat(self.report_month or ""),
             )
         elif self.project == LOGISTICS_PROJECT_KEY and model is LogisticsRate:
-            query = query.where(col(LogisticsRate.period_date) == date.fromisoformat(self.report_month or ""))
+            # A route started in any earlier period is visible in this one; the
+            # editable cells in this room are only the cost half of the row.
+            query = query.where(col(LogisticsRate.period_date) <= date.fromisoformat(self.report_month or ""))
             if not admin:
                 # A worker may only lease/presence their own assets' cells.
                 query = query.where(col(LogisticsRate.org_id).in_([asset for asset in assets]))
