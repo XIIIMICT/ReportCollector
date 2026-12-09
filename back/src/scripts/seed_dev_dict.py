@@ -18,14 +18,12 @@ What it does, in ONE transaction, against `LOGISTICS_DICT_SCHEMA` (default
   source `planning_currency_rates` in `LOGISTICS_RAW_SCHEMA`;
 - inserts a small demo set with FIXED UUIDs and `ON CONFLICT DO NOTHING`.
 
-It never drops, alters or deletes anything. Two consequences worth knowing:
-
-- an existing corporate table is left untouched; its column set must already
-  match what the readers select (`shortname`, `alpha2`, `ts`, `sng`,
-  `deleted_at` for countries, `prefix_ru` for orgs, and so on);
-- if the fixture created a table and the real dumps are loaded later, the dump
-  needs the fixture table dropped first (the operator's call — this script will
-  not do it).
+It never drops or deletes anything. Columns the readers gained since the
+fixture was introduced are added with `ADD COLUMN IF NOT EXISTS` (so an older
+local `dict` keeps working); an existing corporate table is otherwise left
+untouched and its column set must match what the readers select. If the fixture
+created a table and the real dumps are loaded later, the dump needs the fixture
+table dropped first (the operator's call — this script will not do it).
 
 Usage: `just seed-dev-dict` (which passes `--yes`).
 """
@@ -280,6 +278,8 @@ _UOM_DDL = """
         code varchar(3) NOT NULL,
         shortname text NOT NULL UNIQUE,
         fullname text NOT NULL,
+        parent_id uuid NULL REFERENCES "{schema}".uom (id),
+        conv_coeff numeric(9,9) NULL,
         created_at timestamptz NOT NULL DEFAULT now(),
         updated_at timestamptz NULL,
         deleted_at timestamptz NULL
@@ -731,9 +731,12 @@ async def run(schema: str) -> dict[str, int]:
                     "tariff_nomenclature": tariff_nomenclature,
                 },
             )
-        # The unit dictionary gained code/fullname in the corporate schema too.
+        # The unit dictionary gained code/fullname in the corporate schema too,
+        # and later the self-reference and the conversion coefficient.
         await conn.execute(text(f'ALTER TABLE "{schema}".uom ADD COLUMN IF NOT EXISTS code varchar(3)'))
         await conn.execute(text(f'ALTER TABLE "{schema}".uom ADD COLUMN IF NOT EXISTS fullname text'))
+        await conn.execute(text(f'ALTER TABLE "{schema}".uom ADD COLUMN IF NOT EXISTS parent_id uuid'))
+        await conn.execute(text(f'ALTER TABLE "{schema}".uom ADD COLUMN IF NOT EXISTS conv_coeff numeric(9,9)'))
         # The country card gained the full name, ISO alpha-3 code and three
         # more membership flags; upgrade an older fixture and backfill its rows.
         for column in ("fullname", "alpha3"):
@@ -766,6 +769,16 @@ async def run(schema: str) -> dict[str, int]:
                 text(f'UPDATE "{schema}".uom SET code = :code, fullname = :fullname WHERE id = :id AND code IS NULL'),
                 {"id": _UOM_IDS[key], "code": code, "fullname": fullname},
             )
+        # Keep the hierarchy visible in the demo data: «м³» is a derived unit
+        # of «т» with a 0.001 conversion factor. The WHERE keeps a corporate
+        # fixture's own parent/coefficient untouched.
+        await conn.execute(
+            text(
+                f'UPDATE "{schema}".uom SET parent_id = :parent_id, conv_coeff = 0.001000000 '
+                "WHERE id = :id AND parent_id IS NULL"
+            ),
+            {"parent_id": _UOM_IDS["ton"], "id": _UOM_IDS["cubic"]},
+        )
         # Same upgrade path for the products catalog: older fixtures only had
         # the (group, unit) pair, so add the display columns and backfill them.
         await conn.execute(text(f'ALTER TABLE "{schema}".products ADD COLUMN IF NOT EXISTS code text'))
