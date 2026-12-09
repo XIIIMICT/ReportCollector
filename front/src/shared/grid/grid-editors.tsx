@@ -399,6 +399,10 @@ export function DateEditor({ column, save, close, val }: EditorType) {
                     shouldForceLeadingZeros
                     shouldCloseOnSelect
                     hideTimeZone
+                    // The calendar is the primary editing surface: the operator
+                    // sees it together with the typed day as soon as the cell
+                    // editor opens, exactly like the datetime filter.
+                    defaultOpen
                 >
                     {/* A VISIBLE DateField: the operator can type day/month/year
                         segment by segment, or open the calendar beside the cell. */}
@@ -417,6 +421,11 @@ export function DateEditor({ column, save, close, val }: EditorType) {
                         // HeroUI's DatePicker.Popover does not wire a triggerRef to
                         // the react-aria Popover, so anchor it to the editor wrapper.
                         triggerRef={rootRef}
+                        placement="bottom start"
+                        offset={4}
+                        containerPadding={8}
+                        shouldFlip
+                        style={{ zIndex: 100001 }}
                     >
                         <Calendar>
                             <Calendar.Header>
@@ -437,6 +446,24 @@ export function DateEditor({ column, save, close, val }: EditorType) {
                                 </Calendar.GridBody>
                             </Calendar.Grid>
                         </Calendar>
+                        {/* The typed day sits UNDER the calendar, like the
+                            «Время:» row in the datetime filter. Both children
+                            read the SAME DatePicker value, so picking a day
+                            fills this field and typing a day moves the
+                            calendar; a complete value commits and closes.
+                            An explicit id/aria-label avoids two fields sharing
+                            the picker's context id. */}
+                        <DateField.Group
+                            id="grid-date-editor-popover-field"
+                            aria-label={`Дата: ${String(column.column.name)}`}
+                            className="grid-date-editor__popover-field"
+                            fullWidth
+                            variant="secondary"
+                        >
+                            <DateField.Input>
+                                {(segment) => <DateField.Segment segment={segment} />}
+                            </DateField.Input>
+                        </DateField.Group>
                     </DatePicker.Popover>
                 </DatePicker>
             </div>
