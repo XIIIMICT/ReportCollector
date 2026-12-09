@@ -117,8 +117,8 @@ them for migration `0035`/`0052`/`0054` (the rates table's foreign keys).
   `ts` or `sng` → «БЗ»; otherwise «ДЗ»); «Активы» returns full `dict.orgs` rows (`branch`, `shortname`,
   `fullname`, `inn`, `prefix_ru`, `prefix_en`, `entry_date`, `exit_date`, plus
   `created_at`/`updated_at` as hidden service columns), ordered by `prefix_ru`;
-  the pickers still show only `prefix_ru`. «Типы ТС и
-  ПС» is one transport-type × vehicle-type matrix ordered by transport
+  the pickers still show only `prefix_ru`. «Типы транспорта и
+  подвижного состава» is one transport-type × vehicle-type matrix ordered by transport
   type, then vehicle. The transport types and vehicle types are never exposed
   as separate dictionaries. A type whose mappings are absent (or all point at
   deleted vehicles) keeps one row with an empty vehicle cell.
@@ -247,7 +247,7 @@ them for migration `0035`/`0052`/`0054` (the rates table's foreign keys).
   dictionary and the rate delete require the administrator.
 - **Workspace** `front/src/features/logistics/logistics-workspace.tsx`: the main
   «Ставки» tab first, then the read-only dictionaries — «Номенклатура»,
-  «Страны», «Субъекты РФ», «Пункты отправки/доставки», «Типы ТС и ПС», «Активы» — and the admin-only «Пользователи» tab (add a member with
+  «Страны», «Субъекты РФ», «Пункты отправки/доставки», «Типы транспорта и подвижного состава», «Активы» — and the admin-only «Пользователи» tab (add a member with
   a role — blocked by default — and, for an asset worker, the asset grants; edit
   the full name and the role; delete after blocking; email is immutable and the
   full name follows Keycloak when it is enabled). The tab strip is admin-only:

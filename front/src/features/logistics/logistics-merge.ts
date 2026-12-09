@@ -38,7 +38,7 @@ function groupedColumnMerges<T>(
     return sweeps;
 }
 
-/** Merged ranges of the «Тип перевозки» cell in «Типы ТС и перевозки». */
+/** Merged ranges of the «Тип транспорта» cell in «Типы транспорта и подвижного состава». */
 export function transportTypeMerges(
     rows: readonly Pick<LogisticsTransportRow, "transportTypeId">[],
     disabled: boolean,

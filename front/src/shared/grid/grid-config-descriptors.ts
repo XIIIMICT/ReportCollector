@@ -233,7 +233,7 @@ export const DESCRIPTORS: Partial<Record<SectionId, ColumnDescriptor[]>> = {
         fixed("address", "Адрес", 260),
     ],
     logisticsTransportTypes: [
-        fixed("transportType", "Тип перевозки", 320),
+        fixed("transportType", "Тип транспорта", 320),
         fixed("vehicleType", "Тип подвижного состава", 420),
     ],
     logisticsOrgs: [

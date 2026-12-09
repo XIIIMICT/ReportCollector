@@ -214,7 +214,7 @@ SPECIFIC_COLUMNS: dict[str, dict[str, str]] = {
         "product_group_id": "Номенклатурная группа → dict.product_groups.id",
         "country_from_id": "Страна отправления → dict.countries.id.",
         "country_to_id": "Страна назначения → dict.countries.id.",
-        "transport_type_id": "Тип транспортного средства → dict.transport_types.id.",
+        "transport_type_id": "Тип транспорта → dict.transport_types.id.",
         "vehicle_type_id": "Тип подвижного состава → dict.vehicle_types.id; NULL — у типа транспортного средства нет соответствий.",
         "loading_tons": "Загрузка в транспортное средство, т.",
         "price_kind": "Индикатив: INDICATIVE — индикатив, PRICE — прайс.",

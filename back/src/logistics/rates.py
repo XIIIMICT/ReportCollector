@@ -652,7 +652,7 @@ async def create_rate(
         else None
     )
     _validate_routepoints(origin_point_id, destination_point_id)
-    transport_type_id = await _active_reference(request.transportTypeId, transports, field="Тип транспортного средства")
+    transport_type_id = await _active_reference(request.transportTypeId, transports, field="Тип транспорта")
     vehicle_type_id = await _validate_vehicle(
         transport_type_id=transport_type_id,
         vehicle_type_id=request.vehicleTypeId,
