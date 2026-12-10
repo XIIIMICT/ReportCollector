@@ -461,7 +461,7 @@ export function LogisticsRatesSection({
         [orgOptions, assetGrants, role],
     );
     const singleAsset =
-        role === "asset_worker" && allowedOrgOptions.length === 1
+        role === "asset_worker" && assetGrants?.length === 1 && allowedOrgOptions.length === 1
             ? allowedOrgOptions[0]
             : undefined;
     useEffect(() => {
