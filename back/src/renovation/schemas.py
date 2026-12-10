@@ -560,7 +560,7 @@ class RenovationUserCreateRequest(BaseModel):
     email: str = Field(min_length=3, max_length=255)
     fullname: str | None = Field(default=None, max_length=255)
 
-    role: RProjectRole = RProjectRole.ASSET_WORKER
+    role: RProjectRole = RProjectRole.BLOCKED
     block: RBlock | None = None
     assetNames: list[str] = []
 

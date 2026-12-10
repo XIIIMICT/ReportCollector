@@ -17,10 +17,10 @@ from sqlmodel import col, select
 
 from src.auth.constants import RAW_MATERIALS_PROJECT_KEY
 from src.auth.models import ProjectRole, User, UserRole
-from src.auth.service import activate_project_user, grant_project_role
+from src.auth.service import activate_project_user, grant_project_assets, grant_project_role
 from src.models import Project
 from src.renovation.constants import RENOVATION_PROJECT_KEY
-from src.renovation.models import RUserRole
+from src.renovation.models import RAsset, RBlock, RProjectRole, RUserRole
 
 NEW_USER_EMAIL = "new_user@example.ru"
 NEW_USER_SUB = "new-user-sub"
@@ -191,7 +191,25 @@ async def test_project_url_provisions_inactive_membership(client, db_session) ->
     assert len(links) == 1
     assert links[0].project_id == project.id
     assert links[0].is_active is False
-    assert links[0].role == ProjectRole.ASSET_WORKER
+    assert links[0].role == ProjectRole.BLOCKED
+
+
+@pytest.mark.parametrize("project_key", ["raw_materials", "renovation", "logistics", "kppk", "mappings"])
+async def test_existing_user_gets_blocked_membership_on_first_project_visit(client, db_session, project_key) -> None:
+    user = User(email=NEW_USER_EMAIL)
+    db_session.add(user)
+    await db_session.commit()
+    response = await client.post(
+        f"/api/me/projects/{project_key}/request-access", headers=signed_identity_headers(**AUTH_HEADERS)
+    )
+    assert response.status_code == 200
+    assert response.json()["hasAccess"] is False
+    project = (await db_session.exec(select(Project).where(col(Project.key) == project_key))).one()
+    link = (
+        await db_session.exec(select(UserRole).where(UserRole.user_id == user.id, UserRole.project_id == project.id))
+    ).one()
+    assert link.role == ProjectRole.BLOCKED
+    assert link.is_active is False
 
 
 async def test_request_access_is_idempotent(client, db_session) -> None:
@@ -206,6 +224,22 @@ async def test_request_access_is_idempotent(client, db_session) -> None:
     user = (await db_session.exec(select(User).where(col(User.email) == NEW_USER_EMAIL))).one()
     links = (await db_session.exec(select(UserRole).where(col(UserRole.user_id) == user.id))).all()
     assert len(links) == 1
+
+
+async def test_worker_without_assets_has_no_effective_access(client, db_session) -> None:
+    headers = signed_identity_headers(**AUTH_HEADERS)
+    await client.post("/api/me/projects/raw_materials/request-access", headers=headers)
+    user = (await db_session.exec(select(User).where(col(User.email) == NEW_USER_EMAIL))).one()
+    await grant_project_role(db_session, user.id, RAW_MATERIALS_PROJECT_KEY, ProjectRole.ASSET_WORKER)
+    await activate_project_user(db_session, user.id, RAW_MATERIALS_PROJECT_KEY)
+    assert (await client.post("/api/me/projects/raw_materials/request-access", headers=headers)).json()[
+        "hasAccess"
+    ] is False
+    assert (await client.get("/api/me", headers=headers)).json()["access"] == []
+    await grant_project_assets(db_session, user.id, ["БСЗ"])
+    assert (await client.post("/api/me/projects/raw_materials/request-access", headers=headers)).json()[
+        "hasAccess"
+    ] is True
 
 
 async def test_request_access_unknown_project_404(client) -> None:
@@ -233,6 +267,7 @@ async def test_renovation_request_access_creates_renovation_link(client, db_sess
     assert len(r_links) == 1
     assert r_links[0].project_id == project.id
     assert r_links[0].is_active is False
+    assert r_links[0].role.value == "blocked"
     assert r_links[0].block is None
 
 
@@ -351,6 +386,7 @@ async def test_renovation_grant_makes_project_usable(client, db_session) -> None
     user = (await db_session.exec(select(User).where(col(User.email) == NEW_USER_EMAIL))).one()
     await grant_project_role(db_session, user.id, RAW_MATERIALS_PROJECT_KEY, ProjectRole.ASSET_WORKER)
     await activate_project_user(db_session, user.id, RAW_MATERIALS_PROJECT_KEY)
+    await grant_project_assets(db_session, user.id, ["БСЗ"])
 
     # 2. The same user opens the renovation URL -> renovation links are inactive.
     open_resp = await client.post(
@@ -363,12 +399,30 @@ async def test_renovation_grant_makes_project_usable(client, db_session) -> None
     before = (await client.get("/api/me", headers=signed_identity_headers(**AUTH_HEADERS))).json()
     assert {project["key"] for project in before["access"]} == {RAW_MATERIALS_PROJECT_KEY}
 
-    # 3. The admin grants renovation access through the dictionary row.
+    # 3. An active worker without a grant remains effectively blocked.
+    renovation = (await db_session.exec(select(Project).where(col(Project.key) == RENOVATION_PROJECT_KEY))).one()
+    r_link = (await db_session.exec(select(RUserRole).where(RUserRole.user_id == user.id))).one()
+    link = (
+        await db_session.exec(select(UserRole).where(UserRole.user_id == user.id, UserRole.project_id == renovation.id))
+    ).one()
+    r_link.role, r_link.block, r_link.is_active = RProjectRole.ASSET_WORKER, RBlock.TECH, True
+    link.role, link.is_active = ProjectRole.ASSET_WORKER, True
+    db_session.add(r_link)
+    db_session.add(link)
+    await db_session.commit()
+    no_access = await client.post(
+        "/api/me/projects/renovation/request-access", headers=signed_identity_headers(**AUTH_HEADERS)
+    )
+    assert no_access.json()["hasAccess"] is False
+
+    # Granting an asset makes the membership usable.
+    asset = (await db_session.exec(select(RAsset).order_by(RAsset.name))).first()
+    assert asset is not None
     patch = await client.patch(
         f"/api/renovation/dictionary/users/{user.id}",
         headers=admin_headers,
         params={"session_id": "grant-test"},
-        json={"role": "asset_worker", "block": "tech", "isActive": True},
+        json={"role": "asset_worker", "block": "tech", "isActive": True, "assetNames": [asset.name]},
     )
     assert patch.status_code == 200
     assert patch.json()["isActive"] is True

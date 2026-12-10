@@ -26,10 +26,11 @@ from src.collab.events import publish_rows_changed
 from src.collab.persistence import JournalStore
 from src.config import get_settings
 from src.logistics.constants import LOGISTICS_PROJECT_KEY
+from src.logistics.models import LogisticsUserAsset
 from src.mappings.constants import MAPPINGS_PROJECT_KEY
 from src.raw_materials.models import RawMaterialAsset, RawMaterialUserAsset
 from src.renovation.constants import RENOVATION_PROJECT_KEY
-from src.renovation.models import RProjectRole, RUserRole
+from src.renovation.models import RProjectRole, RUserAsset, RUserRole
 
 LOGGER = logging.getLogger("reportcollector.application")
 
@@ -275,7 +276,7 @@ async def sync_project_memberships(session: AsyncSession, user_id: UUID, *, acti
     """
     Guarantees the user's links to all projects.
 
-    Missing links are created with is_active=False and the asset_worker role;
+    Missing links are created with is_active=False and the blocked role;
     for the seed admin (activate_admin=True) new links are active with the
     admin role. Existing links are never changed.
 
@@ -459,7 +460,7 @@ async def request_project_access(
             UserRole(
                 user_id=user.id,
                 project_id=project.id,
-                role=ProjectRole.ASSET_WORKER,
+                role=ProjectRole.BLOCKED,
                 is_active=False,
                 created_at=now,
                 updated_at=now,
@@ -484,7 +485,7 @@ async def request_project_access(
                 RUserRole(
                     user_id=user.id,
                     project_id=project.id,
-                    role=RProjectRole.ASSET_WORKER,
+                    role=RProjectRole.BLOCKED,
                     block=None,
                     is_active=False,
                     created_at=now,
@@ -506,7 +507,8 @@ async def request_project_access(
             user_name=user.name or "",
             user_email=user.email or "",
         )
-    return ProjectAccessCheckRead(hasAccess=bool(link.is_active))
+    access = await read_user_access(session, user.id)
+    return ProjectAccessCheckRead(hasAccess=any(item.key == project_key for item in access))
 
 
 async def update_profile(
@@ -570,11 +572,41 @@ async def read_user_access(session: AsyncSession, user_id: UUID) -> list[Project
     # Asset grants are shared by these memberships; resolve each permission
     # class once per request. Never reuse admin assets for an asset worker.
     assets_by_admin: dict[bool, list[AssetAccessRead]] = {}
-    for (_, key, name), roles in sorted(combined.items()):
+    for (project_id, key, name), roles in sorted(combined.items()):
+        if ProjectRole.BLOCKED in roles:
+            continue
         is_admin = ProjectRole.ADMIN in roles
         if is_admin not in assets_by_admin:
             assets_by_admin[is_admin] = await read_project_assets(session, user_id, roles)
         assets = assets_by_admin[is_admin]
+        if key == "raw_materials" and ProjectRole.ASSET_WORKER in roles and not assets:
+            continue
+        if key == LOGISTICS_PROJECT_KEY and ProjectRole.ASSET_WORKER in roles:
+            grant = (
+                await session.exec(
+                    select(LogisticsUserAsset.org_id).where(LogisticsUserAsset.user_id == user_id).limit(1)
+                )
+            ).first()
+            if grant is None:
+                continue
+        if key == RENOVATION_PROJECT_KEY:
+            renovation_role = (
+                await session.exec(
+                    select(RUserRole.role).where(
+                        RUserRole.user_id == user_id,
+                        RUserRole.project_id == project_id,
+                        col(RUserRole.is_active).is_(True),
+                    )
+                )
+            ).first()
+            if renovation_role is None or renovation_role == RProjectRole.BLOCKED:
+                continue
+            if renovation_role == RProjectRole.ASSET_WORKER:
+                grant = (
+                    await session.exec(select(RUserAsset.asset_id).where(RUserAsset.user_id == user_id).limit(1))
+                ).first()
+                if grant is None:
+                    continue
         projects.append(
             ProjectAccessRead(
                 key=key,

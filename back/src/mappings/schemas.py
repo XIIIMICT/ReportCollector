@@ -236,7 +236,7 @@ class MappingsUserCreateRequest(BaseModel):
     email: EmailStr
     fullname: str | None = Field(default=None, max_length=255)
 
-    role: Literal["admin", "blocked"] = "admin"
+    role: Literal["admin", "blocked"] = "blocked"
 
 
 class MappingsUserUpdateRequest(BaseModel):

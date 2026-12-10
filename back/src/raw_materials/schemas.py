@@ -285,8 +285,7 @@ class UserCreateRequest(BaseModel):
     email: EmailStr = Field(min_length=3, max_length=255)
     fullname: str | None = Field(default=None, max_length=255)
 
-    # Omitted → the legacy behaviour (admin/asset worker from `isAdmin`); the
-    # UI always sends an explicit role and defaults a new member to blocked.
+    # An omitted role is blocked unless admin or asset grants are explicitly supplied.
     role: ProjectRole | None = None
     isAdmin: bool = False
     assetNames: list[str] = []

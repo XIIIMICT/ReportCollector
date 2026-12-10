@@ -957,7 +957,13 @@ async def post_user(
     deleted; redo restores the access.
     """
     project_id = await _raw_materials_project_id(session)
-    effective_role = request.role or (ProjectRole.ADMIN if request.isAdmin else ProjectRole.ASSET_WORKER)
+    effective_role = request.role or (
+        ProjectRole.ADMIN
+        if request.isAdmin
+        else ProjectRole.ASSET_WORKER
+        if request.assetNames
+        else ProjectRole.BLOCKED
+    )
     try:
         created = await create_project_user(
             session,

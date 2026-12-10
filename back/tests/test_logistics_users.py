@@ -298,6 +298,10 @@ async def test_an_asset_worker_without_grants_is_blocked(client: AsyncClient) ->
     await _add_user(client, "worker@example.ru", "asset_worker", [])
     response = await client.get("/api/logistics/rates", headers=WORKER_HEADERS, params={"month": 11, "year": 2026})
     assert response.status_code == 403
+    me = await client.get("/api/me", headers=WORKER_HEADERS)
+    assert all(project["key"] != "logistics" for project in me.json()["access"])
+    request = await client.post("/api/me/projects/logistics/request-access", headers=WORKER_HEADERS)
+    assert request.json()["hasAccess"] is False
 
 
 async def test_worker_with_multiple_grants_must_choose_asset(client: AsyncClient) -> None:

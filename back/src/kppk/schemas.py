@@ -156,9 +156,9 @@ class KppkUserCreateRequest(BaseModel):
     email: EmailStr
     fullname: str | None = Field(default=None, max_length=255)
 
-    # Omitted → the legacy `isAdmin` behaviour; the UI sends an explicit role.
+    # Omitted role defaults to blocked; an explicitly supplied isAdmin grants admin.
     role: ProjectRole | None = None
-    isAdmin: bool = True
+    isAdmin: bool = False
 
     @field_validator("email")
     @classmethod

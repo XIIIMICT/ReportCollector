@@ -57,7 +57,7 @@ The three issuer variables: **PUBLIC** — the browser (redirect), **INTERNAL** 
 
 ## User provisioning (how it works now)
 
-1. A project admin adds a person by email (lowercase) — they appear in **all** projects: `is_active=true` in the admin's project, `is_active=false` elsewhere (role `asset_worker`).
+1. A project admin adds a person by email (lowercase); missing memberships are blocked by default, while an explicitly selected role is applied to the admin's project.
 2. First successful Keycloak login (`upsert_current_user`): lookup by `oidc_sub` → email (lower); create if missing, fill in if present. FIO is overwritten from Keycloak, `sync_project_memberships` adds links to all projects (`is_active=false`), access appears where `is_active=true`.
 3. Seed admin (`AUTH_SEED_ADMIN_EMAIL` + `AUTH_SEED_ADMIN_PASSWORD`): on first login becomes active with `admin` in all projects. (The old bootstrap mode `/auth/bootstrap` and `AUTH_DEBUG_BOOTSTRAP_*` are **removed** — don't look for them or document them.)
 4. Blocked users (`is_deleted`) get `BlockedUserError` — access closed.

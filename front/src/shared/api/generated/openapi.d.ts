@@ -857,7 +857,7 @@ export interface KppkUserCreateRequest {
     fullname?: string | null;
     /**
      * Isadmin
-     * @default true
+     * @default false
      */
     isAdmin?: boolean;
     role?: ProjectRole | null;
@@ -1876,7 +1876,7 @@ export interface MappingsUserCreateRequest {
     fullname?: string | null;
     /**
      * Role
-     * @default "admin"
+     * @default "blocked"
      */
     role?: "admin" | "blocked";
 }
@@ -3581,7 +3581,7 @@ export interface RenovationUserCreateRequest {
     fullname?: string | null;
     /**
      * Fixed set of renovation project roles. Hardcoded; the DB stores an enum.
-     * @default "asset_worker"
+     * @default "blocked"
      */
     role?: RProjectRole;
 }

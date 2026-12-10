@@ -56,7 +56,9 @@ async def create_kppk_user(
     editor: User,
 ) -> tuple[User, list[AppliedCell]]:
     """Provision a project member (administrator or blocked) without touching raw-material asset grants."""
-    role = request.role or (ProjectRole.ADMIN if request.isAdmin else ProjectRole.ASSET_WORKER)
+    role = request.role or (
+        ProjectRole.ADMIN if "isAdmin" in request.model_fields_set and request.isAdmin else ProjectRole.BLOCKED
+    )
     if role not in {ProjectRole.ADMIN, ProjectRole.BLOCKED}:
         msg = "В КППК доступны роли «Администратор» и «Заблокирован»."
         raise KppkValidationError(msg)

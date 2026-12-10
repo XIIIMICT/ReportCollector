@@ -206,6 +206,8 @@ them for migration `0035`/`0052`/`0054` (the rates table's foreign keys).
   `asset_worker` (reads and creates rates only for assets granted in
   `l_user_assets`) and `blocked` (no access). A worker chooses among granted
   assets; a single grant is preselected and may be inferred by the server.
+  Rates default to ascending route creation time, with the route ID as a tie-breaker;
+  a user's saved sorting takes precedence.
   `user_roles.is_active` is DERIVED from the role (blocked → false), so every
   existing resolver keeps working; an asset worker without a single grant is
   denied at access time — equivalent to blocked, but the admin may save the
