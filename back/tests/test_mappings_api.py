@@ -587,3 +587,29 @@ async def test_unit_union_and_packaging_projection_keep_zero(client: AsyncClient
     )
     assert response.status_code == 200, response.text
     assert load_workbook(BytesIO(response.content)).active["A2"].value == 0
+
+
+async def test_unpacked_product_reference_unit_uses_product_unit(client: AsyncClient, db_session) -> None:
+    root = "00000000-0000-0000-0000-000000000601"
+    child = "00000000-0000-0000-0000-000000000605"
+    for unit_id, coefficient, expected in (
+        (root, 1, "т"),
+        (child, 0.001, "т"),
+        (root, 0, "т"),
+        (root, None, None),
+        (child, None, None),
+    ):
+        await db_session.exec(
+            text(
+                "UPDATE products SET packaging_id = NULL, uom_id = CAST(:unit AS uuid) WHERE id = CAST(:product AS uuid)"
+            ),
+            params={"unit": unit_id, "product": PRODUCT},
+        )
+        await db_session.exec(
+            text("UPDATE uom SET conv_coeff = :coefficient WHERE id = CAST(:unit AS uuid)"),
+            params={"unit": unit_id, "coefficient": coefficient},
+        )
+        response = await client.get("/api/mappings/dictionaries/nomenclature", headers=ADMIN_HEADERS)
+        assert response.status_code == 200
+        product = next(row for row in response.json()["rows"] if row["id"] == PRODUCT)
+        assert product["referenceUom"] == expected

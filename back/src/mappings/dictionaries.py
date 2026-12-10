@@ -275,7 +275,15 @@ async def read_nomenclature(
                 if has_packaging
                 else f" LEFT JOIN {units} ref ON ref.id = u.parent_id AND ref.deleted_at IS NULL"
             )
-            reference_uom = "ref.shortname"
+            product_reference = (
+                "CASE WHEN u.conv_coeff IS NOT NULL "
+                "THEN CASE WHEN u.parent_id IS NULL THEN u.shortname ELSE ref.shortname END END"
+            )
+            reference_uom = (
+                f"CASE WHEN pk.id IS NULL THEN {product_reference} ELSE ref.shortname END"
+                if has_packaging
+                else product_reference
+            )
         projection = (
             f"{unit_label} AS shortname, {package_label} AS packaging, "
             f"{package_unit} AS packaging_uom, {coefficient} AS conversion_coeff, "
