@@ -236,7 +236,7 @@ decisions, not part of this runbook's automatic behavior.
 it builds the `prod` image, creates two throwaway schemas in the disposable CI
 Postgres, seeds the dict fixture into the throwaway dict schema, runs the same
 preflight + `python -m migrations.upgrade` to `head`, asserts
-`alembic current` is `0056_delivery_timestamp_defaults` (verified `alembic heads`), and drops both schemas in
+`alembic current` is `0058_route_point_countries` (verified `alembic heads`), and drops both schemas in
 a `finally`/`trap`. The local target is explicitly confirmed with
 `ALLOW_LOCAL_DB=1` **because it is the disposable CI compose postgres**. It
 never touches the shared `rc` schema, any persistent database or a

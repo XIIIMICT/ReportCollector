@@ -1173,16 +1173,6 @@ export interface LogisticsProductGroupRowRead {
 export interface LogisticsRateCreateRequest {
     /** Assetid */
     assetId?: string | null;
-    /**
-     * Countryfromid
-     * @format uuid
-     */
-    countryFromId: string;
-    /**
-     * Countrytoid
-     * @format uuid
-     */
-    countryToId: string;
     /** Deliveryraterub */
     deliveryRateRub?: number | string | null;
     /** Deliveryrateusd */
@@ -1251,18 +1241,12 @@ export interface LogisticsRateRowRead {
     assetId: string;
     /** Assetname */
     assetName: string;
-    /**
-     * Countryfromid
-     * @format uuid
-     */
-    countryFromId: string;
+    /** Countryfromid */
+    countryFromId?: string | null;
     /** Countryfromname */
     countryFromName: string;
-    /**
-     * Countrytoid
-     * @format uuid
-     */
-    countryToId: string;
+    /** Countrytoid */
+    countryToId?: string | null;
     /** Countrytoname */
     countryToName: string;
     /**
@@ -1287,7 +1271,7 @@ export interface LogisticsRateRowRead {
     /** Deviationusd */
     deviationUsd: number | null;
     /** Direction */
-    direction: "РФ" | "БЗ" | "ДЗ" | "Импорт" | "Экспорт";
+    direction: "РФ" | "БЗ" | "ДЗ" | "Импорт" | "Экспорт" | null;
     /** Etsng */
     etsng: string;
     /** Freightraterub */
@@ -1439,6 +1423,8 @@ export interface LogisticsRoutePointRowRead {
      * @default ""
      */
     code?: string;
+    /** Countryid */
+    countryId?: string | null;
     /**
      * Countryname
      * @default ""
@@ -1576,8 +1562,8 @@ export interface LogisticsUserUpdateRequest {
 
 /** MappingsAllowedUnitRead */
 export interface MappingsAllowedUnitRead {
-    /** Productgroupid */
-    productGroupId: string;
+    /** Productid */
+    productId: string;
     /** Uomid */
     uomId: string;
 }
@@ -2224,10 +2210,10 @@ export interface ProductGroupMappingCreateRequest {
      */
     periodStart: string;
     /**
-     * Productgroupid
+     * Productid
      * @format uuid
      */
-    productGroupId: string;
+    productId: string;
     /** Uomid */
     uomId?: string | null;
     /**
@@ -2271,12 +2257,12 @@ export interface ProductGroupMappingRowRead {
      */
     periodStart: string;
     /**
-     * Productgroupid
+     * Productid
      * @format uuid
      */
-    productGroupId: string;
-    /** Productgroupname */
-    productGroupName: string;
+    productId: string;
+    /** Productname */
+    productName: string;
     /** Uomid */
     uomId: string | null;
     /** Uomshortname */

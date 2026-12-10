@@ -85,7 +85,7 @@ class MappingsProductRowRead(DictServiceFields):
 
 
 class MappingsAllowedUnitRead(BaseModel):
-    productGroupId: str
+    productId: str
     uomId: str
 
 
@@ -139,8 +139,8 @@ class ProductGroupMappingRowRead(BaseModel):
 
     id: UUID
     userValue: str
-    productGroupId: UUID
-    productGroupName: str
+    productId: UUID
+    productName: str
     uomId: UUID | None
     uomShortname: str
     orgId: UUID
@@ -156,7 +156,7 @@ class ProductGroupMappingCreateRequest(BaseModel):
     """Insert a complete mapping row (the trailing draft row is completed locally)."""
 
     userValue: str = Field(min_length=1, max_length=512)
-    productGroupId: UUID
+    productId: UUID
     uomId: UUID | None = None
     orgId: UUID
     periodStart: date

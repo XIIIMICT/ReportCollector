@@ -150,8 +150,8 @@ them for migration `0035`/`0052`/`0054` (the rates table's foreign keys).
   with `origin_point_id`/`destination_point_id` FKs into `dict.routepoints`;
   a route's two ends must differ. `period_date` is the FIRST day of
   the selected month (the toolbar's month/year selects filter the grid by it and
-  stamp a new row). The reference columns (`org_id`, `country_from_id`,
-  `country_to_id`, `transport_type_id`, `vehicle_type_id`) store the source
+  stamp a new row). The reference columns (`org_id`,
+  `transport_type_id`, `vehicle_type_id`) store the source
   UUIDs and carry FOREIGN KEYs into `dict` (`ondelete="RESTRICT"`), so a
   physically deleted dictionary row cannot be removed while a route references
   it. A soft-deleted one (`deleted_at`) stays valid and the read model prefixes
@@ -183,8 +183,7 @@ them for migration `0035`/`0052`/`0054` (the rates table's foreign keys).
   both read through the group reference, and the month-over-month deviations:
   each row read carries the previous month's net rates for the SAME asset ×
   route × transport × vehicle, «руб. без НДС»/«дол. без НДС» are net − previous
-  net, and «%» is temporarily the same rub difference (the division arrives
-  with the real formula). «Пункт отправления (А)» and «Пункт назначения (Б)»
+  net, and «%» is `(current − previous) / previous × 100` when the previous net is nonzero. «Пункт отправления (А)» and «Пункт назначения (Б)»
   are nullable `dict.routepoints` references; the read model resolves their
   «name (code)» labels and the two ends cannot be equal.
 - **Currency and creation:** the draft is saved automatically once the
@@ -253,28 +252,16 @@ them for migration `0035`/`0052`/`0054` (the rates table's foreign keys).
 ## Data model (project «Мэппинги», key `mappings`)
 
 Admin-only project (`/mappings`, table prefix `m_`) for matching a user-entered
-value to a product group, unit of measure and organization over a date period.
+value to a product, unit of measure and organization over a date period.
 
-- **Main table** `m_product_group_mappings` (created by
-  `0046_mappings_product_group_mappings`; head is now
-  `0050_product_producer_mappings`): `user_value` (text,
-  NOT NULL), `product_group_id` → `dict.product_groups(id, name)`, `uom_id` →
-  `dict.uom(id, shortname)` (NULLABLE — a group may have no units), `org_id` → `dict.orgs(id, prefix_ru)` — like
-  «Логистика», the only organization field used here is `prefix_ru`, both in
-  the select and in the «Актив» cell (UUIDs with external FKs `ON DELETE
-  RESTRICT`), `period_start`/`period_end`
-  (`date`, `period_end > period_start`) and the audit trio `created_at` /
-  `updated_at` / `updater_user_id` → `app_users.id`. `id` stays the PK (journals,
-  leases, REST and undo key on it), while
-  `(user_value, org_id, period_start, period_end)` is UNIQUE. For the same
-  `user_value` + `org_id` (the ACTIVE, not the reference product group), a new or
-  edited period must not even TOUCH another period (inclusive comparison; the
-  edited row is excluded). All
-  `created_at`/`updated_at` columns in the app now have `server_default now()`.
-  The migration inserts the `mappings` project row idempotently and FAILS with
-  a Russian message when any of the three `dict` tables is absent:
-  `MAPPINGS_DICT_SCHEMA` (default `dict`, mirrors `LOGISTICS_DICT_SCHEMA`)
-  points at them.
+- **Main table** `m_product_mappings` stores a product reference, optional unit,
+  organization and inclusive period. Migration 0057 replaces each existing
+  group reference with the first product ordered by active status, code and ID.
+  It stops transactionally when a referenced group has no product. The
+  `mappingsRows` undo history is cleared during migration. Unit options come
+  from the selected product and its packaging, with non-NULL conversion
+  coefficients. The existing user-value/organization/period uniqueness and
+  inclusive overlap policy remain in effect.
 - **External dictionaries** are immutable corporate `dict` tables — the app
   only reads them; no migration creates them and no prod seeder writes them.
   `back/src/mappings/dictionaries.py` filters `deleted_at IS NULL` and returns
@@ -304,7 +291,7 @@ value to a product group, unit of measure and organization over a date period.
   filters `deleted_at IS NULL`; only a label lookup BY ID may show «УДАЛЕНО: …».
   `dict.products` is the third «Мэппинги» table: a
   product catalog with `id`, `code`, `fullname` and a
-   `(product_group_id, uom_id)` pair per product (the dev fixture was extended to
+   `(product_id, uom_id)` pair per product (the dev fixture was extended to
    match). The unit picker offers ONLY units
   listed for the selected group (the `dict.products` fallback list is used when
   the table is absent), and the server rejects a pair that is not listed — the
@@ -398,3 +385,5 @@ units UNION took 0.139 ms on the small dev fixture. Compare production plans
 before proposing any external index to the dictionary owner.
 `back/src/scripts/explain_backend.py` captures the actual reader queries and
 labels scoped route cases separately.
+
+Route countries are resolved from the selected route points on read. Missing points or countries yield empty country and direction cells. Migration 0058 removes the stored country IDs.

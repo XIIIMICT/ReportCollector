@@ -110,7 +110,7 @@ VehicleMap = dict[UUID, tuple[str, object]]
 # label «name (code)», hazardous flag, tariff nomenclature, `deleted_at` marker.
 ProductGroupMap = dict[UUID, tuple[str, bool, str, object]]
 # label «name (code)» (or just the name when the code is empty), `deleted_at`.
-RoutePointMap = dict[UUID, tuple[str, object]]
+RoutePointMap = dict[UUID, tuple[str, UUID | None, object]]
 MappingMap = dict[UUID, set[UUID]]
 
 
@@ -176,17 +176,6 @@ def _cost_nets(cost: LogisticsDeliveryCost | None) -> tuple[float | None, float 
         cost.delivery_rate_usd or Decimal(0),
     )
     return float(rub), usd
-
-
-def _rate_key(row: LogisticsDeliveryRoute) -> tuple[UUID, UUID, UUID, UUID, UUID | None]:
-    """Natural identity of a route: asset × route × transport × vehicle."""
-    return (
-        row.org_id,
-        row.country_from_id,
-        row.country_to_id,
-        row.transport_type_id,
-        row.vehicle_type_id,
-    )
 
 
 async def _prev_month_nets(
@@ -280,20 +269,17 @@ async def _external_maps(
         return result.all()
 
     if isinstance(refs, LogisticsDeliveryRoute):
-        org, origin_country, destination_country = refs.org_id, refs.country_from_id, refs.country_to_id
+        org = refs.org_id
         transport, vehicle, group = refs.transport_type_id, refs.vehicle_type_id, refs.product_group_id
         origin, destination = refs.origin_point_id, refs.destination_point_id
     elif refs is not None:
-        org, origin_country, destination_country = refs.assetId, refs.countryFromId, refs.countryToId
+        org = refs.assetId
         transport, vehicle, group = refs.transportTypeId, refs.vehicleTypeId, refs.productGroupId
         origin, destination = refs.originPointId, refs.destinationPointId
     else:
-        org = origin_country = destination_country = transport = vehicle = group = origin = destination = None
+        org = transport = vehicle = group = origin = destination = None
 
     org_rows = await lookup("orgs", "id, prefix_ru, deleted_at", org)
-    country_rows = await lookup(
-        "countries", "id, shortname, alpha2, ts, sng, deleted_at", origin_country, destination_country
-    )
     type_rows = await lookup("transport_types", "id, shortname, deleted_at", transport)
     vehicle_rows = await lookup("vehicle_types", "id, name, deleted_at", vehicle)
     transport_filter = " AND m.transport_type_id = :transport" if refs is not None else ""
@@ -314,7 +300,12 @@ async def _external_maps(
         "id, name, code, is_hazardous, btrim(tariff_nomenclature) AS tariff_nomenclature, deleted_at",
         group,
     )
-    routepoint_rows = await lookup("routepoints", "id, name, btrim(code) AS code, deleted_at", origin, destination)
+    routepoint_rows = await lookup(
+        "routepoints", "id, name, btrim(code) AS code, country_id, deleted_at", origin, destination
+    )
+    country_rows = await lookup(
+        "countries", "id, shortname, alpha2, ts, sng, deleted_at", *(row.country_id for row in routepoint_rows)
+    )
     mappings: MappingMap = {}
     for transport_id, vehicle_id in mapping_rows:
         mappings.setdefault(transport_id, set()).add(vehicle_id)
@@ -336,6 +327,7 @@ async def _external_maps(
         {
             row.id: (
                 f"{row.name} ({row.code})" if row.code else row.name,
+                row.country_id,
                 row.deleted_at,
             )
             for row in routepoint_rows
@@ -363,8 +355,10 @@ def _rate_row_read(
     prev_net: tuple[float | None, float | None] | None = None,
 ) -> LogisticsRateRowRead:
     org = orgs.get(route.org_id)
-    country_from = countries.get(route.country_from_id)
-    country_to = countries.get(route.country_to_id)
+    from_id = routepoints.get(route.origin_point_id, (None, None, None))[1]
+    to_id = routepoints.get(route.destination_point_id, (None, None, None))[1]
+    country_from = countries.get(from_id) if from_id else None
+    country_to = countries.get(to_id) if to_id else None
     transport = transports.get(route.transport_type_id)
     vehicle = vehicles.get(route.vehicle_type_id) if route.vehicle_type_id is not None else None
     group = groups.get(route.product_group_id) if route.product_group_id is not None else None
@@ -381,8 +375,6 @@ def _rate_row_read(
             deviation = round(net_rub - prev_rub, 2)
         if prev_usd is not None and net_usd is not None:
             deviation_usd = round(net_usd - prev_usd, 2)
-    # «%» is temporarily the same rub difference; the real percentage
-    # formula arrives with the customer's source.
     return LogisticsRateRowRead(
         id=route.id,
         periodDate=period,
@@ -392,18 +384,15 @@ def _rate_row_read(
         productGroupName=_deleted_label(group[0], group[3]) if group is not None else "",
         dangerous=group[1] if group is not None else False,
         etsng=group[2] if group is not None else "",
-        direction=rate_direction(
-            country_from[1] if country_from is not None else None,
-            country_to[1] if country_to is not None else None,
-        ),
-        countryFromId=route.country_from_id,
+        direction=rate_direction(country_from[1], country_to[1]) if country_from and country_to else None,
+        countryFromId=from_id,
         countryFromName=_deleted_label(country_from[0], country_from[2]) if country_from is not None else "",
         originPointId=route.origin_point_id,
-        originPoint=_deleted_label(*origin) if origin is not None else None,
-        countryToId=route.country_to_id,
+        originPoint=_deleted_label(origin[0], origin[2]) if origin is not None else None,
+        countryToId=to_id,
         countryToName=_deleted_label(country_to[0], country_to[2]) if country_to is not None else "",
         destinationPointId=route.destination_point_id,
-        destinationPoint=_deleted_label(*destination) if destination is not None else None,
+        destinationPoint=_deleted_label(destination[0], destination[2]) if destination is not None else None,
         transportTypeId=route.transport_type_id,
         transportTypeName=_deleted_label(*transport) if transport is not None else "",
         vehicleTypeId=route.vehicle_type_id,
@@ -421,7 +410,9 @@ def _rate_row_read(
         prevNetRateUsd=prev_usd,
         deviationRub=deviation,
         deviationUsd=deviation_usd,
-        deviationPercent=deviation,
+        deviationPercent=round((net_rub - prev_rub) / prev_rub * 100, 2)
+        if prev_rub not in (None, 0) and net_rub is not None
+        else None,
         priceKind=route.price_kind,
         note=cost.note if cost is not None else None,
         createdAt=route.created_at,
@@ -548,9 +539,7 @@ def rate_snapshot(route: LogisticsDeliveryRoute, cost: LogisticsDeliveryCost | N
         "periodDate": route.period_date.isoformat(),
         "assetId": str(route.org_id),
         "productGroupId": str(route.product_group_id) if route.product_group_id is not None else None,
-        "countryFromId": str(route.country_from_id),
         "originPointId": str(route.origin_point_id) if route.origin_point_id is not None else None,
-        "countryToId": str(route.country_to_id),
         "destinationPointId": str(route.destination_point_id) if route.destination_point_id is not None else None,
         "transportTypeId": str(route.transport_type_id),
         "vehicleTypeId": str(route.vehicle_type_id) if route.vehicle_type_id is not None else None,
@@ -644,8 +633,6 @@ async def create_rate(
         if request.productGroupId is not None
         else None
     )
-    country_from_id = await _active_reference(request.countryFromId, countries, field="Страна отправления")
-    country_to_id = await _active_reference(request.countryToId, countries, field="Страна назначения")
     origin_point_id = (
         await _active_reference(request.originPointId, routepoints, field="Пункт отправления (А)")
         if request.originPointId is not None
@@ -669,8 +656,6 @@ async def create_rate(
         period_date=request.periodDate,
         org_id=org_id,
         product_group_id=product_group_id,
-        country_from_id=country_from_id,
-        country_to_id=country_to_id,
         transport_type_id=transport_type_id,
         vehicle_type_id=vehicle_type_id,
         loading_tons=request.loadingTons,
@@ -879,8 +864,6 @@ async def apply_logistics_rate_value(
                 period_date=date.fromisoformat(str(value["periodDate"])),
                 org_id=UUID(str(value["assetId"])),
                 product_group_id=(UUID(str(value["productGroupId"])) if value.get("productGroupId") else None),
-                country_from_id=UUID(str(value["countryFromId"])),
-                country_to_id=UUID(str(value["countryToId"])),
                 transport_type_id=UUID(str(value["transportTypeId"])),
                 vehicle_type_id=(UUID(str(value["vehicleTypeId"])) if value.get("vehicleTypeId") is not None else None),
                 loading_tons=Decimal(str(value["loadingTons"])),

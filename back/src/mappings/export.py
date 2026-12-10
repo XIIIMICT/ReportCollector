@@ -40,8 +40,8 @@ ALLOWED_KEYS: dict[str, frozenset[str]] = {
     MAPPINGS_SECTION_ROWS: frozenset(
         {
             "userValue",
-            "productGroupId",
-            "productGroupName",
+            "productId",
+            "productName",
             "uomId",
             "uomShortname",
             "orgId",
@@ -132,10 +132,9 @@ def validate_request(request: MappingsExportViewRequest) -> None:
 # The grid sends the UUID column keys; the workbook must contain the labels
 # the user sees, which the server resolves from `dict` into sibling DTO fields.
 _DISPLAY_KEYS = {
-    "productGroupId": "productGroupName",
+    "productId": "productName",
     "uomId": "uomShortname",
     "orgId": "orgPrefixRu",
-    "productId": "productName",
     "resellerId": "resellerPrefixRu",
     "actualProducerId": "actualProducerPrefixRu",
 }

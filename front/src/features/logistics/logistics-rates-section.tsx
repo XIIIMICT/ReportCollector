@@ -295,9 +295,11 @@ function derivedRatePatch(row: GridRow, ctx: RateDeriveContext): Partial<GridRow
             Math.round((Number(patch.netRateRub) - Number(row.prevNetRateRub)) * 100) / 100;
         patch.deviationUsd =
             Math.round((Number(patch.netRateUsd) - Number(row.prevNetRateUsd)) * 100) / 100;
-        // «%» is temporarily the same rub difference (the division arrives
-        // with the real percentage formula).
-        patch.deviationPercent = patch.deviationRub;
+        const previousRub = Number(row.prevNetRateRub);
+        patch.deviationPercent =
+            previousRub !== 0 && patch.netRateRub != null
+                ? Math.round(((Number(patch.netRateRub) - previousRub) / previousRub) * 10000) / 100
+                : null;
     }
     return patch;
 }
@@ -693,12 +695,21 @@ export function LogisticsRatesSection({
                 if ("originPointId" in patch) {
                     next.originPointId = String(patch.originPointId ?? "");
                     next.originPoint = routePointLabel(next.originPointId, routePointRows);
+                    next.countryFromId = String(
+                        routePointRows.find((point) => point.id === next.originPointId)
+                            ?.countryId ?? "",
+                    );
+                    next.countryFromName =
+                        countryOptions.find((option) => option.value === next.countryFromId)
+                            ?.label ?? "";
                     // A route cannot start and end at the same point; the
                     // picker already hides that option, this keeps typed input
                     // and server validation consistent.
                     if (next.originPointId && next.originPointId === next.destinationPointId) {
                         next.destinationPointId = "";
                         next.destinationPoint = "";
+                        next.countryToId = "";
+                        next.countryToName = "";
                     }
                 }
                 if ("destinationPointId" in patch) {
@@ -707,12 +718,21 @@ export function LogisticsRatesSection({
                         next.destinationPointId,
                         routePointRows,
                     );
+                    next.countryToId = String(
+                        routePointRows.find((point) => point.id === next.destinationPointId)
+                            ?.countryId ?? "",
+                    );
+                    next.countryToName =
+                        countryOptions.find((option) => option.value === next.countryToId)?.label ??
+                        "";
                     if (next.destinationPointId && next.destinationPointId === next.originPointId) {
                         next.originPointId = "";
                         next.originPoint = "";
+                        next.countryFromId = "";
+                        next.countryFromName = "";
                     }
                 }
-                if ("countryFromId" in patch || "countryToId" in patch) {
+                if ("originPointId" in patch || "destinationPointId" in patch) {
                     // Both references cleared → no direction at all (a saved row
                     // always has both; the draft must not keep a stale preview).
                     next.direction = rateDirectionPreview(
@@ -797,13 +817,7 @@ export function LogisticsRatesSection({
         (current: RateDraft): boolean => {
             // An asset worker has no «Актив» cell: the server stamps their asset.
             const assetFilled = role === "asset_worker" || Boolean(current.assetId);
-            if (
-                !assetFilled ||
-                !current.countryFromId ||
-                !current.countryToId ||
-                !current.transportTypeId ||
-                !current.priceKind
-            ) {
+            if (!assetFilled || !current.transportTypeId || !current.priceKind) {
                 return false;
             }
             const vehicleOptions = vehicleOptionsByType.get(current.transportTypeId) ?? [];
@@ -837,8 +851,6 @@ export function LogisticsRatesSection({
                     productGroupId: current.productGroupId || null,
                     originPointId: current.originPointId || null,
                     destinationPointId: current.destinationPointId || null,
-                    countryFromId: current.countryFromId,
-                    countryToId: current.countryToId,
                     transportTypeId: current.transportTypeId,
                     vehicleTypeId: current.vehicleTypeId || null,
                     loadingTons: current.loadingTons ?? 0,

@@ -70,6 +70,7 @@ class LogisticsRoutePointRowRead(BaseModel):
     name: str
     code: str = ""
     routepointTypeName: str = ""
+    countryId: UUID | None = None
     countryName: str = ""
     regionName: str = ""
     city: str = ""
@@ -175,14 +176,14 @@ class LogisticsRateRowRead(BaseModel):
     etsng: str
     # Computed from the two countries: the destination market for a shipment
     # from Russia (РФ/БЗ/ДЗ), otherwise «Импорт»/«Экспорт».
-    direction: Literal["РФ", "БЗ", "ДЗ", "Импорт", "Экспорт"]
-    countryFromId: UUID
+    direction: Literal["РФ", "БЗ", "ДЗ", "Импорт", "Экспорт"] | None
+    countryFromId: UUID | None = None
     countryFromName: str
     # A `dict.routepoints` reference; `originPoint`/`destinationPoint` are the
     # server-resolved «name (code)» labels, never stored in `l_rates`.
     originPointId: UUID | None
     originPoint: str | None
-    countryToId: UUID
+    countryToId: UUID | None = None
     countryToName: str
     destinationPointId: UUID | None
     destinationPoint: str | None
@@ -230,8 +231,6 @@ class LogisticsRateCreateRequest(BaseModel):
     productGroupId: UUID | None = None
     originPointId: UUID | None = None
     destinationPointId: UUID | None = None
-    countryFromId: UUID
-    countryToId: UUID
     transportTypeId: UUID
     vehicleTypeId: UUID | None = None
     loadingTons: RateDecimal

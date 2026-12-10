@@ -377,7 +377,7 @@ jobs:
           compose back python -m src.scripts.migration_preflight
           compose back python -m migrations.upgrade
           compose back python -m alembic current | tee migration-current.txt
-          grep -q '0056_delivery_timestamp_defaults' migration-current.txt
+          grep -q '0058_route_point_countries' migration-current.txt
       - name: Stop disposable Postgres
         if: always()
         run: docker compose -f infra/compose.ci.yaml down --volumes --remove-orphans
@@ -478,7 +478,7 @@ jobs:
           just seed-docker-dev-dict
           just migrate-docker
           just seed-docker-current > current-migrated.txt
-          grep -q '0056_delivery_timestamp_defaults' current-migrated.txt
+          grep -q '0058_route_point_countries' current-migrated.txt
           for pass in 1 2; do
             just seed-docker-data
             just seed-docker-logistics

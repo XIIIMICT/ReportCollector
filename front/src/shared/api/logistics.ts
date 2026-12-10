@@ -71,8 +71,6 @@ export type LogisticsRateCreatePayload = {
     productGroupId: string | null;
     originPointId: string | null;
     destinationPointId: string | null;
-    countryFromId: string;
-    countryToId: string;
     transportTypeId: string;
     vehicleTypeId: string | null;
     loadingTons: number;

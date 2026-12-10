@@ -141,6 +141,7 @@ export function logisticsRateDescriptors(
             width: 200,
             kind: "select",
             options: options.countries,
+            readOnly: true,
             displayKey: "countryFromName",
         },
         {
@@ -161,6 +162,7 @@ export function logisticsRateDescriptors(
             width: 200,
             kind: "select",
             options: options.countries,
+            readOnly: true,
             displayKey: "countryToName",
         },
         {

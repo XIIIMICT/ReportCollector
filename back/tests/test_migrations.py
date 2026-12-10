@@ -39,6 +39,56 @@ def _head_revision() -> str:
 HEAD_REVISION = _head_revision()
 
 
+@pytest.mark.migration_schema
+async def test_product_mapping_migration_preserves_rows_and_clears_history(db_session, migration_engine) -> None:
+    await db_session.close()
+    async with migration_engine.begin() as conn:
+        config = config_for(conn.sync_connection)
+        await conn.run_sync(lambda _: command.downgrade(config, "0056_delivery_timestamp_defaults"))
+        await conn.execute(
+            text(
+                "INSERT INTO m_product_group_mappings "
+                "(id, user_value, product_group_id, org_id, period_start, period_end) VALUES "
+                "('10000000-0000-0000-0000-000000000001', 'sample', "
+                "'00000000-0000-0000-0000-000000000501', '00000000-0000-0000-0000-000000000101', "
+                "'2026-01-01', '2026-12-31')"
+            )
+        )
+        await conn.execute(
+            text(
+                "INSERT INTO collab_edit_stacks (user_id, session_id, scope, actions, expires_at) "
+                "VALUES ('u', 's', 'mappingsRows/', '[]', now())"
+            )
+        )
+        await conn.run_sync(lambda _: command.upgrade(config, "head"))
+        product = (await conn.execute(text("SELECT product_id FROM m_product_mappings"))).scalar_one()
+        assert str(product) == "00000000-0000-0000-0000-000000000701"
+        assert (
+            await conn.execute(text("SELECT count(*) FROM collab_edit_stacks WHERE scope = 'mappingsRows/'"))
+        ).scalar_one() == 0
+
+
+@pytest.mark.migration_schema
+async def test_product_mapping_migration_rejects_group_without_products(db_session, migration_engine) -> None:
+    await db_session.close()
+    async with migration_engine.begin() as conn:
+        config = config_for(conn.sync_connection)
+        await conn.run_sync(lambda _: command.downgrade(config, "0056_delivery_timestamp_defaults"))
+        await conn.execute(
+            text(
+                "INSERT INTO m_product_group_mappings "
+                "(id, user_value, product_group_id, org_id, period_start, period_end) VALUES "
+                "('10000000-0000-0000-0000-000000000002', 'missing', "
+                "'00000000-0000-0000-0000-000000000504', '00000000-0000-0000-0000-000000000101', "
+                "'2026-01-01', '2026-12-31')"
+            )
+        )
+        with pytest.raises(RuntimeError, match="groups have no product"):
+            async with conn.begin_nested():
+                await conn.run_sync(lambda _: command.upgrade(config, "head"))
+        assert (await conn.execute(text("SELECT count(*) FROM m_product_group_mappings"))).scalar_one() == 1
+
+
 def config_for(connection) -> Config:
     config = Config(str(BACKEND_DIR / "alembic.ini"))
     config.set_main_option("script_location", str(BACKEND_DIR / "migrations"))
@@ -61,7 +111,13 @@ def ignore_external_rate_fks(obj: object, name: str | None, type_: str, reflecte
         and reflected
         and compare_to is None
         and getattr(table, "name", None)
-        in {"l_delivery_routes", "l_user_assets", "m_product_group_mappings", "m_product_producer_mappings"}
+        in {
+            "l_delivery_routes",
+            "l_user_assets",
+            "m_product_group_mappings",
+            "m_product_mappings",
+            "m_product_producer_mappings",
+        }
     )
 
 

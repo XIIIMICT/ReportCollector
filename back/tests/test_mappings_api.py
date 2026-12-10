@@ -14,6 +14,8 @@ SESSION = "mappings-test"
 
 GROUP = "00000000-0000-0000-0000-000000000501"
 GROUP_2 = "00000000-0000-0000-0000-000000000502"
+PRODUCT = "00000000-0000-0000-0000-000000000701"
+PRODUCT_2 = "00000000-0000-0000-0000-000000000703"
 GROUP_ARCHIVED = "00000000-0000-0000-0000-000000000504"
 UOM = "00000000-0000-0000-0000-000000000605"
 UOM_ARCHIVED = "00000000-0000-0000-0000-000000000604"
@@ -23,7 +25,7 @@ ORG = "00000000-0000-0000-0000-000000000101"
 def payload(**overrides: object) -> dict[str, object]:
     values: dict[str, object] = {
         "userValue": "Аммиак / БСК",
-        "productGroupId": GROUP,
+        "productId": PRODUCT,
         "uomId": UOM,
         "orgId": ORG,
         "periodStart": "2026-01-01",
@@ -157,7 +159,7 @@ async def test_fallback_dictionaries_derive_direct_child_counts(client: AsyncCli
 async def test_create_reads_dictionary_labels(client: AsyncClient) -> None:
     row = await create(client)
     assert row["userValue"] == "Аммиак / БСК"
-    assert row["productGroupName"] == "Аммиак (001)"
+    assert row["productName"] == "Аммиак, т (001-001)"
     assert row["uomShortname"] == "кг"
     assert row["orgPrefixRu"] == "БСК"
     assert row["periodStart"] == "2026-01-01"
@@ -180,7 +182,7 @@ async def test_period_and_reference_validation(client: AsyncClient) -> None:
     deleted_group = await client.post(
         "/api/mappings/rows",
         headers=ADMIN_HEADERS,
-        json=payload(productGroupId=GROUP_ARCHIVED),
+        json=payload(productId=GROUP_ARCHIVED),
     )
     assert deleted_group.status_code == 400
 
@@ -209,10 +211,10 @@ async def test_cell_edit_validates_the_period_and_is_undoable(client: AsyncClien
         f"/api/mappings/rows/{row['id']}",
         headers=ADMIN_HEADERS,
         params={"session_id": SESSION},
-        json={"field": "productGroupId", "value": GROUP_2},
+        json={"field": "productId", "value": PRODUCT_2},
     )
     assert patched.status_code == 200, patched.text
-    assert patched.json()["productGroupName"] == "Карбамид (002)"
+    assert patched.json()["productName"] == "Карбамид, т (002-001)"
 
     state = await client.get("/api/mappings/rows/undo-state", headers=ADMIN_HEADERS, params={"session_id": SESSION})
     assert state.json()["canUndo"] is True
@@ -224,7 +226,7 @@ async def test_cell_edit_validates_the_period_and_is_undoable(client: AsyncClien
     )
     assert undone.json()["applied"] is True
     view = await client.get("/api/mappings/rows", headers=ADMIN_HEADERS)
-    assert view.json()["rows"][0]["productGroupId"] == GROUP
+    assert view.json()["rows"][0]["productId"] == PRODUCT
 
     redone = await client.post(
         "/api/mappings/rows/redo",
@@ -234,7 +236,7 @@ async def test_cell_edit_validates_the_period_and_is_undoable(client: AsyncClien
     )
     assert redone.json()["applied"] is True
     view = await client.get("/api/mappings/rows", headers=ADMIN_HEADERS)
-    assert view.json()["rows"][0]["productGroupId"] == GROUP_2
+    assert view.json()["rows"][0]["productId"] == PRODUCT_2
 
 
 async def test_delete_removes_the_row(client: AsyncClient) -> None:
@@ -307,7 +309,9 @@ async def test_unit_must_belong_to_the_selected_group(client: AsyncClient) -> No
         (row["productGroupId"], row["uomId"]) for row in products.json()["rows"]
     }
     options = await client.get("/api/mappings/dictionaries/allowed-units", headers=ADMIN_HEADERS)
-    assert {"productGroupId": GROUP, "uomId": UOM} in options.json()["rows"]
+    assert {"productId": PRODUCT, "uomId": UOM} in options.json()["rows"]
+    assert {"productId": PRODUCT_2, "uomId": UOM} in options.json()["rows"]
+    assert {"productId": "00000000-0000-0000-0000-000000000702", "uomId": UOM} not in options.json()["rows"]
 
 
 async def test_unit_is_optional_and_non_uuid_pair_ids_do_not_crash(client: AsyncClient, monkeypatch) -> None:
@@ -369,7 +373,7 @@ async def test_missing_products_matrix_does_not_break_creation(client: AsyncClie
 
     monkeypatch.setattr(mapping_rows, "read_allowed_units", fallback)
     created = await create(client)
-    assert created["productGroupId"] == GROUP
+    assert created["productId"] == PRODUCT
 
 
 async def test_users_are_admin_only_and_support_role_changes(client: AsyncClient) -> None:
@@ -472,7 +476,7 @@ async def test_export_accepts_reference_keys_and_dict_sections(client: AsyncClie
     cases = (
         (
             "mappingsRows",
-            ["userValue", "productGroupId", "uomId", "orgId", "periodStart", "periodEnd"],
+            ["userValue", "productId", "uomId", "orgId", "periodStart", "periodEnd"],
         ),
         (
             "mappingsProducers",
@@ -558,7 +562,7 @@ async def test_unit_union_and_packaging_projection_keep_zero(client: AsyncClient
 
     options = await client.get("/api/mappings/dictionaries/allowed-units", headers=ADMIN_HEADERS)
     assert options.status_code == 200
-    assert {row["uomId"] for row in options.json()["rows"] if row["productGroupId"] == GROUP} == {
+    assert {row["uomId"] for row in options.json()["rows"] if row["productId"] == PRODUCT} == {
         UOM,
         "00000000-0000-0000-0000-000000000603",
     }

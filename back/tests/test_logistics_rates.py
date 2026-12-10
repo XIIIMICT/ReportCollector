@@ -55,8 +55,8 @@ def payload(**overrides: object) -> dict[str, object]:
         "periodDate": PERIOD,
         "assetId": ORG,
         "productGroupId": GROUP_AMMIAK,
-        "countryFromId": COUNTRY_RU,
-        "countryToId": COUNTRY_DE,
+        "originPointId": ROUTEPOINT_A,
+        "destinationPointId": ROUTEPOINT_B,
         "transportTypeId": TRANSPORT_AUTO,
         "vehicleTypeId": VEHICLE_TENT,
         "loadingTons": 10.5,
@@ -96,7 +96,7 @@ async def test_create_reads_computed_columns(client: AsyncClient) -> None:
     assert row["countryFromName"] == "Россия"
     assert row["transportTypeName"] == "Автомобильный"
     assert row["vehicleTypeName"] == "Тент"
-    assert row["direction"] == "ДЗ"
+    assert row["direction"] == "РФ"
     assert row["productGroupId"] == GROUP_AMMIAK
     assert row["productGroupName"] == "Аммиак (001)"
     assert row["dangerous"] is False
@@ -144,19 +144,15 @@ async def test_rate_route_points_are_references_and_must_differ(client: AsyncCli
         assert refused.status_code == 405
 
 
-async def test_direction_uses_the_destination_market_for_russian_departures(client: AsyncClient) -> None:
-    # From Russia the direction is the DESTINATION market: РФ/БЗ/ДЗ.
-    home = await create(client, countryFromId=COUNTRY_RU, countryToId=COUNTRY_RU)
-    assert home["direction"] == "РФ"
-    near_abroad = await create(client, countryFromId=COUNTRY_RU, countryToId=COUNTRY_BY)
-    assert near_abroad["direction"] == "БЗ"
-    far_abroad = await create(client, countryFromId=COUNTRY_RU, countryToId=COUNTRY_DE)
-    assert far_abroad["direction"] == "ДЗ"
-    # Any other departure is an import when it arrives in Russia, else an export.
-    imported = await create(client, countryFromId=COUNTRY_DE, countryToId=COUNTRY_RU)
-    assert imported["direction"] == "Импорт"
-    exported = await create(client, countryFromId=COUNTRY_DE, countryToId=COUNTRY_BY)
-    assert exported["direction"] == "Экспорт"
+async def test_direction_comes_from_routepoint_countries(client: AsyncClient, db_session) -> None:
+    await db_session.execute(
+        text("UPDATE routepoints SET country_id = :country WHERE id = :point"),
+        {"country": COUNTRY_DE, "point": ROUTEPOINT_B},
+    )
+    row = await create(client, countryFromId=COUNTRY_BY, countryToId=COUNTRY_RU)
+    assert row["countryFromId"] == COUNTRY_RU
+    assert row["countryToId"] == COUNTRY_DE
+    assert row["direction"] == "ДЗ"
 
 
 async def test_product_group_drives_hazard_and_etsng(client: AsyncClient) -> None:
@@ -226,7 +222,7 @@ async def test_archived_references_are_rejected_and_shown_deleted(client: AsyncC
     rejected = await client.post(
         "/api/logistics/rates",
         headers=ADMIN_HEADERS,
-        json=payload(countryFromId=COUNTRY_ARCHIVED),
+        json=payload(originPointId=ROUTEPOINT_ARCHIVED),
     )
     assert rejected.status_code == 400
     group_rejected = await client.post(
@@ -236,15 +232,15 @@ async def test_archived_references_are_rejected_and_shown_deleted(client: AsyncC
     )
     assert group_rejected.status_code == 400
 
-    row = await create(client)
+    row = await create(client, destinationPointId="00000000-0000-0000-0000-000000000933")
     await db_session.execute(
         text("UPDATE countries SET deleted_at = now() WHERE id = :id"),
-        {"id": COUNTRY_DE},
+        {"id": COUNTRY_BY},
     )
     view = await client.get("/api/logistics/rates", headers=ADMIN_HEADERS, params={"month": 11, "year": 2026})
     assert view.status_code == 200
     shown = next(item for item in view.json()["rows"] if item["id"] == row["id"])
-    assert shown["countryToName"] == "УДАЛЕНО: Германия"
+    assert shown["countryToName"] == "УДАЛЕНО: Беларусь"
 
     # A group soft-deleted AFTER the row was created keeps its value (FK stays
     # valid) and its label is marked — like every other rate reference.
@@ -378,14 +374,12 @@ async def test_delivery_tables_supply_timestamps_on_raw_insert(db_session) -> No
         await db_session.exec(
             text(
                 "INSERT INTO l_delivery_routes "
-                "(id, period_date, org_id, country_from_id, country_to_id, transport_type_id, loading_tons, price_kind) "
-                "VALUES (gen_random_uuid(), DATE '2026-11-01', :org, :origin, :destination, :transport, 10, 'INDICATIVE') "
+                " (id, period_date, org_id, transport_type_id, loading_tons, price_kind) "
+                "VALUES (gen_random_uuid(), DATE '2026-11-01', :org, :transport, 10, 'INDICATIVE') "
                 "RETURNING id, created_at, updated_at"
             ),
             params={
                 "org": UUID(ORG),
-                "origin": UUID(COUNTRY_RU),
-                "destination": UUID(COUNTRY_DE),
                 "transport": UUID(TRANSPORT_AUTO),
             },
         )
@@ -402,6 +396,23 @@ async def test_delivery_tables_supply_timestamps_on_raw_insert(db_session) -> No
         )
     ).one()
     assert tuple(cost_timestamps) == (created, updated)
+
+
+async def test_deviations_compare_previous_period(client: AsyncClient, db_session) -> None:
+    row = await create(client, freightRateRub=200)
+    await db_session.execute(
+        text(
+            "INSERT INTO l_delivery_costs "
+            "(id, route_id, period_date, freight_rate_rub, freight_rate_usd) "
+            "VALUES (gen_random_uuid(), :route, '2026-12-01', 250, 3)"
+        ),
+        {"route": UUID(row["id"])},
+    )
+    result = await client.get("/api/logistics/rates", headers=ADMIN_HEADERS, params={"month": 12, "year": 2026})
+    current = next(item for item in result.json()["rows"] if item["id"] == row["id"])
+    assert current["prevNetRateRub"] == 200
+    assert current["deviationRub"] == 50
+    assert current["deviationPercent"] == 25
 
 
 async def test_immutable_rate_with_initial_cost_can_be_deleted_and_restored(client: AsyncClient, monkeypatch) -> None:

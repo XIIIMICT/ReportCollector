@@ -513,9 +513,9 @@ test("mappings workspace opens the main table and read-only dictionaries", async
     test.setTimeout(90000);
     await loginAsTestUser(page, "admin");
     await page.goto("/mappings");
-    await expect(
-        page.getByRole("tab", { name: "Мэппинги номенклатурных групп", exact: true }),
-    ).toBeVisible({ timeout: 30000 });
+    await expect(page.getByRole("tab", { name: "Мэппинги продуктов", exact: true })).toBeVisible({
+        timeout: 30000,
+    });
     await expect(page.locator("revogr-data .rgCell").first()).toBeVisible({ timeout: 30000 });
     await expect(
         page.getByRole("tab", { name: "Мэппинги продуктов и производителей", exact: true }),

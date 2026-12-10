@@ -654,7 +654,7 @@ The workspace opens on the main «Ставки» table and continues with six RE
 
 ## Мэппинги (`front/src/features/mappings/`)
 
-The workspace opens on the collaborative main table «Мэппинги номенклатурных групп»,
+The workspace opens on the collaborative main table «Мэппинги продуктов»,
 then «Мэппинги продуктов и производителей» (another collaborative admin-only
 form with its own room and undo scope), then a separator, three READ-ONLY projections of the corporate `dict` schema —
 «Номенклатура» (columns «Тип»/«Число вложенных записей»/«Код»/«Наименование»/«Единица измерения»), «Единицы измерения» (a second `TreeDataPlugin` tree on `parentId`, with the derived «Тип» column — «Эталонная»/«Производная» —, «Число вложенных записей» and «Коэффициент перевода в эталон»),
@@ -664,7 +664,7 @@ the administrator role in this phase: the server refuses everybody else, and
 the UI renders a placeholder instead of tabs. The main table has full
 collaboration (room `rm:mappings:mappingsRows:`, WS `/api/ws/mappings`, undo
 scope `mappingsRows/`, canonical keys
-`m_product_group_mappings/<rowId>/<field>`); the dictionaries are `READ_ONLY`
+`m_product_mappings/<rowId>/<field>`); the dictionaries are `READ_ONLY`
 (no room/journal/edits), while «Пользователи» is an admin room that creates
 through the trailing placeholder row and has its own undo scope `mappingsUsers/`. Like every other
 project's users tab it exposes the read-only «Время последнего входа»

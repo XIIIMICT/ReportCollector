@@ -486,31 +486,31 @@ async def _schema_relation_exists(session: AsyncSession, schema: str, table: str
 
 
 async def read_allowed_units(
-    session: AsyncSession, group_id: UUID | None = None
+    session: AsyncSession, product_id: UUID | None = None
 ) -> MappingsDictionaryRead[MappingsAllowedUnitRead]:
     if not await relation_exists(session, "products") or not await relation_exists(session, "uom"):
         return _payload([], external=False)
     products = _qualified(MAPPINGS_SOURCE_SCHEMA, "products")
     units = _qualified(MAPPINGS_SOURCE_SCHEMA, "uom")
-    scope = " AND p.product_group_id = :group_id" if group_id is not None else ""
-    active = f"p.deleted_at IS NULL AND p.product_group_id IS NOT NULL AND u.conv_coeff IS NOT NULL{scope}"
+    scope = " AND p.id = :product_id" if product_id is not None else ""
+    active = f"p.deleted_at IS NULL AND p.id IS NOT NULL AND u.conv_coeff IS NOT NULL{scope}"
     query = (
-        f"SELECT p.product_group_id, u.id AS uom_id FROM {products} p "  # noqa: S608
+        f"SELECT p.id, u.id AS uom_id FROM {products} p "  # noqa: S608
         f"JOIN {units} u ON u.id = p.uom_id AND u.deleted_at IS NULL WHERE {active}"
     )
     if await relation_exists(session, "packaging"):
         packaging = _qualified(MAPPINGS_SOURCE_SCHEMA, "packaging")
         query += (
-            f" UNION SELECT p.product_group_id, u.id FROM {products} p "  # noqa: S608 — quoted identifiers
+            f" UNION SELECT p.id, u.id FROM {products} p "  # noqa: S608 — quoted identifiers
             f"JOIN {packaging} pk ON pk.id = p.packaging_id AND pk.deleted_at IS NULL "
             f"JOIN {units} u ON u.id = pk.uom_id AND u.deleted_at IS NULL WHERE {active}"
         )
     else:
         query = query.replace("SELECT", "SELECT DISTINCT", 1)
     result = await session.exec(  # ty: ignore[no-matching-overload]
-        text(query), params={"group_id": group_id} if group_id is not None else None
+        text(query), params={"product_id": product_id} if product_id is not None else None
     )
     return _payload(
-        [MappingsAllowedUnitRead(productGroupId=str(row.product_group_id), uomId=str(row.uom_id)) for row in result],
+        [MappingsAllowedUnitRead(productId=str(row.id), uomId=str(row.uom_id)) for row in result],
         external=True,
     )

@@ -20,6 +20,7 @@ from src.database import async_engine
 from src.logistics.models import LogisticsDeliveryRoute
 from src.logistics.rates import read_rate_rows
 from src.mappings.dictionaries import read_allowed_units
+from src.mappings.models import ProductGroupMapping
 from src.renovation.models import RAsset
 from src.renovation.plan import RenovationPlan, RPlanState
 from src.renovation.service import read_plan_export_meta, read_plan_facets, read_plan_rows
@@ -101,10 +102,10 @@ async def capture(*, analyze: bool, output: Path) -> None:
                             ):
                                 operation = f"routes_{label}_{scope}"
                                 await read_rate_rows(session, period_date=period, asset_ids=assets_scope)
-                        group_id = next((route.product_group_id for route in routes if route.product_group_id), None)
-                        if group_id is not None:
+                        product_id = (await session.exec(select(ProductGroupMapping.product_id).limit(1))).first()
+                        if product_id is not None:
                             operation = "mapping_allowed_units"
-                            await read_allowed_units(session, group_id)
+                            await read_allowed_units(session, product_id)
                 finally:
                     event.remove(conn.sync_connection, "before_cursor_execute", record)
                 plans = []

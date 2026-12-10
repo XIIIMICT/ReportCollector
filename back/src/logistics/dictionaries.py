@@ -496,6 +496,7 @@ async def read_routepoints(session: AsyncSession) -> LogisticsDictionaryRead[Log
                 name=row.name,
                 code=row.code or "",
                 routepointTypeName=types[row.routepoint_type_id][0] if row.routepoint_type_id in types else "",
+                countryId=row.country_id,
                 countryName=countries[row.country_id][0] if row.country_id in countries else "",
                 regionName=regions[row.region_id][0] if row.region_id in regions else "",
                 city=row.city or "",

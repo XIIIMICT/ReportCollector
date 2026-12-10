@@ -92,7 +92,7 @@ const TABS: readonly Tab[] = [
     {
         id: "mappingsRows",
         section: "mappingsRows",
-        label: "Мэппинги номенклатурных групп",
+        label: "Мэппинги продуктов",
         reportMonth: null,
         load: undefined,
     },

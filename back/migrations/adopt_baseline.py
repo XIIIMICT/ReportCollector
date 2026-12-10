@@ -418,6 +418,7 @@ def _is_legacy_equivalent(diff: tuple) -> bool:
             "l_delivery_routes",
             "l_user_assets",
             "m_product_group_mappings",
+            "m_product_mappings",
             "m_product_producer_mappings",
         }
     if isinstance(diff, tuple) and len(diff) >= 2 and diff[0] == "add_index":
