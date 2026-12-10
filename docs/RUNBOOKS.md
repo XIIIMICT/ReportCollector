@@ -236,7 +236,7 @@ decisions, not part of this runbook's automatic behavior.
 it builds the `prod` image, creates two throwaway schemas in the disposable CI
 Postgres, seeds the dict fixture into the throwaway dict schema, runs the same
 preflight + `python -m migrations.upgrade` to `head`, asserts
-`alembic current` is `0055_logistics_delivery_route_and_cost` (verified `alembic heads`), and drops both schemas in
+`alembic current` is `0056_delivery_timestamp_defaults` (verified `alembic heads`), and drops both schemas in
 a `finally`/`trap`. The local target is explicitly confirmed with
 `ALLOW_LOCAL_DB=1` **because it is the disposable CI compose postgres**. It
 never touches the shared `rc` schema, any persistent database or a
@@ -278,7 +278,7 @@ published on the Docker host (the override supplies `host-gateway`).
 
 ```sh
 just seed-docker-current      # READ-ONLY: migration_preflight + alembic current + seed_presence counts
-just seed-docker-dev-dict     # local/CI fixture: 7 `dict` tables IF NOT EXISTS + fixed-UUID demo rows
+just seed-docker-dev-dict     # local/CI fixture: corporate DDL + fixed-UUID demo rows
 just migrate-docker           # schema must exist before a data-only seed (0035/0046 need `dict`)
 just seed-docker-data         # seed_database --data-only: natural-key matched rows, no DDL
 just seed-docker              # seed_database (no flags): create_all + enum, idempotent, no DROP/TRUNCATE
@@ -287,13 +287,15 @@ just seed-docker-mappings     # idempotent: mappings project + admin link (no `d
 just seed-docker-current      # verify revision and row counts again
 ```
 
-`seed-docker-dev-dict` creates only the seven read-only `dict` tables (the five
-logistics ones plus `product_groups`/`uom`) and demo rows with
-`ON CONFLICT DO NOTHING`; it never drops or alters anything, but its tables must
-be dropped before real corporate dumps are loaded. It is **local / disposable
-CI only, never prod** — migrations `0035_logistics_rates` and
-`0055_logistics_delivery_route_and_cost` (plus every rates/mappings read) need
-those tables. Run it **before** `migrate-docker` on a fresh stand.
+On a fresh disposable dev or CI stand run `seed-docker-dev-dict` before
+`migrate-docker`, then load application data. The seed loads the full 32-table
+fixture from `back/src/external_dict/schema.sql`, followed by fixed-UUID demo
+rows. It supports distinct logistics and mappings dictionary schemas. It
+preserves existing nonempty dictionary schemas and only fills an absent or empty
+raw exchange-rate source. Use a fresh isolated schema or explicitly recreate an
+obsolete local fixture before seeding. The production external schema belongs
+to its operator and is read-only to ReportCollector.
+
 `seed-docker-data` creates the five projects, assets/raw-material links,
 two movement periods, price rows, users and the small renovation plan; re-runs
 reuse rows by natural key. `seed-docker` adds `CREATE TABLE IF NOT EXISTS` +

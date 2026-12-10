@@ -87,14 +87,13 @@ FALLBACK_REGIONS: tuple[tuple[str, str, str, str, str], ...] = (
     ("ПФО", "Приволжский федеральный округ", "012", "Республика Татарстан", "Республика Татарстан"),
 )
 
-# (name, code, routepoint type, transport type, country, region, city, district,
+# (name, code, routepoint type, country, region, city, district,
 #  settlement, station, port, address) — demo rows of «Пункты отправки/доставки».
 FALLBACK_ROUTEPOINTS: tuple[tuple[str, ...], ...] = (
     (
         "Москва, станция",
         "770000",
         "Станция",
-        "Железнодорожный",
         "Россия",
         "Москва",
         "Москва",
@@ -108,7 +107,6 @@ FALLBACK_ROUTEPOINTS: tuple[tuple[str, ...], ...] = (
         "Санкт-Петербург, порт",
         "780000",
         "Порт",
-        "Морской",
         "Россия",
         "",
         "Санкт-Петербург",
@@ -118,7 +116,7 @@ FALLBACK_ROUTEPOINTS: tuple[tuple[str, ...], ...] = (
         "Большой порт Санкт-Петербург",
         "",
     ),
-    ("Минск, терминал", "", "Терминал", "Автомобильный", "Беларусь", "", "Минск", "", "", "", "", "ул. Ленина, 1"),
+    ("Минск, терминал", "", "Терминал", "Беларусь", "", "Минск", "", "", "", "", "ул. Ленина, 1"),
 )
 
 # Presentation order of the computed country markets.

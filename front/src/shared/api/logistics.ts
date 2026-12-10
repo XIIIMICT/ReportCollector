@@ -1,7 +1,7 @@
 import { requestJson, requestWrite } from "@/shared/api/api-error";
 import type {
     LogisticsCountryRowRead,
-    LogisticsDictionaryReadMappingsNomenclatureRowRead,
+    LogisticsDictionaryReadNomenclatureRowRead,
     LogisticsOrgRowRead,
     LogisticsPriceKind,
     LogisticsProductGroupRowRead,
@@ -42,8 +42,7 @@ export type LogisticsSectionId =
 export type LogisticsSource = "external" | "fallback";
 
 export type LogisticsCountryRow = LogisticsCountryRowRead;
-export type LogisticsNomenclatureRow =
-    LogisticsDictionaryReadMappingsNomenclatureRowRead["rows"][number];
+export type LogisticsNomenclatureRow = LogisticsDictionaryReadNomenclatureRowRead["rows"][number];
 export type LogisticsTransportRow = LogisticsTransportRowRead;
 export type LogisticsRegionRow = LogisticsRegionRowRead;
 export type LogisticsRoutePointRow = LogisticsRoutePointRowRead;
@@ -64,7 +63,7 @@ export type LogisticsUserCreatePayload = {
 export type LogisticsRateRow = LogisticsRateRowRead;
 export type LogisticsRateView = LogisticsRateViewRead;
 
-/** Only the route half is sent — cost cells are filled per viewed period. */
+/** Create a route with its initial period costs. */
 export type LogisticsRateCreatePayload = {
     periodDate: string;
     /** null for an asset worker — the server stamps their asset. */
@@ -78,6 +77,13 @@ export type LogisticsRateCreatePayload = {
     vehicleTypeId: string | null;
     loadingTons: number;
     priceKind: LogisticsPriceKind;
+    freightRateRub?: number | null;
+    freightRateUsd?: number | null;
+    pprRateRub?: number | null;
+    pprRateUsd?: number | null;
+    deliveryRateRub?: number | null;
+    deliveryRateUsd?: number | null;
+    note?: string | null;
 };
 
 export type LogisticsUndoResult = {
@@ -189,19 +195,6 @@ export async function createLogisticsRate(
     payload: LogisticsRateCreatePayload,
 ): Promise<LogisticsRateRow> {
     return requestWrite(`/api/logistics/rates?session_id=${getCollabSessionId()}`, "POST", payload);
-}
-
-export async function updateLogisticsRateCell(
-    id: string,
-    field: string,
-    value: unknown,
-    periodDate: string,
-): Promise<LogisticsRateRow> {
-    return requestWrite(`/api/logistics/rates/${id}?session_id=${getCollabSessionId()}`, "PATCH", {
-        periodDate,
-        field,
-        value,
-    });
 }
 
 export async function deleteLogisticsRate(id: string): Promise<void> {

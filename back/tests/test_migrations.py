@@ -368,7 +368,7 @@ async def test_adopt_accepts_legacy_index_names_and_dropped_column(db_session, m
         )
         await conn.execute(text("ALTER INDEX ix_rm_report_snapshots_fixed_at RENAME TO ix_rm_report_snapshot_fixed_at"))
         await conn.execute(
-            text("ALTER INDEX ix_rm_report_snapshots_report_month RENAME TO ix_rm_report_snapshot_report_month")
+            text("CREATE INDEX ix_rm_report_snapshot_report_month ON rm_report_snapshots (report_month)")
         )
         await conn.execute(text("ALTER INDEX ix_rm_user_assets_asset_id RENAME TO ix_rm_user_asset_asset_id"))
         await conn.execute(text("ALTER TABLE r_reference_values ADD COLUMN metadata TEXT"))

@@ -14,7 +14,7 @@ if TYPE_CHECKING:
     from src.auth.models import User
 
 from .constants import MAPPINGS_PROJECT_KEY, MAPPINGS_ROW_FIELDS, MAPPINGS_SOURCE_SCHEMA
-from .dictionaries import _qualified, deleted_label, product_group_labels, read_products
+from .dictionaries import _qualified, deleted_label, product_group_labels, read_allowed_units
 from .errors import MappingsNotFoundError, MappingsSourceUnavailableError, MappingsValidationError
 from .models import ProductGroupMapping
 from .schemas import ProductGroupMappingCreateRequest, ProductGroupMappingRowRead
@@ -63,25 +63,33 @@ async def _require_external_tables(session: AsyncSession) -> None:
         raise MappingsSourceUnavailableError(message)
 
 
-async def _label_map(session: AsyncSession, table: str, label_column: str) -> LabelMap:
+async def _label_map(session: AsyncSession, table: str, label_column: str, ids: list[UUID] | None = None) -> LabelMap:
     """One external dictionary as `{id: (label, soft_deleted)}`."""
+    scope = " WHERE id = ANY(CAST(:ids AS uuid[]))" if ids is not None else ""
     rows = (
         await session.exec(  # ty: ignore[no-matching-overload]
             text(
-                f"SELECT id, {label_column}, deleted_at FROM {_qualified(MAPPINGS_SOURCE_SCHEMA, table)}"  # noqa: S608 — identifier is whitelisted
-            )
+                f"SELECT id, {label_column}, deleted_at FROM {_qualified(MAPPINGS_SOURCE_SCHEMA, table)}{scope}"  # noqa: S608 — identifier is whitelisted
+            ),
+            params={"ids": ids} if ids is not None else None,
         )
     ).all()
     return {UUID(str(row.id)): (str(getattr(row, label_column)), row.deleted_at is not None) for row in rows}
 
 
-async def _external_maps(session: AsyncSession) -> tuple[LabelMap, LabelMap, LabelMap]:
+async def _external_maps(
+    session: AsyncSession,
+    *,
+    group_ids: list[UUID] | None = None,
+    uom_ids: list[UUID] | None = None,
+    org_ids: list[UUID] | None = None,
+) -> tuple[LabelMap, LabelMap, LabelMap]:
     """Read all three dictionaries once per page or validation."""
     await _require_external_tables(session)
     return (
-        await product_group_labels(session),
-        await _label_map(session, "uom", "shortname"),
-        await _label_map(session, "orgs", "prefix_ru"),
+        await product_group_labels(session, group_ids),
+        await _label_map(session, "uom", "shortname", uom_ids),
+        await _label_map(session, "orgs", "prefix_ru", org_ids),
     )
 
 
@@ -141,19 +149,28 @@ async def read_mapping_rows(session: AsyncSession) -> list[ProductGroupMappingRo
 
 async def read_mapping_row(session: AsyncSession, row_id: UUID) -> ProductGroupMappingRowRead:
     """Return one row with its resolved labels."""
-    groups, uoms, orgs = await _external_maps(session)
     row = await session.get(ProductGroupMapping, row_id)
     if row is None:
         _missing("Строка мэппинга не найдена.")
+    groups, uoms, orgs = await _external_maps(
+        session,
+        group_ids=[row.product_group_id],
+        uom_ids=[row.uom_id] if row.uom_id else [],
+        org_ids=[row.org_id],
+    )
     return _mapping_row_read(row, groups, uoms, orgs)
 
 
-async def _reference_id(value: object, labels: LabelMap, field: str) -> UUID:
-    """Accept only an active, existing dictionary row."""
+def _parse_reference_id(value: object, field: str) -> UUID:
     try:
         parsed = UUID(str(value))
     except ValueError, TypeError, AttributeError:
         _invalid(f"Некорректное значение поля «{field}».")
+    return parsed
+
+
+async def _reference_id(value: object, labels: LabelMap, field: str) -> UUID:
+    parsed = _parse_reference_id(value, field)
     found = labels.get(parsed)
     if found is None or found[1]:
         _invalid(f"Выбранное значение поля «{field}» отсутствует в справочнике.")
@@ -214,10 +231,10 @@ async def _allowed_uom_ids(session: AsyncSession, group_id: UUID) -> set[str] | 
     A stand without `dict.products` gets demo pairs with synthetic ids
     (`fallback-product-group:*`), so there is nothing real to validate against.
     """
-    payload = await read_products(session)
+    payload = await read_allowed_units(session, group_id)
     if payload.source == "fallback":
         return None
-    return {pair.uomId for pair in payload.rows if _same_id(pair.productGroupId, group_id)}
+    return {pair.uomId for pair in payload.rows}
 
 
 async def _check_product_pair(session: AsyncSession, group_id: UUID, uom_id: UUID | None) -> None:
@@ -237,9 +254,14 @@ async def create_mapping(
     *,
     request: ProductGroupMappingCreateRequest,
     editor: User,
-) -> ProductGroupMapping:
+) -> tuple[ProductGroupMapping, ProductGroupMappingRowRead]:
     """Insert a complete row after validating all references and the period."""
-    groups, uoms, orgs = await _external_maps(session)
+    groups, uoms, orgs = await _external_maps(
+        session,
+        group_ids=[request.productGroupId],
+        uom_ids=[request.uomId] if request.uomId else [],
+        org_ids=[request.orgId],
+    )
     _check_period(request.periodStart, request.periodEnd)
     user_value = request.userValue.strip()
     if not user_value:
@@ -267,7 +289,7 @@ async def create_mapping(
     )
     session.add(row)
     await session.flush()
-    return row
+    return row, _mapping_row_read(row, groups, uoms, orgs)
 
 
 @project_write(MAPPINGS_PROJECT_KEY, exclusive=False)
@@ -289,12 +311,11 @@ async def _apply_value(
     field: str,
     value: object,
     editor: User,
-    labels: tuple[LabelMap, LabelMap, LabelMap] | None = None,
 ) -> tuple[object, object]:
     """Apply one cell; returns the journal's old/new wire values."""
     if field not in MAPPINGS_ROW_FIELDS:
         _invalid(f"Поле «{field}» недоступно для редактирования.")
-    groups, uoms, orgs = labels if labels is not None else await _external_maps(session)
+    await _require_external_tables(session)
     attr = _FIELD_TO_ATTR[field]
 
     if field == "userValue":
@@ -307,11 +328,19 @@ async def _apply_value(
         if value is None or (isinstance(value, str) and not value.strip()):
             parsed = None
         else:
-            parsed = await _reference_id(value, uoms, "Единица измерения")
+            label = "Единица измерения"
+            unit_id = _parse_reference_id(value, label)
+            parsed = await _reference_id(unit_id, await _label_map(session, "uom", "shortname", [unit_id]), label)
         old = str(row.uom_id) if row.uom_id is not None else ""
     elif field in _REFERENCE_FIELDS:
-        target_attr, _, label = _REFERENCE_FIELDS[field]
-        parsed = await _reference_id(value, {"productGroupId": groups, "uomId": uoms, "orgId": orgs}[field], label)
+        target_attr, table, label = _REFERENCE_FIELDS[field]
+        ref_id = _parse_reference_id(value, label)
+        candidates = (
+            await product_group_labels(session, [ref_id])
+            if table == "product_groups"
+            else await _label_map(session, "orgs", "prefix_ru", [ref_id])
+        )
+        parsed = await _reference_id(ref_id, candidates, label)
         old = str(getattr(row, target_attr))
     else:
         parsed = _date(value, field)
@@ -387,6 +416,19 @@ async def apply_mapping_value(
             return
         if not isinstance(value, dict):
             _invalid("Некорректное действие над строкой мэппинга.")
+        await _check_no_overlap(
+            session,
+            user_value=str(value["userValue"]),
+            org_id=UUID(str(value["orgId"])),
+            start=date.fromisoformat(str(value["periodStart"])),
+            end=date.fromisoformat(str(value["periodEnd"])),
+            exclude_id=row_id,
+        )
+        await _check_product_pair(
+            session,
+            UUID(str(value["productGroupId"])),
+            UUID(str(value["uomId"])) if value.get("uomId") else None,
+        )
         session.add(
             ProductGroupMapping(
                 id=row_id,

@@ -121,7 +121,6 @@ class RenovationPlanRow(UpdaterDisplay, table=True):
         # with it. Migration 0025 rebuilt the five that used to be single-column
         # and added the text ones; the metadata has to match, because
         # `create_all` and the migration tests compare it with the real schema.
-        Index("ix_r_plan_rows_plan_work_or_repair_code", "plan_id", "work_or_repair_code"),
         # Intended uniqueness contract (one code per plan version). Migration
         # 0042 authors this index but its rollout is BLOCKED until the live
         # duplicates are cleaned and the maintainer approves — see docs/TODO.md.

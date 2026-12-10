@@ -134,3 +134,31 @@ async def test_cell_edit_undo_redo_and_delete(client: AsyncClient) -> None:
     )
     assert deleted.status_code == 204
     assert (await client.get("/api/mappings/producer-rows", headers=ADMIN_HEADERS)).json()["rows"] == []
+
+
+async def test_undo_rejects_restoring_an_overlapping_period(client: AsyncClient) -> None:
+    first = await create(client)
+    deleted = await client.delete(
+        f"/api/mappings/producer-rows/{first['id']}",
+        headers=ADMIN_HEADERS,
+        params={"session_id": SESSION},
+    )
+    assert deleted.status_code in {200, 204}, deleted.text
+    replacement = await client.post(
+        "/api/mappings/producer-rows",
+        headers=ADMIN_HEADERS,
+        params={"session_id": "replacement"},
+        json=payload(periodStart="2026-06-01", periodEnd="2027-01-01"),
+    )
+    assert replacement.status_code == 201, replacement.text
+
+    undo = await client.post(
+        "/api/mappings/rows/undo",
+        headers=ADMIN_HEADERS,
+        params={"session_id": SESSION},
+        json={"section": "mappingsProducers"},
+    )
+    assert undo.status_code == 200, undo.text
+    assert undo.json()["applied"] is False
+    rows = await client.get("/api/mappings/producer-rows", headers=ADMIN_HEADERS)
+    assert [row["id"] for row in rows.json()["rows"]] == [replacement.json()["id"]]

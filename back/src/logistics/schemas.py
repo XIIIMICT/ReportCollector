@@ -70,7 +70,6 @@ class LogisticsRoutePointRowRead(BaseModel):
     name: str
     code: str = ""
     routepointTypeName: str = ""
-    transportTypeName: str = ""
     countryName: str = ""
     regionName: str = ""
     city: str = ""
@@ -78,6 +77,8 @@ class LogisticsRoutePointRowRead(BaseModel):
     settlement: str = ""
     station: str = ""
     port: str = ""
+    street: str = ""
+    building: str = ""
     address: str = ""
 
 
@@ -221,7 +222,7 @@ class LogisticsRateRowRead(BaseModel):
 
 
 class LogisticsRateCreateRequest(BaseModel):
-    """Insert the route half only; cost cells are filled later, per period."""
+    """Create an immutable route and its optional initial costs."""
 
     periodDate: date
     # Omitted by an asset worker: the server stamps their own asset.
@@ -235,6 +236,13 @@ class LogisticsRateCreateRequest(BaseModel):
     vehicleTypeId: UUID | None = None
     loadingTons: RateDecimal
     priceKind: LogisticsPriceKind
+    freightRateRub: RateDecimal | None = None
+    freightRateUsd: RateDecimal | None = None
+    pprRateRub: RateDecimal | None = None
+    pprRateUsd: RateDecimal | None = None
+    deliveryRateRub: RateDecimal | None = None
+    deliveryRateUsd: RateDecimal | None = None
+    note: str | None = None
 
 
 class LogisticsRateCellUpdate(BaseModel):

@@ -10,7 +10,7 @@ import {
     getMappingRows,
     getMappingsOrgs,
     getMappingsProductGroups,
-    getMappingsProducts,
+    getMappingsAllowedUnits,
     getMappingsUndoState,
     getMappingsUom,
     redoMappingsRows,
@@ -187,7 +187,7 @@ export function MappingsRowsSection({
     const { data: groups } = useAsyncData(() => getMappingsProductGroups(), []);
     const { data: uom } = useAsyncData(() => getMappingsUom(), []);
     const { data: orgs } = useAsyncData(() => getMappingsOrgs(), []);
-    const { data: products } = useAsyncData(() => getMappingsProducts(), []);
+    const { data: products } = useAsyncData(() => getMappingsAllowedUnits(), []);
 
     const groupOptions = useMemo<SelectOption[]>(
         () =>

@@ -601,14 +601,84 @@ test("logistics dictionaries show nomenclature, the country card and «Ветк�
     }
 
     await page.getByRole("tab", { name: "Пункты отправки/доставки", exact: true }).click();
-    for (const label of ["Наименование", "Тип пункта", "Регион (для РФ)", "Станция", "Адрес"]) {
+    for (const label of ["Наименование", "Тип пункта", "Регион (для РФ)", "Станция"]) {
         await expect(
             page.locator("revo-grid").getByText(label, { exact: true }).first(),
         ).toBeVisible();
     }
 
+    const routePointColumns = await page.evaluate(async () =>
+        (await document.querySelector("revo-grid")!.getColumns()).map((column) => column.prop),
+    );
+    expect(routePointColumns).toEqual(expect.arrayContaining(["street", "building", "address"]));
+    expect(routePointColumns).not.toContain("transportTypeName");
+
     await page.getByRole("tab", { name: "Активы", exact: true }).click();
     await expect(
         page.locator("revo-grid").getByText("Ветка", { exact: true }).first(),
     ).toBeVisible();
+});
+
+test("logistics removes the confirmed rate from the open grid", async ({ page }) => {
+    await loginAsTestUser(page, "admin");
+    const dict = async (name: string) => {
+        const response = await page.request.get(`/api/logistics/dictionaries/${name}`);
+        expect(response.ok()).toBe(true);
+        return (await response.json()).rows;
+    };
+    const [orgs, countries, transports] = await Promise.all([
+        dict("orgs"),
+        dict("countries"),
+        dict("transport-types"),
+    ]);
+    const view = page.waitForResponse(
+        (response) => new URL(response.url()).pathname === "/api/logistics/rates" && response.ok(),
+    );
+    await page.goto("/logistics");
+    const { periodDate } = await (await view).json();
+    const sea = transports.find(
+        (row: { transportType: string }) => row.transportType === "Морской",
+    );
+    const created = await page.request.post("/api/logistics/rates", {
+        data: {
+            periodDate,
+            assetId: orgs[0].id,
+            countryFromId: countries[0].id,
+            countryToId: countries[1].id,
+            transportTypeId: sea.transportTypeId,
+            loadingTons: 17,
+            priceKind: "INDICATIVE",
+            freightRateRub: 100,
+        },
+    });
+    expect(created.ok(), await created.text()).toBe(true);
+    const { id } = await created.json();
+    try {
+        await page.reload();
+        const rowIndex = () =>
+            page.evaluate(async (rateId) => {
+                const grid = document.querySelector("revo-grid");
+                if (!grid) return -1;
+                return (await grid.getVisibleSource("rgRow")).findIndex(
+                    (row) => row?.id === rateId,
+                );
+            }, id);
+        await expect.poll(rowIndex).toBeGreaterThanOrEqual(0);
+        const index = await rowIndex();
+        await page.locator(`revogr-row-headers .rgCell[data-rgrow="${index}"] button`).click();
+        await page.getByRole("button", { name: /^Удалить (запись|строку)$/ }).click();
+        const dialog = page.getByRole("alertdialog", { name: "Удалить запись?" });
+        await expect(dialog).toBeVisible();
+        const deleted = page.waitForResponse(
+            (response) =>
+                response.request().method() === "DELETE" &&
+                response.url().includes(`/api/logistics/rates/${id}`),
+        );
+        await dialog.getByRole("button", { name: "Удалить", exact: true }).click();
+        expect((await deleted).status()).toBe(204);
+        await expect(dialog).toBeHidden();
+        await expect.poll(rowIndex).toBe(-1);
+    } finally {
+        await page.request.delete(`/api/logistics/rates/${id}`);
+    }
 });

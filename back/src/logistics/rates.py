@@ -1,16 +1,17 @@
 """The «Ставки» main table: reads, cell edits and computed columns."""
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import UTC, date, datetime
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
-from typing import TYPE_CHECKING, Literal, NoReturn
+from typing import TYPE_CHECKING, Any, Literal, NoReturn
 from uuid import UUID, uuid4
 
 from sqlalchemy import text
+from sqlalchemy.engine import Row
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from src.collab.locking import project_write
+from src.collab.locking import lock_rows, project_write
 from src.logistics.constants import LOGISTICS_PROJECT_KEY, LOGISTICS_SOURCE_SCHEMA
 from src.logistics.core import (
     LogisticsNotFoundError,
@@ -262,61 +263,58 @@ async def _require_external_tables(session: AsyncSession, schema: str) -> None:
 
 async def _external_maps(
     session: AsyncSession,
+    *,
+    refs: LogisticsDeliveryRoute | LogisticsRateCreateRequest | None = None,
 ) -> tuple[OrgMap, CountryMap, TypeMap, VehicleMap, MappingMap, ProductGroupMap, RoutePointMap]:
-    """Read the corporate dictionaries once per rates page/cell validation."""
+    """Resolve labels for a page or just the references belonging to one route."""
     schema = LOGISTICS_SOURCE_SCHEMA
     await _require_external_tables(session, schema)
-    org_rows = (
-        await session.exec(  # ty: ignore[no-matching-overload]
-            text(f"SELECT id, prefix_ru, deleted_at FROM {qualified_table(schema, 'orgs')}")  # noqa: S608 — identifier is whitelisted
+
+    async def lookup(table: str, projection: str, *ids: UUID | None) -> Sequence[Row[Any]]:
+        statement = f"SELECT {projection} FROM {qualified_table(schema, table)}"  # noqa: S608
+        if refs is not None:
+            statement += " WHERE id = ANY(CAST(:ids AS uuid[]))"
+        result = await session.exec(  # ty: ignore[no-matching-overload]
+            text(statement), params={"ids": [item for item in ids if item is not None]} if refs is not None else None
         )
-    ).all()
-    country_rows = (
-        await session.exec(  # ty: ignore[no-matching-overload]
-            text(
-                f"SELECT id, shortname, alpha2, ts, sng, deleted_at "  # noqa: S608 — identifiers are whitelisted
-                f"FROM {qualified_table(schema, 'countries')}"
-            )
-        )
-    ).all()
-    type_rows = (
-        await session.exec(  # ty: ignore[no-matching-overload]
-            text(f"SELECT id, shortname, deleted_at FROM {qualified_table(schema, 'transport_types')}")  # noqa: S608 — identifier is whitelisted
-        )
-    ).all()
-    vehicle_rows = (
-        await session.exec(  # ty: ignore[no-matching-overload]
-            text(f"SELECT id, name, deleted_at FROM {qualified_table(schema, 'vehicle_types')}")  # noqa: S608 — identifier is whitelisted
-        )
-    ).all()
+        return result.all()
+
+    if isinstance(refs, LogisticsDeliveryRoute):
+        org, origin_country, destination_country = refs.org_id, refs.country_from_id, refs.country_to_id
+        transport, vehicle, group = refs.transport_type_id, refs.vehicle_type_id, refs.product_group_id
+        origin, destination = refs.origin_point_id, refs.destination_point_id
+    elif refs is not None:
+        org, origin_country, destination_country = refs.assetId, refs.countryFromId, refs.countryToId
+        transport, vehicle, group = refs.transportTypeId, refs.vehicleTypeId, refs.productGroupId
+        origin, destination = refs.originPointId, refs.destinationPointId
+    else:
+        org = origin_country = destination_country = transport = vehicle = group = origin = destination = None
+
+    org_rows = await lookup("orgs", "id, prefix_ru, deleted_at", org)
+    country_rows = await lookup(
+        "countries", "id, shortname, alpha2, ts, sng, deleted_at", origin_country, destination_country
+    )
+    type_rows = await lookup("transport_types", "id, shortname, deleted_at", transport)
+    vehicle_rows = await lookup("vehicle_types", "id, name, deleted_at", vehicle)
+    transport_filter = " AND m.transport_type_id = :transport" if refs is not None else ""
     mapping_rows = (
         await session.exec(  # ty: ignore[no-matching-overload]
             text(
-                "SELECT m.transport_type_id, m.vehicle_type_id "  # noqa: S608 — identifiers are whitelisted
+                "SELECT m.transport_type_id, m.vehicle_type_id "  # noqa: S608
                 f"FROM {qualified_table(schema, 'transport_types_vehicle_types')} m "
                 f"JOIN {qualified_table(schema, 'vehicle_types')} v "
                 "ON v.id = m.vehicle_type_id AND v.deleted_at IS NULL "
-                "WHERE m.deleted_at IS NULL"
-            )
+                f"WHERE m.deleted_at IS NULL{transport_filter}"
+            ),
+            params={"transport": transport} if refs is not None else None,
         )
     ).all()
-    group_rows = (
-        await session.exec(  # ty: ignore[no-matching-overload]
-            text(
-                f"SELECT id, name, code, is_hazardous, "  # noqa: S608 — whitelisted identifier
-                f"btrim(tariff_nomenclature) AS tariff_nomenclature, deleted_at "
-                f"FROM {qualified_table(schema, 'product_groups')}"
-            )
-        )
-    ).all()
-    routepoint_rows = (
-        await session.exec(  # ty: ignore[no-matching-overload]
-            text(
-                f"SELECT id, name, btrim(code) AS code, deleted_at "  # noqa: S608 — whitelisted identifier
-                f"FROM {qualified_table(schema, 'routepoints')}"
-            )
-        )
-    ).all()
+    group_rows = await lookup(
+        "product_groups",
+        "id, name, code, is_hazardous, btrim(tariff_nomenclature) AS tariff_nomenclature, deleted_at",
+        group,
+    )
+    routepoint_rows = await lookup("routepoints", "id, name, btrim(code) AS code, deleted_at", origin, destination)
     mappings: MappingMap = {}
     for transport_id, vehicle_id in mapping_rows:
         mappings.setdefault(transport_id, set()).add(vehicle_id)
@@ -494,7 +492,7 @@ async def read_rate_row(session: AsyncSession, route_id: UUID, period: date) -> 
     if route is None:
         _missing("Строка ставки не найдена.")
     costs = await _costs_for(session, period, [route_id])
-    orgs, countries, transports, vehicles, _mappings, groups, routepoints = await _external_maps(session)
+    orgs, countries, transports, vehicles, _mappings, groups, routepoints = await _external_maps(session, refs=route)
     prev = await _prev_month_nets(session, period=period, org_ids={route.org_id})
     return _rate_row_read(
         route,
@@ -516,7 +514,7 @@ async def read_rate_view(
     if not 1 <= month <= 12:
         _invalid("Месяц должен быть от 1 до 12.")
     period = date(year, month, 1)
-    rates = await read_usd_rates(session)
+    rates = await read_usd_rates(session, period=period)
     usd_rate = rate_for_period(rates, period)
     return LogisticsRateViewRead(
         periodDate=period,
@@ -531,6 +529,13 @@ async def read_rate_periods(session: AsyncSession) -> list[LogisticsRatePeriodRe
         LogisticsRatePeriodRead(year=period.year, month=period.month)
         for period in available_periods(await read_usd_rates(session))
     ]
+
+
+async def read_rate_snapshot(session: AsyncSession, route: LogisticsDeliveryRoute) -> dict[str, object]:
+    costs = (
+        await session.exec(select(LogisticsDeliveryCost).where(col(LogisticsDeliveryCost.route_id) == route.id))
+    ).all()
+    return {**rate_snapshot(route), "costs": [cost.model_dump(mode="json") for cost in costs]}
 
 
 def rate_snapshot(route: LogisticsDeliveryRoute, cost: LogisticsDeliveryCost | None = None) -> dict[str, object]:
@@ -623,16 +628,16 @@ async def create_rate(
     *,
     request: LogisticsRateCreateRequest,
     editor: User,
-) -> LogisticsDeliveryRoute:
+) -> tuple[LogisticsDeliveryRoute, LogisticsRateRowRead]:
     """Insert ONE route row; the cost half stays empty until a cost is typed."""
     if request.periodDate.day != 1:
         _invalid("Период ставки должен быть первым числом месяца.")
     if request.assetId is None:
         _invalid("Выберите актив.")
-    orgs, countries, transports, vehicles, mappings, groups, routepoints = await _external_maps(session)
+    orgs, countries, transports, vehicles, mappings, groups, routepoints = await _external_maps(session, refs=request)
     # The period must have an FX rate even though no cost is written yet: the
     # grid cannot show a conversion in a month the toolbar would refuse.
-    rate_for_period(await read_usd_rates(session), request.periodDate)
+    rate_for_period(await read_usd_rates(session, period=request.periodDate), request.periodDate)
     org_id = await _active_reference(request.assetId, orgs, field="Актив")
     product_group_id = (
         await _active_reference(request.productGroupId, groups, field="Номенклатурная группа")
@@ -676,24 +681,42 @@ async def create_rate(
     )
     session.add(route)
     await session.flush()
-    return route
+    values = request.model_dump()
+    for pair in (
+        ("freightRateRub", "freightRateUsd"),
+        ("pprRateRub", "pprRateUsd"),
+        ("deliveryRateRub", "deliveryRateUsd"),
+    ):
+        field = next((name for name in pair if values[name] is not None), None)
+        if field is not None:
+            await _update_rate_cell(
+                session, route_id=route.id, field=field, value=values[field], period=request.periodDate, editor=editor
+            )
+    if request.note:
+        await _update_rate_cell(
+            session, route_id=route.id, field="note", value=request.note, period=request.periodDate, editor=editor
+        )
+    cost = (await _costs_for(session, request.periodDate, [route.id])).get(route.id)
+    return route, _rate_row_read(
+        route, request.periodDate, cost, orgs, countries, transports, vehicles, groups, routepoints
+    )
 
 
 @project_write(LOGISTICS_PROJECT_KEY, exclusive=False)
 async def delete_rate(session: AsyncSession, *, route_id: UUID) -> tuple[date, dict[str, object]]:
-    """Delete a route only when NO cost row references it in any period."""
+    """Delete a route and snapshot its period costs for undo."""
+    await lock_rows(session, [f"l_delivery_routes/{route_id}"])
     route = await session.get(LogisticsDeliveryRoute, route_id)
     if route is None:
         _missing("Строка ставки не найдена.")
-    dependent = (
-        await session.exec(
-            select(LogisticsDeliveryCost.id).where(col(LogisticsDeliveryCost.route_id) == route_id).limit(1)
-        )
-    ).first()
-    if dependent is not None:
-        _invalid("Нельзя удалить маршрут: по нему есть данные о стоимости.")
     period = route.period_date
-    snapshot = rate_snapshot(route)
+    costs = (
+        await session.exec(select(LogisticsDeliveryCost).where(col(LogisticsDeliveryCost.route_id) == route_id))
+    ).all()
+    snapshot = {**rate_snapshot(route), "costs": [cost.model_dump(mode="json") for cost in costs]}
+    for cost in costs:
+        await session.delete(cost)
+    await session.flush()
     await session.delete(route)
     await session.flush()
     return period, snapshot
@@ -751,7 +774,8 @@ async def _update_rate_cell(
     """Apply one cost cell for the viewed period; return journal old/new values."""
     if field not in RATE_EDITABLE_FIELDS:
         _invalid(f"Поле «{field}» недоступно для редактирования.")
-    route = await session.get(LogisticsDeliveryRoute, route_id)
+    await lock_rows(session, [f"l_delivery_routes/{route_id}"])
+    route = await session.get(LogisticsDeliveryRoute, route_id, populate_existing=True)
     if route is None or (allowed_asset_ids is not None and route.org_id not in allowed_asset_ids):
         # A worker does not learn that another asset's route exists.
         _missing("Строка ставки не найдена.")
@@ -769,7 +793,7 @@ async def _update_rate_cell(
         entered = None if value in (None, "") else _decimal(value, field=_RATE_LABELS[field])
         # Only the typed currency is trusted; the counterpart is recomputed with
         # the USD rate of THIS period, not of the route's creation period.
-        period_rate = rate_for_period(await read_usd_rates(session), period)
+        period_rate = rate_for_period(await read_usd_rates(session, period=period), period)
         if entered is None:
             derived = None
         elif entered_attr.endswith("_rub"):
@@ -835,15 +859,13 @@ async def apply_logistics_rate_value(
     field: str,
     value: object,
     editor: User,
-    period: date | None = None,
+    period: date | None = None,  # noqa: ARG001 — legacy journal signature
 ) -> None:
-    """Replay a route existence action or a cost edit for the undo/redo stack."""
+    """Replay creation or deletion of an immutable rate."""
     if field == "__created":
         if value is None:
-            route = await session.get(LogisticsDeliveryRoute, row_id)
-            if route is not None:
-                await session.delete(route)
-                await session.flush()
+            if await session.get(LogisticsDeliveryRoute, row_id) is not None:
+                await delete_rate(session, route_id=row_id)
             return
         if not isinstance(value, dict):
             _invalid("Некорректное действие над строкой ставки.")
@@ -871,13 +893,7 @@ async def apply_logistics_rate_value(
             )
         )
         await session.flush()
+        session.add_all(LogisticsDeliveryCost.model_validate(cost) for cost in value.get("costs", []))
+        await session.flush()
         return
-    # Without an explicit journal period, fall back to the route's own period.
-    await _update_rate_cell(
-        session,
-        route_id=row_id,
-        field=field,
-        value=value,
-        period=period,
-        editor=editor,
-    )
+    _invalid("Сохранённые ставки доступны только для просмотра.")

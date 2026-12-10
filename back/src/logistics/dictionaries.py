@@ -1,7 +1,7 @@
 """
 Read-only access to the corporate logistics dictionaries.
 
-The tables live in the external ``dict`` schema (`back/dicts.sql`): countries,
+The tables live in the external ``dict`` schema (local fixture: `back/src/external_dict/schema.sql`): countries,
 transport types, vehicle types, their mapping, route points, RF subjects and
 their districts, organizations and product groups. This module
 issues SELECTs only — nothing here (or anywhere else in the project) writes to
@@ -19,6 +19,8 @@ from uuid import UUID
 
 from sqlalchemy import text
 from sqlmodel.ext.asyncio.session import AsyncSession
+
+from src.external_dict import read_organizations
 
 from .constants import (
     COUNTRY_MARKET_ORDER,
@@ -245,16 +247,7 @@ async def read_orgs(session: AsyncSession) -> LogisticsDictionaryRead[LogisticsO
     """All Russian organization prefixes from ``dict.orgs``."""
     if not await _relation_exists(session, "orgs"):
         return _payload(_fallback_orgs(), external=False)
-    rows = (
-        await session.exec(  # ty: ignore[no-matching-overload]
-            text(
-                f"SELECT id, branch, shortname, fullname, inn, prefix_ru, prefix_en, "  # noqa: S608 — identifier is whitelisted
-                "entry_date, exit_date, created_at, updated_at "
-                f"FROM {_qualified(LOGISTICS_SOURCE_SCHEMA, 'orgs')} "
-                "WHERE deleted_at IS NULL ORDER BY prefix_ru"
-            )
-        )
-    ).all()
+    rows = await read_organizations(session, LOGISTICS_SOURCE_SCHEMA)
     return _payload(
         [
             LogisticsOrgRowRead(
@@ -434,7 +427,7 @@ async def read_regions(session: AsyncSession) -> LogisticsDictionaryRead[Logisti
 
 
 async def read_routepoints(session: AsyncSession) -> LogisticsDictionaryRead[LogisticsRoutePointRowRead]:
-    """Route points with resolved type/transport/country/region labels."""
+    """Route points with resolved type, country and region labels."""
     if not await _relation_exists(session, "routepoints"):
         return _payload(
             [
@@ -443,7 +436,6 @@ async def read_routepoints(session: AsyncSession) -> LogisticsDictionaryRead[Log
                     name=name,
                     code=code,
                     routepointTypeName=routepoint_type,
-                    transportTypeName=transport_type,
                     countryName=country,
                     regionName=region,
                     city=city,
@@ -457,7 +449,7 @@ async def read_routepoints(session: AsyncSession) -> LogisticsDictionaryRead[Log
                     name,
                     code,
                     routepoint_type,
-                    transport_type,
+                    _transport_type,
                     country,
                     region,
                     city,
@@ -471,14 +463,13 @@ async def read_routepoints(session: AsyncSession) -> LogisticsDictionaryRead[Log
             external=False,
         )
     types = await _reference_labels(session, "routepoint_types", "name")
-    transports = await _reference_labels(session, "transport_types", "shortname")
     countries = await _reference_labels(session, "countries", "shortname")
     regions = await _reference_labels(session, "regions", "shortname")
     rows = (
         await session.exec(  # ty: ignore[no-matching-overload]
             text(
-                f"SELECT id, name, btrim(code) AS code, routepoint_type_id, transport_type_id, "  # noqa: S608 — whitelisted identifiers
-                f"country_id, region_id, city, city_district, settlement, station, port, address "
+                f"SELECT id, name, btrim(code) AS code, routepoint_type_id, "  # noqa: S608 — whitelisted identifiers
+                f"country_id, region_id, city, city_district, settlement, station, port, street, building, address "
                 f"FROM {_qualified(LOGISTICS_SOURCE_SCHEMA, 'routepoints')} "
                 "WHERE deleted_at IS NULL ORDER BY name"
             )
@@ -491,7 +482,6 @@ async def read_routepoints(session: AsyncSession) -> LogisticsDictionaryRead[Log
                 name=row.name,
                 code=row.code or "",
                 routepointTypeName=types[row.routepoint_type_id][0] if row.routepoint_type_id in types else "",
-                transportTypeName=transports[row.transport_type_id][0] if row.transport_type_id in transports else "",
                 countryName=countries[row.country_id][0] if row.country_id in countries else "",
                 regionName=regions[row.region_id][0] if row.region_id in regions else "",
                 city=row.city or "",
@@ -499,6 +489,8 @@ async def read_routepoints(session: AsyncSession) -> LogisticsDictionaryRead[Log
                 settlement=row.settlement or "",
                 station=row.station or "",
                 port=row.port or "",
+                street=row.street or "",
+                building=row.building or "",
                 address=row.address or "",
             )
             for row in rows

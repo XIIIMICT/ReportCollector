@@ -81,9 +81,13 @@ The `dict` schema belongs to another project and is never created or touched.
 
 ## Data model (project «Логистика», key `logistics`)
 
+Route point grids and XLSX exports expose `street` and `building`. Transport
+belongs to the delivery route. Organization cards read legacy `orgs.branch`
+or resolve `org_branch_id` through `org_branches` in the current contract.
+
 «Ставки» uses application-owned delivery routes and period costs alongside
 corporate reference dictionaries. The dictionaries are not copied: the tables live in the external
-**`dict`** schema (`back/dicts.sql`) and the API only reads them — no migration
+**`dict`** schema (`back/src/external_dict/schema.sql`) and the API only reads them — no migration
 creates them, no seeder writes them, and no endpoint mutates them. The DB role
 needs SELECT on `dict.countries`, `dict.transport_types`, `dict.vehicle_types`,
 `dict.transport_types_vehicle_types`, `dict.orgs`, `dict.product_groups` (also
@@ -135,12 +139,9 @@ them for migration `0035`/`0052`/`0054` (the rates table's foreign keys).
   A route is ONE global row per asset × route × transport, stamped with the
   period it was added (`period_date`, first day of the month); it is shown in
   every period view whose month is >= that start period and its fields are
-  read-only. A cost row is keyed by `(route_id, period_date)` — the period in
-  which its numbers were entered — is absent until a cost cell is first filled
-  and is deleted when every cost cell is cleared again. `UNIQUE(route_id,
-  period_date)` prevents duplicates; the FK to the route is `ON DELETE RESTRICT`,
-  which is also the application rule that a route with any cost row cannot be
-  deleted. `product_group_id`
+  read-only. An optional cost row belongs to the creation period. Historical
+  costs keep their original periods. Deleting a route deletes its costs in the
+  same transaction and journals both for undo. `product_group_id`
   (`0052_logistics_product_groups`) replaced the NULL text placeholder
   `product`; it has a DB-only FK into `dict.product_groups` and is validated
   against that dictionary like the other references. `0054_logistics_routepoints`
@@ -185,25 +186,11 @@ them for migration `0035`/`0052`/`0054` (the rates table's foreign keys).
   with the real formula). «Пункт отправления (А)» and «Пункт назначения (Б)»
   are nullable `dict.routepoints` references; the read model resolves their
   «name (code)» labels and the two ends cannot be equal.
-- **Two-way currency entry** (migration `0044_logistics_usd_rates`): the three
-  freight/PPR/delivery rates are editable in BOTH rubles and dollars. The client
-  sends only the field the user typed (`freightRateUsd` or `freightRateRub`);
-  the backend recomputes the counterpart with the USD rate of that month from
-  `raw.planning_currency_rates` (joined to `dict.currencies`, `str_code='USD'`)
-  and persists BOTH values in `l_delivery_costs` (of the VIEWED period), so a
-  forged pair from the browser can never be stored. `netRateRub`/`netRateUsd`
-  remain derived: the former sums the stored rub rates, the latter the stored
-  dollar rates. The create payload carries no cost values at all — the draft
-  starts with EMPTY rate cells and only the route half (loading weight included)
-  is required; any cost typed first is written with a follow-up PATCH.
-  For a multi-cell paste containing both currencies of one pair only the LAST
-  field seen for that pair is sent; the rest of the patch is unchanged. Migration
-  `0045` added `(period_date, org_id)` for the old period view; migration 0055
-  carries the equivalent range index on `l_delivery_routes`. The «Периоды» filter is NOT a hardcoded range:
-  `GET /api/logistics/rates/periods` lists only months with a USD rate; a month
-  without one is refused by `/rates` and by the export (`400`) and cannot be
-  selected in the UI. `priceKind` has no default in the draft and is required
-  before a row is inserted.
+- **Currency and creation:** enter the initial costs in the draft and select
+  «Сохранить ставку». The backend uses the creation month's USD rate to derive
+  the counterpart for each freight/PPR/delivery pair and stores both values.
+  Net values sum the stored rates. The periods endpoint lists months with a
+  USD rate. The saved row is read-only in every period.
 - **Validation** (`rates.py`): the four rub fields and «Загрузка в ТС, т» are
   non-negative decimals with at most two places; the vehicle type must belong to
   the selected transport type through
@@ -292,7 +279,7 @@ value to a product group, unit of measure and organization over a date period.
   `back/src/mappings/dictionaries.py` filters `deleted_at IS NULL` and returns
   `source="external" | "fallback"`: a missing table yields a built-in demo list
   plus a warning banner, while an existing EMPTY table stays empty
-  (`external`, no rows). `back/dicts.sql` documents the expected shape;
+  (`external`, no rows). `back/src/external_dict/schema.sql` documents the expected shape;
   `just seed-dev-dict` creates `product_groups`/`products`/`uom` alongside the logistics
   tables in dev/CI only and adds newer columns (including `uom.parent_id`/
   `conv_coeff`) to an existing local fixture; it never drops or deletes rows. `dict.product_groups` also carries a `code`; the UI
@@ -372,3 +359,41 @@ value to a product group, unit of measure and organization over a date period.
   idempotent, gates apply) ensure the project and its admin link;
   `seed_database.py` calls `seed_mappings()` and the test fixture grants the
   test admin the link, so CI needs no extra step.
+
+### Mapping unit choices and nomenclature
+
+The allowed-units endpoint and mapping writes share the active product-unit
+and package-unit union. Both paths require an active unit with a non-NULL
+conversion coefficient. Zero is valid. Product and unit catalogs preserve
+their own rows, and a mapping may omit the unit.
+
+Mappings nomenclature shows product unit, package, package unit and the
+package conversion coefficient with fallback to the product unit coefficient.
+Logistics nomenclature uses its own dictionary schema and excludes these
+columns from the grid and XLSX. The mapping undo path applies the same
+inclusive period overlap rule as ordinary writes. Logistics cost updates and
+route deletes share the route lock with undo. Migration 0056 adds delivery
+timestamp defaults and removes redundant indexes where uniqueness is verified.
+
+### Route and unit query measurements
+
+A disposable PostgreSQL 19 run used `EXPLAIN (ANALYZE, BUFFERS)` on 200,000
+synthetic routes across 40 assets and 120 months. The query used
+`period_date <= :month` and ordered by `created_at, id`. Times below are one
+sample per combination in milliseconds.
+
+| Scope | Period | `(period_date, org_id)` | `(org_id, period_date)` |
+|---|---|---:|---:|
+| Admin | Early | 1.688 | 1.460 |
+| Admin | Latest | 34.743 | 31.146 |
+| One asset | Early | 0.301 | 0.194 |
+| One asset | Latest | 6.412 | 2.925 |
+| Three assets | Early | 0.247 | 0.194 |
+| Three assets | Latest | 4.306 | 4.759 |
+
+Both layouts sorted separately. Keep the existing route index pending a
+representative production distribution and repeated measurements. The allowed
+units UNION took 0.139 ms on the small dev fixture. Compare production plans
+before proposing any external index to the dictionary owner.
+`back/src/scripts/explain_backend.py` captures the actual reader queries and
+labels scoped route cases separately.

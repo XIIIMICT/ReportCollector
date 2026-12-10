@@ -332,7 +332,7 @@ jobs:
           uv sync --directory back --locked --no-dev
           # «Ставки» (migration 0035) has FOREIGN KEYs into the corporate
           # `dict` schema, which no migration creates. On this isolated CI
-          # database, seed the five demo dictionary tables BEFORE upgrading —
+          # database, load the corporate fixture DDL and demo rows BEFORE upgrading —
           # the same fixture `just seed-dev-dict` uses for a developer's DB.
           uv run --directory back --no-sync python -m src.scripts.seed_dev_dict --yes
           uv run --directory back --no-sync python -m migrations.upgrade

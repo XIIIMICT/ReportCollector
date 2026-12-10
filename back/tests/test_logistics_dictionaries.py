@@ -303,10 +303,13 @@ async def test_routepoints_resolve_reference_labels(client: AsyncClient) -> None
     assert set(by_name) == {"Москва, станция", "Санкт-Петербург, порт", "Минск, терминал"}
     moscow = by_name["Москва, станция"]
     assert (moscow["code"], moscow["routepointTypeName"]) == ("770000", "Станция")
-    assert (moscow["transportTypeName"], moscow["countryName"]) == ("Железнодорожный", "Россия")
+    assert moscow["countryName"] == "Россия"
+    assert "transportTypeName" not in moscow
     assert moscow["regionName"] == "Москва"
     assert moscow["station"] == "Москва-Пассажирская"
-    assert by_name["Минск, терминал"]["code"] == ""
+    minsk = by_name["Минск, терминал"]
+    assert minsk["code"] == ""
+    assert (minsk["street"], minsk["building"]) == ("Ленина", "1")
 
 
 async def test_an_empty_external_table_is_not_replaced_by_the_fallback(
@@ -465,7 +468,8 @@ async def test_orgs_read_all_prefixes(client: AsyncClient, db_session, monkeypat
     ):
         await db_session.execute(
             text(
-                f'INSERT INTO "{schema}".orgs (id, prefix_ru, deleted_at) VALUES (:id, :prefix, :deleted_at)'
+                f'INSERT INTO "{schema}".orgs (id, prefix_ru, prefix_en, shortname, fullname, deleted_at) '
+                "VALUES (:id, :prefix, :prefix, :prefix, :prefix, :deleted_at)"
             ).bindparams(id=org_id, prefix=prefix, deleted_at=deleted_at)
         )
     response = await client.get("/api/logistics/dictionaries/orgs", headers=ADMIN_HEADERS)

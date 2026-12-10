@@ -280,7 +280,7 @@ async def test_country_export_accepts_the_new_card_columns(client: AsyncClient) 
 
 
 async def test_nomenclature_export(client: AsyncClient) -> None:
-    keys = ("level", "itemType", "code", "name", "uom", "childCount")
+    keys = ("level", "itemType", "code", "name", "childCount")
     response = await _export(
         client,
         {

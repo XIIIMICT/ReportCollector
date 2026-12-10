@@ -198,3 +198,7 @@ is recorded by the collaboration logs/metrics for investigation.
 - Raw-material batch edits accept at most 10,000 cells; renovation retains its existing 500-cell limit. Repeated keys within one request form one undo change from the first old value to the last new value.
 
 Regression coverage: `test_backend_guarantees.py` exercises rollback, outbox retry, empty asset grants, central roles, closed periods, same-user/other-session leases, archive undo, permission revocation, duplicate-cell batches, history expiry, readiness and concurrent row recalculation. `test_access_ws.py` covers cross-project/asset rejection, revoked access, relay failure, queue overflow and connection release; it is not a throughput benchmark.
+
+Logistics rate creation, deletion and their undo/redo enqueue `rows:changed`
+for the start period and each later selectable period. Subscribers refetch the
+current view after commit. Saved rows do not accept cell edits.

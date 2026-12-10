@@ -194,7 +194,6 @@ export const DESCRIPTORS: Partial<Record<SectionId, ColumnDescriptor[]>> = {
         // nullable boolean renders a genuinely empty cell, not an empty box.
         { ...fixed("isHazardous", "Опасный", 100), kind: "boolean", allowsNull: true },
         fixed("tariffNomenclature", "ЕТСНГ", 120),
-        fixed("uom", "Единица измерения", 180),
     ],
     logisticsCountries: [
         {
@@ -232,6 +231,8 @@ export const DESCRIPTORS: Partial<Record<SectionId, ColumnDescriptor[]>> = {
         fixed("settlement", "Населённый пункт", 200),
         fixed("station", "Станция", 200),
         fixed("port", "Порт", 200),
+        fixed("street", "Улица", 180),
+        fixed("building", "Здание", 120),
         fixed("address", "Адрес", 260),
     ],
     logisticsTransportTypes: [
@@ -309,6 +310,14 @@ export const DESCRIPTORS: Partial<Record<SectionId, ColumnDescriptor[]>> = {
         { ...fixed("code", "Код", 110), tree: true },
         { ...fixed("name", "Наименование", 420), tree: true },
         fixed("uom", "Единица измерения", 180),
+        fixed("packaging", "Упаковка", 180),
+        fixed("packagingUom", "Единица измерения упаковки", 220),
+        {
+            ...fixed("conversionCoeff", "Коэффициент перевода в родительскую ЕИ", 280),
+            kind: "number",
+            decimals: 9,
+        },
+        fixed("uom", "Единица измерения", 180),
     ],
     mappingsUom: [
         // «Тип» replaces a numeric nesting level: only two values, derived from
@@ -321,7 +330,7 @@ export const DESCRIPTORS: Partial<Record<SectionId, ColumnDescriptor[]>> = {
         { ...fixed("code", "Код", 90), tree: true },
         { ...fixed("shortname", "Краткое наименование", 260), tree: true },
         fixed("fullname", "Полное наименование", 340),
-        // dict.uom.conv_coeff is numeric(9,9): keep all nine decimal places.
+        // dict.uom.conv_coeff is numeric(10,9): keep all nine decimal places.
         {
             ...fixed("convCoeff", "Коэффициент перевода в эталон", 260),
             kind: "number",
