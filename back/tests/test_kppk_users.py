@@ -14,7 +14,7 @@ async def test_create_update_delete_and_replay_kppk_user(client: AsyncClient) ->
     response = await client.post(
         "/api/kppk/users?session_id=kppk-users",
         headers=HEADERS,
-        json={"email": "KPPK.New@example.ru", "fullname": "Новый пользователь"},
+        json={"email": "KPPK.New@example.ru", "fullname": "Новый пользователь", "role": "admin"},
     )
     assert response.status_code == 201, response.text
     row = response.json()
@@ -42,11 +42,20 @@ async def test_create_update_delete_and_replay_kppk_user(client: AsyncClient) ->
 
 async def test_users_reject_other_roles_and_invalid_addresses(client: AsyncClient) -> None:
     for payload, expected in [
-        ({"email": "other@example.ru", "fullname": "Имя", "isAdmin": False}, 409),
+        ({"email": "other@example.ru", "fullname": "Имя", "role": "asset_worker"}, 409),
         ({"email": "bad-address", "fullname": "Имя"}, 422),
     ]:
         response = await client.post("/api/kppk/users?session_id=users", headers=HEADERS, json=payload)
         assert response.status_code == expected
+
+
+async def test_new_kppk_user_is_blocked_by_default(client: AsyncClient) -> None:
+    response = await client.post(
+        "/api/kppk/users?session_id=users", headers=HEADERS, json={"email": "new-blocked@example.ru"}
+    )
+    assert response.status_code == 201
+    assert response.json()["isAdmin"] is False
+    assert response.json()["isActive"] is False
 
 
 async def test_users_requires_admin(client: AsyncClient) -> None:
