@@ -7,7 +7,7 @@ from uuid import UUID
 
 import pytest
 from conftest import signed_identity_headers
-from httpx2 import AsyncClient
+from httpx2 import AsyncClient, Response
 from sqlalchemy import text
 
 ADMIN_HEADERS = signed_identity_headers(email="admin@example.ru", name="Admin User")
@@ -139,9 +139,9 @@ async def test_rate_route_points_are_references_and_must_differ(client: AsyncCli
         refused = await client.patch(
             f"/api/logistics/rates/{row['id']}",
             headers=ADMIN_HEADERS,
-            json={"periodDate": period, "field": "freightRateRub", "value": 150.0},
+            json={"periodDate": period, "field": "originPointId", "value": ROUTEPOINT_B},
         )
-        assert refused.status_code == 405
+        assert refused.status_code == 400
 
 
 async def test_direction_comes_from_routepoint_countries(client: AsyncClient, db_session) -> None:
@@ -168,9 +168,9 @@ async def test_product_group_drives_hazard_and_etsng(client: AsyncClient) -> Non
     refused = await client.patch(
         f"/api/logistics/rates/{row['id']}",
         headers=ADMIN_HEADERS,
-        json={"field": "productGroupId", "value": GROUP_AMMIAK},
+        json={"periodDate": PERIOD, "field": "productGroupId", "value": GROUP_AMMIAK},
     )
-    assert refused.status_code == 405
+    assert refused.status_code == 400
 
 
 async def test_vehicle_type_depends_on_the_transport_type(client: AsyncClient) -> None:
@@ -187,9 +187,9 @@ async def test_vehicle_type_depends_on_the_transport_type(client: AsyncClient) -
     refused = await client.patch(
         f"/api/logistics/rates/{allowed['id']}",
         headers=ADMIN_HEADERS,
-        json={"field": "transportTypeId", "value": TRANSPORT_AUTO},
+        json={"periodDate": PERIOD, "field": "transportTypeId", "value": TRANSPORT_AUTO},
     )
-    assert refused.status_code == 405
+    assert refused.status_code == 400
 
 
 async def test_a_transport_without_mappings_keeps_vehicle_null(client: AsyncClient) -> None:
@@ -302,6 +302,78 @@ async def test_rows_are_listed_in_creation_order(client: AsyncClient) -> None:
     third = await create(client, countryToId=COUNTRY_BY)
     view = await client.get("/api/logistics/rates", headers=ADMIN_HEADERS, params={"month": 11, "year": 2026})
     assert [item["id"] for item in view.json()["rows"]] == [first["id"], second["id"], third["id"]]
+
+
+async def test_costs_lock_when_complete_and_undo_reopens_each_period(client: AsyncClient) -> None:
+    row = await create(client)
+    url = f"/api/logistics/rates/{row['id']}"
+    params = {"session_id": "cost-session"}
+
+    async def patch(field: str, value: object, period: str = PERIOD) -> Response:
+        return await client.patch(
+            url, headers=ADMIN_HEADERS, params=params, json={"periodDate": period, "field": field, "value": value}
+        )
+
+    assert (await patch("note", "черновик")).status_code == 200
+    original = await patch("freightRateUsd", 1.23)
+    assert original.status_code == 200
+    original_rub = original.json()["freightRateRub"]
+    assert (await patch("freightRateRub", round(original_rub + 0.01, 2))).status_code == 200
+    undo_pair = await client.post(
+        "/api/logistics/rates/undo",
+        headers=ADMIN_HEADERS,
+        params=params,
+        json={"section": "logisticsRates", "reportMonth": PERIOD},
+    )
+    assert undo_pair.json()["applied"] is True, undo_pair.text
+    restored = await client.get("/api/logistics/rates", headers=ADMIN_HEADERS, params={"month": 11, "year": 2026})
+    assert restored.json()["rows"][0]["freightRateRub"] == original_rub
+    assert restored.json()["rows"][0]["freightRateUsd"] == 1.23
+    assert (await patch("pprRateRub", 0)).status_code == 200
+    completed = await patch("deliveryRateRub", 100)
+    assert completed.status_code == 200, completed.text
+    assert (await patch("freightRateRub", 200)).status_code == 400
+    assert (await patch("note", "ошибка")).status_code == 400
+
+    undo = await client.post(
+        "/api/logistics/rates/undo",
+        headers=ADMIN_HEADERS,
+        params=params,
+        json={"section": "logisticsRates", "reportMonth": PERIOD},
+    )
+    assert undo.json()["applied"] is True, undo.text
+    view = await client.get("/api/logistics/rates", headers=ADMIN_HEADERS, params={"month": 11, "year": 2026})
+    assert view.json()["rows"][0]["deliveryRateRub"] is None
+    redo = await client.post(
+        "/api/logistics/rates/redo",
+        headers=ADMIN_HEADERS,
+        params=params,
+        json={"section": "logisticsRates", "reportMonth": PERIOD},
+    )
+    assert redo.json()["applied"] is True, redo.text
+    assert (await patch("note", "закрыто")).status_code == 400
+    no_history = await client.post(
+        "/api/logistics/rates/undo",
+        headers=ADMIN_HEADERS,
+        params={"session_id": "new-session"},
+        json={"section": "logisticsRates", "reportMonth": PERIOD},
+    )
+    assert no_history.json()["applied"] is False
+    assert (await patch("freightRateRub", 10)).status_code == 400
+    undo_again = await client.post(
+        "/api/logistics/rates/undo",
+        headers=ADMIN_HEADERS,
+        params=params,
+        json={"section": "logisticsRates", "reportMonth": PERIOD},
+    )
+    assert undo_again.json()["applied"] is True
+    assert (await patch("deliveryRateRub", 101)).status_code == 200
+
+    # Existing route, new month: no costs yet, so the cost half is editable.
+    newer = await patch("freightRateRub", 17, "2026-12-01")
+    assert newer.status_code == 200, newer.text
+    assert newer.json()["freightRateRub"] == 17
+    assert newer.json()["pprRateRub"] is None
 
 
 async def test_create_is_undoable_and_redoable(client: AsyncClient) -> None:

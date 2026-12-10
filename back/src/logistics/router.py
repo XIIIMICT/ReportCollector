@@ -15,6 +15,7 @@ from src.auth.router import read_signed_identity
 from src.auth.service import CurrentUserIdentity
 from src.collab.events import publish_cell_changed, publish_rows_changed
 from src.collab.journal import AppliedCell, record_cell_updates
+from src.collab.locking import lock_project, lock_rows
 from src.collab.persistence import JournalStore
 from src.collab.schemas import UndoConflictRead, UndoRequest, UndoResponse, UndoStateRead
 from src.collab.undo import UndoOutcome, redo_last_undo, undo_last_edit
@@ -42,9 +43,11 @@ from .rates import (
     create_rate,
     delete_rate,
     read_rate_periods,
+    read_rate_row,
     read_rate_rows,
     read_rate_snapshot,
     read_rate_view,
+    update_rate_cell,
 )
 from .schemas import (
     LogisticsCountryRowRead,
@@ -52,6 +55,7 @@ from .schemas import (
     LogisticsExportViewRequest,
     LogisticsOrgRowRead,
     LogisticsProductGroupRowRead,
+    LogisticsRateCellUpdate,
     LogisticsRateCreateRequest,
     LogisticsRatePeriodRead,
     LogisticsRateRowRead,
@@ -439,6 +443,61 @@ async def post_rate(
     )
     await _publish_rate_rows_changed(session, access, rate.period_date)
     return row
+
+
+@router.patch("/rates/{rate_id}", response_model=LogisticsRateRowRead)
+async def patch_rate(
+    rate_id: UUID,
+    request: LogisticsRateCellUpdate,
+    session: SessionDependency,
+    access: EditorDependency,
+    session_id: str = "",
+) -> LogisticsRateRowRead:
+    if request.periodDate is None:
+        raise HTTPException(status_code=400, detail="Выберите период ставки.")
+    await lock_project(session, LOGISTICS_PROJECT_KEY, exclusive=False)
+    await lock_rows(session, [f"l_delivery_routes/{rate_id}"])
+    route = await session.get(LogisticsRate, rate_id, populate_existing=True)
+    if route is None or (access.role == ProjectRole.ASSET_WORKER and route.org_id not in access.asset_ids):
+        raise HTTPException(status_code=404, detail="Строка ставки не найдена.")
+    try:
+        before = await read_rate_row(session, rate_id, request.periodDate)
+        await update_rate_cell(
+            session,
+            route_id=rate_id,
+            field=request.field,
+            value=request.value,
+            period=request.periodDate,
+            editor=access.user,
+            allowed_asset_ids=access.asset_ids if access.role == ProjectRole.ASSET_WORKER else None,
+        )
+        after = await read_rate_row(session, rate_id, request.periodDate)
+    except LogisticsValidationError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    except LogisticsNotFoundError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
+    except LogisticsSourceUnavailableError as error:
+        raise HTTPException(status_code=503, detail=str(error)) from error
+    fields = [request.field]
+    if request.field.endswith("Rub"):
+        fields.append(request.field.removesuffix("Rub") + "Usd")
+    elif request.field.endswith("Usd"):
+        fields.append(request.field.removesuffix("Usd") + "Rub")
+    applied = [
+        AppliedCell(
+            target_table=LogisticsRate.__tablename__,
+            row_id=rate_id,
+            field=field,
+            old_value=getattr(before, field),
+            new_value=getattr(after, field),
+        )
+        for field in fields
+        if getattr(before, field) != getattr(after, field)
+    ]
+    await _record_rate_updates(
+        session, access=access, applied=applied, period_date=request.periodDate, session_id=session_id
+    )
+    return after
 
 
 @router.delete("/rates/{rate_id}", status_code=status.HTTP_204_NO_CONTENT)

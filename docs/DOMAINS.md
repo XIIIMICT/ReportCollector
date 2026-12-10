@@ -140,7 +140,7 @@ them for migration `0035`/`0052`/`0054` (the rates table's foreign keys).
   A route is ONE global row per asset × route × transport, stamped with the
   period it was added (`period_date`, first day of the month); it is shown in
   every period view whose month is >= that start period and its fields are
-  read-only. An optional cost row belongs to the creation period. Historical
+  read-only. An optional cost row belongs to each period independently. Historical
   costs keep their original periods. Deleting a route deletes its costs in the
   same transaction and journals both for undo. `product_group_id`
   (`0052_logistics_product_groups`) replaced the NULL text placeholder
@@ -190,7 +190,11 @@ them for migration `0035`/`0052`/`0054` (the rates table's foreign keys).
   required route fields are complete. The backend uses the creation month's USD rate to derive
   the counterpart for each freight/PPR/delivery pair and stores both values.
   Net values sum the stored rates. The periods endpoint lists months with a
-  USD rate. The saved row is read-only in every period.
+  USD rate. Each period's cost cells and note remain editable while any of the
+  three currency pairs is incomplete; zero is a value and note is optional.
+  Once all pairs are filled, the cost cells lock. Undo can restore an empty
+  value and reopen the period, provided the session's undo history contains the
+  edit; a later month starts with empty, editable costs.
 - **Validation** (`rates.py`): the four rub fields and «Загрузка в ТС, т» are
   non-negative decimals with at most two places; the vehicle type must belong to
   the selected transport type through

@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { logisticsRateDescriptors } from "@/features/logistics/logistics-rates-descriptors";
 import {
     rateDirectionPreview,
+    rateCostsComplete,
     rateNetRub,
     rateNetUsd,
     ratePair,
@@ -24,6 +25,7 @@ import {
     getLogisticsTransportTypes,
     redoLogisticsRates,
     undoLogisticsRates,
+    updateLogisticsRateCell,
     type LogisticsCountryRow,
     type LogisticsOrgRow,
     type LogisticsProductGroupRow,
@@ -36,6 +38,7 @@ import {
 } from "@/shared/api/logistics";
 import {
     applyRevisionedRemoteCell,
+    reconcileRevisionedRemoteCells,
     type RevisionedRemoteCell,
 } from "@/shared/collab/revisioned-remote-cells";
 import { useCollabRoom, type CollabRoom } from "@/shared/collab/use-collab-room";
@@ -259,21 +262,7 @@ function derivedRatePatch(row: GridRow, ctx: RateDeriveContext): Partial<GridRow
         patch,
         productGroupPreview(String(row.productGroupId ?? ""), ctx.productGroupRows),
     );
-    // One currency per pair is authoritative: the one the remote edit carried.
-    // The other arrives stale in the local row and must be re-derived from it.
-    for (const [rubField, usdField] of RATE_PAIRS) {
-        const rub = row[rubField];
-        const usd = row[usdField];
-        if (rub === null && usd === null) {
-            patch[rubField] = null;
-            patch[usdField] = null;
-            continue;
-        }
-        const entered = ctx.changedField === usdField ? "usd" : "rub";
-        const pair = ratePair(Number(rub ?? 0), Number(usd ?? 0), ctx.usdRate, entered);
-        patch[rubField] = pair.rub;
-        patch[usdField] = pair.usd;
-    }
+    // Both currencies are delivered by the server, including exact undo values.
     const rubOf = (field: (typeof RATE_PAIRS)[number][0]) =>
         Number(patch[field] ?? row[field] ?? 0);
     const usdOf = (field: (typeof RATE_PAIRS)[number][1]) =>
@@ -570,6 +559,7 @@ export function LogisticsRatesSection({
         setRemoteCellValues((current) =>
             applyRevisionedRemoteCell(current, key, event, readStartedAtRef.current),
         );
+        refresh();
     };
     const { remoteLocks, remotePresence, remoteCellInfo } = useRemoteCellMaps(room);
 
@@ -581,6 +571,13 @@ export function LogisticsRatesSection({
     useEffect(() => {
         setRemoteCellValues(new Map());
     }, [periodDate]);
+
+    useEffect(() => {
+        if (data)
+            setRemoteCellValues((current) =>
+                reconcileRevisionedRemoteCells(current, readStartedAtRef.current),
+            );
+    }, [data]);
 
     const refreshUndoState = useCallback(async () => {
         try {
@@ -674,7 +671,10 @@ export function LogisticsRatesSection({
             }
             // A dependent cell locks when its trigger is still empty (the
             // transport type may arrive remotely, so this is computed last).
-            return { ...gridRow, readOnlyRow: true };
+            return {
+                ...gridRow,
+                readOnlyRow: rateCostsComplete(gridRow),
+            };
         });
     }, [
         countryById,
@@ -1056,7 +1056,40 @@ export function LogisticsRatesSection({
                     scrollPosition={{ form: "logistics:logisticsRates" }}
                     assets={NO_REFERENCES}
                     deliveryBases={NO_REFERENCES}
-                    onCommit={async () => false}
+                    onCommit={async (updates) => {
+                        if (updates.length !== 1) {
+                            toast.warning("Изменяйте ставки по одной ячейке.");
+                            return false;
+                        }
+                        const update = updates[0];
+                        if (!update) return false;
+                        const pending = (async () => {
+                            try {
+                                await updateLogisticsRateCell(
+                                    String(update.rowId),
+                                    periodDate,
+                                    update.field,
+                                    update.value,
+                                );
+                                refresh();
+                                void refreshUndoState();
+                                return true;
+                            } catch (reason) {
+                                toast.danger("Не удалось изменить ставку", {
+                                    description: errorMessage(reason),
+                                });
+                                refresh();
+                                return false;
+                            }
+                        })();
+                        pendingCommitRef.current = pending;
+                        try {
+                            return await pending;
+                        } finally {
+                            if (pendingCommitRef.current === pending)
+                                pendingCommitRef.current = null;
+                        }
+                    }}
                     onPlaceholderCommit={handlePlaceholderCommit}
                     onCommitFailed={refresh}
                     onSelectedRowsChange={(selection) => setSelectedRowIds(selection.ids)}

@@ -254,16 +254,16 @@ async def test_an_asset_worker_sees_and_edits_only_their_asset(client: AsyncClie
         f"/api/logistics/rates/{foreign['id']}",
         headers=WORKER_HEADERS,
         params={"session_id": "worker-test"},
-        json={"field": "note", "value": "чужое"},
+        json={"periodDate": PERIOD, "field": "note", "value": "чужое"},
     )
-    assert foreign_patch.status_code == 405
+    assert foreign_patch.status_code == 404
     own_patch = await client.patch(
         f"/api/logistics/rates/{own['id']}",
         headers=WORKER_HEADERS,
         params={"session_id": "worker-test"},
-        json={"field": "note", "value": "своё"},
+        json={"periodDate": PERIOD, "field": "note", "value": "своё"},
     )
-    assert own_patch.status_code == 405
+    assert own_patch.status_code == 400
 
     foreign_create = await client.post(
         "/api/logistics/rates",

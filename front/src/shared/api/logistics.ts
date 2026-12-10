@@ -199,6 +199,19 @@ export async function createLogisticsRate(
     return requestWrite(`/api/logistics/rates?session_id=${getCollabSessionId()}`, "POST", payload);
 }
 
+export async function updateLogisticsRateCell(
+    id: string,
+    periodDate: string,
+    field: string,
+    value: unknown,
+): Promise<LogisticsRateRow> {
+    return requestWrite(`/api/logistics/rates/${id}?session_id=${getCollabSessionId()}`, "PATCH", {
+        periodDate,
+        field,
+        value,
+    });
+}
+
 export async function deleteLogisticsRate(id: string): Promise<void> {
     await requestWrite(`/api/logistics/rates/${id}?session_id=${getCollabSessionId()}`, "DELETE");
 }

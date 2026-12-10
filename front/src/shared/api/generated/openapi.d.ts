@@ -1167,6 +1167,19 @@ export interface LogisticsProductGroupRowRead {
 }
 
 /**
+ * LogisticsRateCellUpdate
+ * One cost cell of a route; without `periodDate` the route's own period is used.
+ */
+export interface LogisticsRateCellUpdate {
+    /** Field */
+    field: string;
+    /** Perioddate */
+    periodDate?: string | null;
+    /** Value */
+    value: any;
+}
+
+/**
  * LogisticsRateCreateRequest
  * Create an immutable route and its optional initial costs.
  */

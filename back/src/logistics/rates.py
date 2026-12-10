@@ -755,6 +755,7 @@ async def _update_rate_cell(
     period: date | None,
     editor: User,
     allowed_asset_ids: set[UUID] | None = None,
+    derive_pair: bool = True,
 ) -> tuple[object, object]:
     """Apply one cost cell for the viewed period; return journal old/new values."""
     if field not in RATE_EDITABLE_FIELDS:
@@ -786,7 +787,8 @@ async def _update_rate_cell(
         else:
             derived = _rub_dec(entered, period_rate)
         setattr(cost, entered_attr, entered)
-        setattr(cost, derived_attr, derived)
+        if derive_pair:
+            setattr(cost, derived_attr, derived)
         cost.net_rate_rub = (
             _net_rub(
                 cost.freight_rate_rub or Decimal(0),
@@ -826,6 +828,16 @@ async def update_rate_cell(
     editor: User,
     allowed_asset_ids: set[UUID] | None = None,
 ) -> tuple[object, object]:
+    await lock_rows(session, [f"l_delivery_routes/{route_id}"])
+    route = await session.get(LogisticsDeliveryRoute, route_id, populate_existing=True)
+    if route is None or (allowed_asset_ids is not None and route.org_id not in allowed_asset_ids):
+        _missing("Строка ставки не найдена.")
+    actual_period = period or route.period_date
+    cost = (await _costs_for(session, actual_period, [route_id])).get(route_id)
+    if cost is not None and all(
+        getattr(cost, attr) is not None for attr in (*_RUB_FIELDS.values(), *_USD_FIELDS.values())
+    ):
+        _invalid("Заполненную ставку нельзя редактировать. Отмените последнее изменение, чтобы продолжить.")
     return await _update_rate_cell(
         session,
         route_id=route_id,
@@ -844,7 +856,7 @@ async def apply_logistics_rate_value(
     field: str,
     value: object,
     editor: User,
-    period: date | None = None,  # noqa: ARG001 — legacy journal signature
+    period: date | None = None,
 ) -> None:
     """Replay creation or deletion of an immutable rate."""
     if field == "__created":
@@ -879,4 +891,6 @@ async def apply_logistics_rate_value(
         session.add_all(LogisticsDeliveryCost.model_validate(cost) for cost in value.get("costs", []))
         await session.flush()
         return
-    _invalid("Сохранённые ставки доступны только для просмотра.")
+    await _update_rate_cell(
+        session, route_id=row_id, field=field, value=value, period=period, editor=editor, derive_pair=False
+    )

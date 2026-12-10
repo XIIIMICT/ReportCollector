@@ -9,6 +9,8 @@ import {
     Expand,
     ExpandLines,
     MoreHoriz,
+    NavArrowDown,
+    NavArrowRight,
     Pin,
     PinSlash,
     Refresh,
@@ -155,9 +157,9 @@ export function ViewStrip({
                                       : "Развернуть все агрегирующие строки",
                                   false,
                                   treeExpanded ? (
-                                      <Collapse aria-hidden="true" />
+                                      <NavArrowDown aria-hidden="true" />
                                   ) : (
-                                      <Expand aria-hidden="true" />
+                                      <NavArrowRight aria-hidden="true" />
                                   ),
                               )
                             : null}

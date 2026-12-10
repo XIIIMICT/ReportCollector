@@ -9,6 +9,18 @@
 export type RateMarket = "РФ" | "БЗ" | "ДЗ";
 export type RateDirection = RateMarket | "Импорт" | "Экспорт";
 
+/** Notes are optional; zero is a filled cost. */
+export function rateCostsComplete(row: Record<string, unknown>): boolean {
+    return [
+        "freightRateRub",
+        "freightRateUsd",
+        "pprRateRub",
+        "pprRateUsd",
+        "deliveryRateRub",
+        "deliveryRateUsd",
+    ].every((field) => row[field] !== null && row[field] !== undefined);
+}
+
 /**
  * Return «Направление».
  *

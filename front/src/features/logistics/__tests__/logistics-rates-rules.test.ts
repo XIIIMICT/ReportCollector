@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 
 import {
+    rateCostsComplete,
     rateDirection,
     rateDirectionPreview,
     rateNetRub,
@@ -9,6 +10,21 @@ import {
     rateRub,
     rateUsd,
 } from "../logistics-rates-rules";
+
+it("locks only when all cost currencies are filled, including zero, independently of the note", () => {
+    const row = {
+        freightRateRub: 0,
+        freightRateUsd: 0,
+        pprRateRub: 1,
+        pprRateUsd: 1,
+        deliveryRateRub: 2,
+        deliveryRateUsd: 2,
+        note: null,
+    };
+    expect(rateCostsComplete(row)).toBe(true);
+    expect(rateCostsComplete({ ...row, deliveryRateUsd: null })).toBe(false);
+    expect(rateCostsComplete({ ...row, freightRateRub: undefined })).toBe(false);
+});
 
 describe("rateDirection", () => {
     it("classifies a shipment from Russia by the destination market", () => {
