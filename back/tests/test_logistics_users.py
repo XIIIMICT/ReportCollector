@@ -231,8 +231,7 @@ async def test_a_reviewer_reads_the_whole_table_but_never_writes(client: AsyncCl
         },
     )
     assert write.status_code == 403
-    # The dictionary tabs are not shown to a reviewer, but the rates form still
-    # resolves its labels: the reference reads are open to every member.
+    # Reference dictionaries are available, while user administration is private.
     assert (await client.get("/api/logistics/dictionaries/countries", headers=REVIEWER_HEADERS)).status_code == 200
     assert (await client.get("/api/logistics/users", headers=REVIEWER_HEADERS)).status_code == 403
 
@@ -241,6 +240,11 @@ async def test_an_asset_worker_sees_and_edits_only_their_asset(client: AsyncClie
     own = await _create_rate(client, asset=ORG_BSK)
     foreign = await _create_rate(client, asset=ORG_SODA)
     await _add_user(client, "worker@example.ru", "asset_worker", [ORG_BSK])
+    grants = await client.get("/api/logistics/asset-grants", headers=WORKER_HEADERS)
+    assert grants.status_code == 200
+    assert grants.json() == [ORG_BSK]
+    assert (await client.get("/api/logistics/dictionaries/countries", headers=WORKER_HEADERS)).status_code == 200
+    assert (await client.get("/api/logistics/users", headers=WORKER_HEADERS)).status_code == 403
 
     view = await client.get("/api/logistics/rates", headers=WORKER_HEADERS, params={"month": 11, "year": 2026})
     assert view.status_code == 200, view.text
@@ -294,6 +298,24 @@ async def test_an_asset_worker_without_grants_is_blocked(client: AsyncClient) ->
     await _add_user(client, "worker@example.ru", "asset_worker", [])
     response = await client.get("/api/logistics/rates", headers=WORKER_HEADERS, params={"month": 11, "year": 2026})
     assert response.status_code == 403
+
+
+async def test_worker_with_multiple_grants_must_choose_asset(client: AsyncClient) -> None:
+    await _add_user(client, "worker@example.ru", "asset_worker", [ORG_BSK, ORG_SODA])
+    payload = {
+        "periodDate": PERIOD,
+        "assetId": None,
+        "transportTypeId": TRANSPORT_AUTO,
+        "vehicleTypeId": VEHICLE_TENT,
+        "loadingTons": 1,
+        "priceKind": "INDICATIVE",
+    }
+    response = await client.post("/api/logistics/rates", headers=WORKER_HEADERS, json=payload)
+    assert response.status_code == 400
+    payload["assetId"] = ORG_SODA
+    response = await client.post("/api/logistics/rates", headers=WORKER_HEADERS, json=payload)
+    assert response.status_code == 201, response.text
+    assert response.json()["assetId"] == ORG_SODA
 
 
 async def test_a_blocked_member_has_no_access(client: AsyncClient) -> None:

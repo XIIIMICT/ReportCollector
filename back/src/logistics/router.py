@@ -139,6 +139,11 @@ AccessDependency = Annotated[LogisticsAccess, Depends(require_logistics_access)]
 EditorDependency = Annotated[LogisticsAccess, Depends(require_logistics_editor)]
 
 
+@router.get("/asset-grants", response_model=list[UUID])
+async def get_asset_grants(access: AccessDependency) -> list[UUID]:
+    return sorted(access.asset_ids)
+
+
 @router.get(
     "/dictionaries/nomenclature",
     response_model=LogisticsDictionaryRead[NomenclatureRowRead],
@@ -400,10 +405,10 @@ async def post_rate(
     """Insert a complete rate row (the draft row is completed on the client)."""
     asset_id = request.assetId
     if access.role == ProjectRole.ASSET_WORKER:
-        if asset_id is None:
-            # The «Актив» column is hidden for a worker: the record always gets
-            # the asset granted to them.
-            asset_id = min(access.asset_ids)
+        if asset_id is None and len(access.asset_ids) == 1:
+            asset_id = next(iter(access.asset_ids))
+        elif asset_id is None:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Выберите актив.")
         elif asset_id not in access.asset_ids:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,

@@ -341,8 +341,7 @@ export function LogisticsWorkspace({
     const projects = user.access ?? [];
     const activeProject = projects.find((project) => project.key === LOGISTICS_PROJECT_KEY);
     const isAdmin = isProjectAdmin(activeProject);
-    // The membership role decides the surface: an administrator gets every tab;
-    // a reviewer and an asset worker get the rates form only (no dictionaries).
+    // Only administrators can manage project users.
     const logisticsRole: LogisticsRole = isAdmin
         ? "admin"
         : activeProject?.roles.includes("reviewer")
@@ -352,7 +351,7 @@ export function LogisticsWorkspace({
             : "blocked";
     const visibleTabs = isAdmin
         ? LOGISTICS_TABS
-        : LOGISTICS_TABS.filter((tab) => tab.section === "logisticsRates");
+        : LOGISTICS_TABS.filter((tab) => tab.section !== "logisticsUsers");
 
     const handleProjectChange = useCallback(
         (key: string) => {

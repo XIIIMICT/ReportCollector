@@ -66,7 +66,7 @@ export type LogisticsRateView = LogisticsRateViewRead;
 /** Create a route with its initial period costs. */
 export type LogisticsRateCreatePayload = {
     periodDate: string;
-    /** null for an asset worker — the server stamps their asset. */
+    /** A single granted asset may be inferred by the server. */
     assetId: string | null;
     productGroupId: string | null;
     originPointId: string | null;
@@ -99,6 +99,10 @@ export type LogisticsDictionary<T> = {
     source: LogisticsSource;
     rows: T[];
 };
+
+export async function getLogisticsAssetGrants(): Promise<string[]> {
+    return requestJson("/api/logistics/asset-grants");
+}
 
 export async function getLogisticsNomenclature(): Promise<
     LogisticsDictionary<LogisticsNomenclatureRow>

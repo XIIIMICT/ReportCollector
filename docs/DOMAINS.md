@@ -202,10 +202,10 @@ them for migration `0035`/`0052`/`0054` (the rates table's foreign keys).
   restores the row (with its original `created_at`, keeping the period order)
   and redo removes it again.
 - **Roles and access** (`service.py`, `users.py`): the membership role is one of
-  `admin` (everything), `reviewer` (reads every rate, never writes, no
-  dictionary tabs), `asset_worker` (reads and writes only the rates of the
-  assets granted in `l_user_assets`; the «Актив» column is hidden and the
-  server stamps the granted asset on insert) and `blocked` (no access).
+  `admin` (everything), `reviewer` (reads every rate, never writes),
+  `asset_worker` (reads and creates rates only for assets granted in
+  `l_user_assets`) and `blocked` (no access). A worker chooses among granted
+  assets; a single grant is preselected and may be inferred by the server.
   `user_roles.is_active` is DERIVED from the role (blocked → false), so every
   existing resolver keeps working; an asset worker without a single grant is
   denied at access time — equivalent to blocked, but the admin may save the
@@ -234,9 +234,8 @@ them for migration `0035`/`0052`/`0054` (the rates table's foreign keys).
   «Страны», «Субъекты РФ», «Пункты отправки/доставки», «Типы транспорта и подвижного состава», «Активы» — and the admin-only «Пользователи» tab (add a member with
   a role — blocked by default — and, for an asset worker, the asset grants; edit
   the full name and the role; delete after blocking; email is immutable and the
-  full name follows Keycloak when it is enabled). The tab strip is admin-only:
-  a reviewer or an asset worker sees the «Ставки» tab alone (the month/year
-  filter and the view strip stay). «Ставки» has month/year selects in the toolbar
+  full name follows Keycloak when it is enabled). Reviewers and asset workers
+  can also view the reference dictionaries, but not the users tab. «Ставки» has month/year selects in the toolbar
   (2025–2028, no visible labels), a collaboration room, undo/redo scoped to the
   selected period, and a trailing draft row owned by the section (the generic
   placeholder action is off; the row delete is an explicit action with a

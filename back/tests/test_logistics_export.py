@@ -123,7 +123,8 @@ async def test_rates_export_renders_the_grid_columns(client: AsyncClient) -> Non
     sheet = load_workbook(BytesIO(response.content)).active
     assert sheet.title == "Ставки"
     assert [cell.value for cell in sheet[1]] == ["Актив", "Направление", "Загрузка в ТС, т"]
-    assert [cell.value for cell in sheet[2]] == ["БСК", "ДЗ", 20]
+    # No route points were supplied, so the derived direction is empty.
+    assert [cell.value for cell in sheet[2]] == ["БСК", None, 20]
 
 
 async def test_rates_export_accepts_the_full_grid_column_set(client: AsyncClient) -> None:
@@ -186,6 +187,7 @@ async def test_rates_export_formula_mode_writes_live_deviation(client: AsyncClie
         *RATE_COLUMNS,
         {"key": "netRateRub", "headerPath": ["Сеть, ₽"], "width": 14},
         {"key": "deviationRub", "headerPath": ["Отклонение, ₽"], "width": 14},
+        {"key": "deviationPercent", "headerPath": ["Отклонение, %"], "width": 14},
     ]
     response = await _export(
         client,
@@ -203,6 +205,7 @@ async def test_rates_export_formula_mode_writes_live_deviation(client: AsyncClie
     formula = sheet.cell(row=2, column=5).value
     assert isinstance(formula, str)
     assert formula.startswith("=D2-(")
+    assert sheet.cell(row=2, column=6).value == '=IF(0=0,"",(D2-0)/0*100)'
 
 
 async def test_rates_export_honours_the_visible_rows(client: AsyncClient) -> None:

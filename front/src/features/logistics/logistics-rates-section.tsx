@@ -14,6 +14,7 @@ import {
     createLogisticsRate,
     deleteLogisticsRate,
     exportLogisticsTable,
+    getLogisticsAssetGrants,
     getLogisticsCountries,
     getLogisticsOrgs,
     getLogisticsProductGroups,
@@ -434,6 +435,7 @@ export function LogisticsRatesSection({
         return () => onUsdRateChange(null);
     }, [data, onUsdRateChange]);
     const { data: orgs } = useAsyncData(() => getLogisticsOrgs(), []);
+    const { data: assetGrants } = useAsyncData(() => getLogisticsAssetGrants(), []);
     const { data: countries } = useAsyncData(() => getLogisticsCountries(), []);
     const { data: transport } = useAsyncData(() => getLogisticsTransportTypes(), []);
     const { data: productGroups } = useAsyncData(() => getLogisticsProductGroups(), []);
@@ -451,6 +453,25 @@ export function LogisticsRatesSection({
         () => orgRows.map((row: LogisticsOrgRow) => ({ value: row.id, label: row.prefixRu })),
         [orgRows],
     );
+    const allowedOrgOptions = useMemo(
+        () =>
+            role === "asset_worker"
+                ? orgOptions.filter((option) => assetGrants?.includes(option.value))
+                : orgOptions,
+        [orgOptions, assetGrants, role],
+    );
+    const singleAsset =
+        role === "asset_worker" && allowedOrgOptions.length === 1
+            ? allowedOrgOptions[0]
+            : undefined;
+    useEffect(() => {
+        if (singleAsset)
+            setDraft((current) => ({
+                ...current,
+                assetId: singleAsset.value,
+                assetName: singleAsset.label,
+            }));
+    }, [singleAsset, setDraft]);
     const countryOptions = useMemo<SelectOption[]>(
         () =>
             countryRows.map((row: LogisticsCountryRow) => ({
@@ -511,16 +532,16 @@ export function LogisticsRatesSection({
     const columnDescriptors = useMemo(
         () =>
             logisticsRateDescriptors({
-                assets: orgOptions,
+                assets: allowedOrgOptions,
                 countries: countryOptions,
                 transportTypes: transportOptions,
                 productGroups: productGroupOptions,
                 routePoints: routePointOptions,
                 vehicleOptionsForRow,
-                includeAsset: role !== "asset_worker",
+                includeAsset: true,
             }),
         [
-            orgOptions,
+            allowedOrgOptions,
             countryOptions,
             transportOptions,
             productGroupOptions,
@@ -815,8 +836,7 @@ export function LogisticsRatesSection({
 
     const requiredIdsFilled = useCallback(
         (current: RateDraft): boolean => {
-            // An asset worker has no «Актив» cell: the server stamps their asset.
-            const assetFilled = role === "asset_worker" || Boolean(current.assetId);
+            const assetFilled = Boolean(current.assetId);
             if (!assetFilled || !current.transportTypeId || !current.priceKind) {
                 return false;
             }
@@ -846,8 +866,7 @@ export function LogisticsRatesSection({
             try {
                 const payload: LogisticsRateCreatePayload = {
                     periodDate,
-                    // The worker sends no asset: the server stamps the granted one.
-                    assetId: role === "asset_worker" ? null : current.assetId,
+                    assetId: current.assetId,
                     productGroupId: current.productGroupId || null,
                     originPointId: current.originPointId || null,
                     destinationPointId: current.destinationPointId || null,
@@ -868,7 +887,15 @@ export function LogisticsRatesSection({
                     note: current.note.trim(),
                 };
                 await createLogisticsRate(payload);
-                setDraft(emptyDraft());
+                setDraft(
+                    singleAsset
+                        ? {
+                              ...emptyDraft(),
+                              assetId: singleAsset.value,
+                              assetName: singleAsset.label,
+                          }
+                        : emptyDraft(),
+                );
                 refresh();
                 void refreshUndoState();
                 toast.success("Ставка добавлена");
@@ -883,7 +910,7 @@ export function LogisticsRatesSection({
                 setIsMutationPending(false);
             }
         },
-        [periodDate, refresh, refreshUndoState, role],
+        [periodDate, refresh, refreshUndoState, singleAsset],
     );
 
     const handlePlaceholderCommit = useCallback(

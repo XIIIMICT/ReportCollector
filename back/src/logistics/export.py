@@ -211,7 +211,11 @@ def _deviation_formulas(request: LogisticsExportViewRequest) -> dict[str, str]:
         index = next((i for i, column in enumerate(request.columns) if column.key == net_key), None)
         if index is None:
             continue
-        formulas[key] = f"{get_column_letter(index + 1)}{{row}}-({{{net_key}}}-{{{key}}})"
+        cell = f"{get_column_letter(index + 1)}{{row}}"
+        if key == "deviationPercent":
+            formulas[key] = f'IF({{prevNetRateRub}}=0,"",({cell}-{{prevNetRateRub}})/{{prevNetRateRub}}*100)'
+        else:
+            formulas[key] = f"{cell}-({{{net_key}}}-{{{key}}})"
     return formulas
 
 
@@ -235,6 +239,8 @@ class _DisplayKeyRow:
 
     def model_dump(self) -> dict[str, object]:
         values = dict(self._values)
+        if values.get("prevNetRateRub") is None:
+            values["prevNetRateRub"] = 0
         for key, display in _RATES_DISPLAY_KEYS.items():
             if key in values and display in values:
                 values[key] = values[display]
