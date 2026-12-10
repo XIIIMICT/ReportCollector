@@ -2,10 +2,6 @@ import { proxyBackend } from "@/shared/api/backend-proxy";
 
 export const dynamic = "force-dynamic";
 
-/**
- * The logistics dictionaries are read-only; the users dictionary and the main
- * «Ставки» table are edited through this proxy (admin-only on the backend).
- */
 export async function GET(request: Request, context: { params: Promise<{ path: string[] }> }) {
     const { path } = await context.params;
     return proxyBackend(request, `/api/logistics/${path.join("/")}`);

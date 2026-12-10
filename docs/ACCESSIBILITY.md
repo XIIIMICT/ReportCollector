@@ -1,11 +1,7 @@
 # Accessibility — ReportCollector (C1/C2, 2026-11-28)
 
-This is the **single canonical home** for ReportCollector's accessibility
-strategy, automated axe coverage and manual keyboard/focus review. Component
-invariants stay in `front/AGENTS.md`; quality commands stay in
-`docs/WORKFLOW.md`. The earlier "axe scan / manual WCAG review not performed"
-lines in `docs/FRONTEND-AUDIT.md` §8 and §10 are dated historical records and
-are intentionally left intact.
+This guide records component accessibility contracts, automated axe coverage
+and the manual keyboard/focus review. Quality commands are in `docs/WORKFLOW.md`.
 
 **Claims discipline:** the scans below are a regression net for a subset of
 WCAG rules. Passing them does **not** mean the application is accessible.

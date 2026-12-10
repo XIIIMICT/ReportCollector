@@ -129,18 +129,6 @@ import { useDeleteShortcut, useUndoRedoShortcuts } from "@/shared/ui/workspace-s
 /** Standard grid toasts: see `gridWarningHandlers`. */
 const gridWarnings = gridWarningHandlers({ lockedVerb: "редактирует" });
 
-/**
- * The «КППК» workspace of the source-copy phase: three static dictionary tabs
- * over the copies of the source tables («Продуктовые позиции», «Сырьевые
- * позиции», «ДЗО»). The «Периоды» dictionary stays backend-only — no tab
- * until the «Таблицы.xlsx» phase. Undo/redo and the Excel export come from the
- * shared project mechanisms: every edit goes through the collaboration journal
- * (scoped per tab and page-lifetime session id) and the export reuses the
- * «Сырьё»/«Ремонт» view-strip vocabulary. The tabs are visible to every
- * project member; editing is admin-only (enforced server-side and mirrored by
- * the read-only grid).
- */
-
 const KPPK_PROJECT_KEY = "kppk";
 
 /** The tab whose toolbar carries panel filters (slice / ДЗО / month / year). */
