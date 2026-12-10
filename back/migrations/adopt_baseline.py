@@ -426,6 +426,14 @@ def _is_legacy_equivalent(diff: tuple) -> bool:
         # the whole post-baseline table it belongs to (0008).
         return diff[1].name in _LEGACY_MISSING_INDEXES or diff[1].table.name in _LEGACY_MISSING_TABLES
     if isinstance(diff, tuple) and len(diff) >= 2 and diff[0] == "remove_index":
+        index = diff[1]
+        if (
+            index.table.name == "rm_report_snapshots"
+            and index.name in {"ix_rm_report_snapshots_report_month", "ix_rm_report_snapshot_report_month"}
+            and tuple(index.columns.keys()) == ("report_month",)
+            and not index.unique
+        ):
+            return True
         # An index the migration chain drops after the baseline; still present
         # on a pre-adoption legacy schema (the `value_key` uniqueness).
         return diff[1].name in _LEGACY_EXTRA_INDEXES

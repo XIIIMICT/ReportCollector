@@ -458,3 +458,7 @@ A task is done only when every box holds. This is the gate the agent applies bef
 - **Documentation is part of the change:** behavior/timings/protocol changed — update `AGENTS.md` and the corresponding file in `docs/`.
 - **Commits** — conventional commits: `type(scope): …` + body Why/What/Verified (template and branching rules — "Branching and commits" above); don't commit or push without the user asking.
 - **Git hygiene:** before git operations check `git status` and the current branch (shared repo, foreign edits possible). Don't discard foreign changes.
+
+Migration 0056 removes the redundant report-month index under either its legacy
+or current name. Legacy adoption permits those names only for the plain
+`rm_report_snapshots(report_month)` index. The unique constraint stays in place.

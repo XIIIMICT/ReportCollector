@@ -15,12 +15,16 @@ def _set_defaults(default: sa.TextClause | None) -> None:
 
 def upgrade() -> None:
     _set_defaults(sa.text("now()"))
-    op.drop_index("ix_rm_report_snapshots_report_month", table_name="rm_report_snapshots")
+    op.drop_index("ix_rm_report_snapshots_report_month", table_name="rm_report_snapshots", if_exists=True)
+    op.drop_index("ix_rm_report_snapshot_report_month", table_name="rm_report_snapshots", if_exists=True)
     valid_work_code_index = op.get_bind().scalar(
         sa.text(
             "SELECT EXISTS (SELECT 1 FROM pg_index i "
             "WHERE i.indexrelid = to_regclass('uq_r_plan_rows_plan_work_or_repair_code') "
-            "AND i.indrelid = to_regclass('r_plan_rows') AND i.indisvalid AND i.indisunique)"
+            "AND i.indrelid = to_regclass('r_plan_rows') AND i.indisvalid AND i.indisunique "
+            "AND i.indpred IS NULL AND i.indnkeyatts = 2 "
+            "AND pg_get_indexdef(i.indexrelid, 1, true) = 'plan_id' "
+            "AND pg_get_indexdef(i.indexrelid, 2, true) = 'work_or_repair_code')"
         )
     )
     if valid_work_code_index:
