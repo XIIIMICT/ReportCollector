@@ -317,6 +317,7 @@ export const DESCRIPTORS: Partial<Record<SectionId, ColumnDescriptor[]>> = {
             kind: "number",
             decimals: 6,
         },
+        fixed("referenceUom", "Эталонная ЕИ", 180),
         {
             ...fixed("conversionCoeff", "Коэффициент перевода в эталонную ЕИ", 280),
             kind: "number",
@@ -327,7 +328,6 @@ export const DESCRIPTORS: Partial<Record<SectionId, ColumnDescriptor[]>> = {
             kind: "number",
             decimals: 9,
         },
-        fixed("referenceUom", "Эталонная ЕИ", 180),
     ],
     mappingsUom: [
         // «Тип» replaces a numeric nesting level: only two values, derived from
