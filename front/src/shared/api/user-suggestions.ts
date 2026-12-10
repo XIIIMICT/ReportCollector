@@ -10,9 +10,8 @@ export type UserSuggestion = {
 /**
  * Search all app users for a project's add-user dialog.
  *
- * The backend excludes users already actively assigned to that project and
- * sorts by full name, then email. Inactive links ARE returned so selecting one
- * reactivates the existing membership instead of creating a duplicate.
+ * The backend excludes all users linked to the selected project and sorts by
+ * full name, then email.
  * `offset` pages the list: the picker appends pages as the user scrolls.
  */
 export async function suggestProjectUsers(

@@ -354,3 +354,52 @@ test("evtushenko: header shows fullname, profile modal works with theme + passwo
     // Keycloak sends the browser to the realm; local auth to the login page.
     await page.waitForURL(/\/api\/auth\/(logout|login)|realms\//, { timeout: 20000 });
 });
+
+test("clicking a user suggestion commits the selected address", async ({ page }) => {
+    await loginAsTestUser(page, "admin");
+    await page.goto("/raw-materials");
+    await page.getByRole("tab", { name: "Пользователи" }).click();
+    await expect(page.locator("revogr-data .rgCell").first()).toBeVisible({ timeout: 20000 });
+
+    const email = "picker-candidate@test.local";
+    const fullname = "Пользователь для проверки";
+    await page.route("**/api/users/suggest?**", (route) =>
+        route.fulfill({ json: [{ id: "picker-candidate", email, fullname }] }),
+    );
+    await page.route("**/api/raw-materials/users?**", (route) =>
+        route.request().method() === "POST"
+            ? route.fulfill({ status: 400, json: { detail: "Проверка выбора пользователя" } })
+            : route.continue(),
+    );
+
+    await expect
+        .poll(() =>
+            page.evaluate(async () => {
+                const element = document.querySelector("revo-grid")!;
+                const rows = await element.getVisibleSource("rgRow");
+                return rows.findIndex((row) => row?.id === "new:users");
+            }),
+        )
+        .toBeGreaterThanOrEqual(0);
+    await page.evaluate(async () => {
+        const element = document.querySelector("revo-grid")!;
+        const rows = await element.getVisibleSource("rgRow");
+        await element.setCellEdit(
+            rows.findIndex((row) => row?.id === "new:users"),
+            "email",
+        );
+    });
+
+    const input = page.locator(".grid-user-editor__input");
+    await expect(input).toBeFocused();
+    await input.fill("Пользователь");
+    const option = page.getByRole("option", { name: `${fullname} (${email})` });
+    await expect(option).toBeVisible();
+    const submitted = page.waitForRequest(
+        (request) =>
+            request.method() === "POST" &&
+            new URL(request.url()).pathname === "/api/raw-materials/users",
+    );
+    await option.click();
+    expect((await submitted).postDataJSON()).toMatchObject({ email, fullname });
+});

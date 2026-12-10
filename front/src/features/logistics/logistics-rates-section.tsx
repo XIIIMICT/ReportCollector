@@ -9,8 +9,6 @@ import {
     rateNetRub,
     rateNetUsd,
     ratePair,
-    rateRub,
-    rateUsd,
 } from "@/features/logistics/logistics-rates-rules";
 import {
     createLogisticsRate,
@@ -25,7 +23,6 @@ import {
     getLogisticsTransportTypes,
     redoLogisticsRates,
     undoLogisticsRates,
-    updateLogisticsRateCell,
     type LogisticsCountryRow,
     type LogisticsOrgRow,
     type LogisticsProductGroupRow,
@@ -36,7 +33,6 @@ import {
     type LogisticsRoutePointRow,
     type LogisticsTransportRow,
 } from "@/shared/api/logistics";
-import type { CellUpdate } from "@/shared/api/raw-materials";
 import {
     applyRevisionedRemoteCell,
     type RevisionedRemoteCell,
@@ -299,9 +295,11 @@ function derivedRatePatch(row: GridRow, ctx: RateDeriveContext): Partial<GridRow
             Math.round((Number(patch.netRateRub) - Number(row.prevNetRateRub)) * 100) / 100;
         patch.deviationUsd =
             Math.round((Number(patch.netRateUsd) - Number(row.prevNetRateUsd)) * 100) / 100;
-        // «%» is temporarily the same rub difference (the division arrives
-        // with the real percentage formula).
-        patch.deviationPercent = patch.deviationRub;
+        const previousRub = Number(row.prevNetRateRub);
+        patch.deviationPercent =
+            previousRub !== 0 && patch.netRateRub != null
+                ? Math.round(((Number(patch.netRateRub) - previousRub) / previousRub) * 10000) / 100
+                : null;
     }
     return patch;
 }
@@ -325,12 +323,6 @@ function draftRow(draft: RateDraft): GridRow {
 }
 
 /** Lock the dependent cells of a row (the vehicle needs a transport type). */
-function applyRowLocks(row: GridRow): GridRow {
-    if (String(row.transportTypeId ?? "") === "") row.lockedCells = ["vehicleTypeId"];
-    else delete row.lockedCells;
-    return row;
-}
-
 /**
  * The «Ставки» main form.
  *
@@ -410,7 +402,7 @@ export function LogisticsRatesSection({
         draftRowScope("logistics", "logisticsRates"),
         emptyDraft,
     );
-    const [deleteOpen, setDeleteOpen] = useState(false);
+    const [deleteTarget, setDeleteTarget] = useState<GridRow | null>(null);
     const [selectedRowIds, setSelectedRowIds] = useState<string[]>([]);
     const [isMutationPending, setIsMutationPending] = useState(false);
     const createPendingRef = useRef(false);
@@ -543,7 +535,7 @@ export function LogisticsRatesSection({
         projectKey: "logistics",
         section: "logisticsRates",
         reportMonth: periodDate,
-        enabled: canEdit,
+        enabled: true,
         onCellChanged: (event) => selfCellHandlerRef.current(event),
         onRowsChanged: refresh,
         onReconnect: () => {
@@ -661,7 +653,7 @@ export function LogisticsRatesSection({
             }
             // A dependent cell locks when its trigger is still empty (the
             // transport type may arrive remotely, so this is computed last).
-            return applyRowLocks(gridRow);
+            return { ...gridRow, readOnlyRow: true };
         });
     }, [
         countryById,
@@ -703,12 +695,21 @@ export function LogisticsRatesSection({
                 if ("originPointId" in patch) {
                     next.originPointId = String(patch.originPointId ?? "");
                     next.originPoint = routePointLabel(next.originPointId, routePointRows);
+                    next.countryFromId = String(
+                        routePointRows.find((point) => point.id === next.originPointId)
+                            ?.countryId ?? "",
+                    );
+                    next.countryFromName =
+                        countryOptions.find((option) => option.value === next.countryFromId)
+                            ?.label ?? "";
                     // A route cannot start and end at the same point; the
                     // picker already hides that option, this keeps typed input
                     // and server validation consistent.
                     if (next.originPointId && next.originPointId === next.destinationPointId) {
                         next.destinationPointId = "";
                         next.destinationPoint = "";
+                        next.countryToId = "";
+                        next.countryToName = "";
                     }
                 }
                 if ("destinationPointId" in patch) {
@@ -717,12 +718,21 @@ export function LogisticsRatesSection({
                         next.destinationPointId,
                         routePointRows,
                     );
+                    next.countryToId = String(
+                        routePointRows.find((point) => point.id === next.destinationPointId)
+                            ?.countryId ?? "",
+                    );
+                    next.countryToName =
+                        countryOptions.find((option) => option.value === next.countryToId)?.label ??
+                        "";
                     if (next.destinationPointId && next.destinationPointId === next.originPointId) {
                         next.originPointId = "";
                         next.originPoint = "";
+                        next.countryFromId = "";
+                        next.countryFromName = "";
                     }
                 }
-                if ("countryFromId" in patch || "countryToId" in patch) {
+                if ("originPointId" in patch || "destinationPointId" in patch) {
                     // Both references cleared → no direction at all (a saved row
                     // always has both; the draft must not keep a stale preview).
                     next.direction = rateDirectionPreview(
@@ -807,13 +817,7 @@ export function LogisticsRatesSection({
         (current: RateDraft): boolean => {
             // An asset worker has no «Актив» cell: the server stamps their asset.
             const assetFilled = role === "asset_worker" || Boolean(current.assetId);
-            if (
-                !assetFilled ||
-                !current.countryFromId ||
-                !current.countryToId ||
-                !current.transportTypeId ||
-                !current.priceKind
-            ) {
+            if (!assetFilled || !current.transportTypeId || !current.priceKind) {
                 return false;
             }
             const vehicleOptions = vehicleOptionsByType.get(current.transportTypeId) ?? [];
@@ -847,34 +851,23 @@ export function LogisticsRatesSection({
                     productGroupId: current.productGroupId || null,
                     originPointId: current.originPointId || null,
                     destinationPointId: current.destinationPointId || null,
-                    countryFromId: current.countryFromId,
-                    countryToId: current.countryToId,
                     transportTypeId: current.transportTypeId,
                     vehicleTypeId: current.vehicleTypeId || null,
                     loadingTons: current.loadingTons ?? 0,
                     priceKind,
+                    freightRateRub:
+                        current.freightRateRub === null
+                            ? null
+                            : Number(current.freightRateRub.toFixed(2)),
+                    pprRateRub:
+                        current.pprRateRub === null ? null : Number(current.pprRateRub.toFixed(2)),
+                    deliveryRateRub:
+                        current.deliveryRateRub === null
+                            ? null
+                            : Number(current.deliveryRateRub.toFixed(2)),
+                    note: current.note.trim(),
                 };
-                const created = await createLogisticsRate(payload);
-                // Anything already typed on the right half becomes this period's
-                // cost row. Send one side of each RUB/USD pair — the server
-                // recomputes its counterpart with this period's FX rate.
-                for (const [rubField, usdField] of RATE_PAIRS) {
-                    const rub = current[rubField];
-                    const usd = current[usdField];
-                    const field = rub !== null ? rubField : usd !== null ? usdField : null;
-                    const value = field === rubField ? rub : field === usdField ? usd : null;
-                    if (field !== null && value !== null) {
-                        await updateLogisticsRateCell(created.id, field, value, periodDate);
-                    }
-                }
-                if (current.note.trim()) {
-                    await updateLogisticsRateCell(
-                        created.id,
-                        "note",
-                        current.note.trim(),
-                        periodDate,
-                    );
-                }
+                await createLogisticsRate(payload);
                 setDraft(emptyDraft());
                 refresh();
                 void refreshUndoState();
@@ -894,100 +887,24 @@ export function LogisticsRatesSection({
     );
 
     const handlePlaceholderCommit = useCallback(
-        async (patch: Record<string, unknown>): Promise<boolean> => {
+        async (patch: Record<string, unknown>) => {
             applyDraftPatch(patch);
             const next = { ...draft, ...patch } as RateDraft;
-            // The state update above is asynchronous; derive the counterpart of
-            // a USD/RUB entry here too, so the completeness check sees it.
-            for (const [rubField, usdField] of RATE_PAIRS) {
-                if (usdField in patch && !(rubField in patch)) {
-                    const usd = Number(patch[usdField]);
-                    if (Number.isFinite(usd)) next[rubField] = rateRub(usd, usdRate);
-                } else if (rubField in patch && !(usdField in patch)) {
-                    const rub = Number(patch[rubField]);
-                    if (Number.isFinite(rub)) next[usdField] = rateUsd(rub, usdRate);
-                }
-            }
-            // Re-run the dependent names for the completeness check on the
-            // merged draft (the state update above is asynchronous).
             if (
                 "transportTypeId" in patch &&
-                (vehicleOptionsByType.get(String(patch.transportTypeId)) ?? []).every(
-                    (option) => option.value !== next.vehicleTypeId,
+                !(vehicleOptionsByType.get(String(next.transportTypeId)) ?? []).some(
+                    (option) => option.value === next.vehicleTypeId,
                 )
             ) {
                 next.vehicleTypeId = "";
             }
-            if ("productGroupId" in patch) {
-                Object.assign(
-                    next,
-                    productGroupPreview(String(next.productGroupId ?? ""), productGroupRows),
-                );
-            }
-            if (requiredIdsFilled(next)) {
+            if (requiredIdsFilled(next) && next.loadingTons !== null) {
                 await createFromDraft(next);
             }
             return true;
         },
-        [
-            applyDraftPatch,
-            createFromDraft,
-            draft,
-            productGroupRows,
-            requiredIdsFilled,
-            usdRate,
-            vehicleOptionsByType,
-        ],
+        [applyDraftPatch, createFromDraft, draft, requiredIdsFilled, vehicleOptionsByType],
     );
-
-    async function commit(updates: CellUpdate[]): Promise<boolean> {
-        if (updates.length === 0 || pendingCommitRef.current) return false;
-        // A paste can carry both currencies of one pair. The server accepts
-        // only the typed one and recomputes its counterpart, so keep the LAST
-        // field seen for each pair (the grid emits RUB before USD in column
-        // order; the later cell is the one the user finished on).
-        const seenPairs = new Set<string>();
-        const selected: CellUpdate[] = [];
-        for (let index = updates.length - 1; index >= 0; index -= 1) {
-            const update = updates[index]!;
-            const pair = RATE_PAIRS.find(
-                ([rub, usd]) => rub === update.field || usd === update.field,
-            );
-            if (pair) {
-                const key = `${update.rowId}:${pair[0]}`;
-                if (seenPairs.has(key)) continue;
-                seenPairs.add(key);
-            }
-            selected.push(update);
-        }
-        selected.reverse();
-        const run = (async () => {
-            setIsMutationPending(true);
-            try {
-                for (const update of selected) {
-                    await updateLogisticsRateCell(
-                        update.rowId,
-                        update.field,
-                        update.value,
-                        periodDate,
-                    );
-                }
-                return true;
-            } catch (reason) {
-                toast.danger("Изменения не сохранены", {
-                    description: errorMessage(reason),
-                });
-                return false;
-            } finally {
-                setIsMutationPending(false);
-                refresh();
-                void refreshUndoState();
-                pendingCommitRef.current = null;
-            }
-        })();
-        pendingCommitRef.current = run;
-        return run;
-    }
 
     const handleSelectionChange = useCallback(
         (selection: { label: string | null; cellKeys: string[]; detail?: string | null }) => {
@@ -1010,23 +927,23 @@ export function LogisticsRatesSection({
         () => existingRows.find((row) => selectedRowIds.includes(String(row.id))),
         [existingRows, selectedRowIds],
     );
-    const deleteLabel = selectedRow
+    const deleteLabel = deleteTarget
         ? [
-              String(selectedRow.assetName ?? ""),
-              `${String(selectedRow.countryFromName ?? "")} → ${String(selectedRow.countryToName ?? "")}`,
+              String(deleteTarget.assetName ?? ""),
+              `${String(deleteTarget.countryFromName ?? "")} → ${String(deleteTarget.countryToName ?? "")}`,
           ]
               .filter(Boolean)
               .join(", ")
         : "";
 
     const deleteSelected = useCallback(() => {
-        const row = selectedRow;
-        if (!row) return;
-        setDeleteOpen(false);
+        const row = deleteTarget;
+        if (!row || isMutationPending) return;
         setIsMutationPending(true);
         void (async () => {
             try {
                 await deleteLogisticsRate(String(row.id));
+                setDeleteTarget(null);
                 setSelectedRowIds([]);
                 toast.success("Ставка удалена");
             } catch (reason) {
@@ -1037,7 +954,7 @@ export function LogisticsRatesSection({
                 void refreshUndoState();
             }
         })();
-    }, [refresh, refreshUndoState, selectedRow]);
+    }, [deleteTarget, isMutationPending, refresh, refreshUndoState]);
 
     useEffect(() => {
         onDeleteState({
@@ -1048,9 +965,9 @@ export function LogisticsRatesSection({
                         ? null
                         : "Удалять ставки может только администратор проекта."
                     : NO_ROW_SELECTED_REASON,
-            onDelete: () => setDeleteOpen(true),
+            onDelete: () => setDeleteTarget(selectedRow ?? null),
         });
-    }, [isAdminRole, isMutationPending, onDeleteState, selectedRowIds.length]);
+    }, [isAdminRole, isMutationPending, onDeleteState, selectedRow, selectedRowIds.length]);
 
     const handleClipboardState = useGridClipboardActions(gridRef, onClipboardStateChange);
 
@@ -1112,7 +1029,7 @@ export function LogisticsRatesSection({
                     scrollPosition={{ form: "logistics:logisticsRates" }}
                     assets={NO_REFERENCES}
                     deliveryBases={NO_REFERENCES}
-                    onCommit={commit}
+                    onCommit={async () => false}
                     onPlaceholderCommit={handlePlaceholderCommit}
                     onCommitFailed={refresh}
                     onSelectedRowsChange={(selection) => setSelectedRowIds(selection.ids)}
@@ -1134,11 +1051,13 @@ export function LogisticsRatesSection({
                 />
             </GridErrorBoundary>
             <DeleteRecordDialog
-                isOpen={deleteOpen}
+                isOpen={deleteTarget !== null}
                 isPending={isMutationPending}
                 label={deleteLabel}
                 count={1}
-                onOpenChange={setDeleteOpen}
+                onOpenChange={(open) => {
+                    if (!open) setDeleteTarget(null);
+                }}
                 onConfirm={deleteSelected}
             />
         </div>

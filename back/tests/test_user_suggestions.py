@@ -11,10 +11,12 @@ ADMIN = signed_identity_headers(email="admin@example.ru", name="Admin User")
 VIEWER = signed_identity_headers(email="viewer@example.ru", name="Viewer User")
 
 
-async def _add_user(session, email: str, name: str, *, active: bool = False) -> User:
+async def _add_user(session, email: str, name: str, *, active: bool | None = None) -> User:
     person = User(email=email, name=name)
     session.add(person)
     await session.flush()
+    if active is None:
+        return person
     project_id = (await session.exec(select(Project.id).where(Project.key == MAPPINGS_PROJECT_KEY))).one()
     session.add(
         UserRole(
@@ -32,7 +34,7 @@ async def test_suggestions_are_admin_only_and_sorted(client: AsyncClient, db_ses
     forbidden = await client.get("/api/users/suggest", headers=VIEWER, params={"project": MAPPINGS_PROJECT_KEY})
     assert forbidden.status_code == 403
 
-    await _add_user(db_session, "z.inactive@example.ru", "Зотова Зоя")
+    await _add_user(db_session, "z.inactive@example.ru", "Зотова Зоя", active=False)
     await _add_user(db_session, "a.active@example.ru", "Антонов Андрей", active=True)
     await _add_user(db_session, "b.free@example.ru", "Борисов Борис")
 
@@ -40,14 +42,15 @@ async def test_suggestions_are_admin_only_and_sorted(client: AsyncClient, db_ses
     assert response.status_code == 200, response.text
     emails = [row["email"] for row in response.json()]
     assert "a.active@example.ru" not in emails  # already assigned
-    assert emails.index("b.free@example.ru") < emails.index("z.inactive@example.ru")
+    assert "b.free@example.ru" in emails
+    assert "z.inactive@example.ru" not in emails
 
     filtered = await client.get(
         "/api/users/suggest",
         headers=ADMIN,
         params={"project": MAPPINGS_PROJECT_KEY, "q": "зот"},
     )
-    assert [row["email"] for row in filtered.json()] == ["z.inactive@example.ru"]
+    assert [row["email"] for row in filtered.json()] == []
 
 
 async def test_suggestions_are_paged_and_tie_broken_by_email(client: AsyncClient, db_session) -> None:

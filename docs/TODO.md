@@ -346,3 +346,12 @@ substitute for either.** The `ui-keycloak` project is not started by CI.
       project runs in CI against the prepared realm without a corporate IdP,
       the callback assertions above pass, and no secret is committed. Not
       covered by CI today.
+
+### External dictionary follow-ups for the source owner
+
+- Confirm conversion coefficient bounds and direction, hierarchy cycle policy,
+  soft-delete uniqueness, coordinate types, and polymorphic `mappings.standard_id`.
+- Review route and allowed-unit query plans against production data before
+  proposing index changes to the external schema owner.
+- Verify legacy user email normalization before replacing case-insensitive
+  domain lookups with equality. Substring search remains case-insensitive.

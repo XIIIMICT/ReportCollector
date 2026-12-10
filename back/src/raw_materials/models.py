@@ -195,10 +195,7 @@ class ReportSnapshot(SQLModel, table=True):
     """
 
     __tablename__ = "rm_report_snapshots"
-    __table_args__ = (
-        Index("ix_rm_report_snapshots_report_month", "report_month"),
-        Index("ix_rm_report_snapshots_fixed_at", "fixed_at"),
-    )
+    __table_args__ = (Index("ix_rm_report_snapshots_fixed_at", "fixed_at"),)
 
     id: UUID = Field(default_factory=uuid4, primary_key=True)
     report_month: date = Field(sa_column=Column(Date, unique=True, nullable=False))

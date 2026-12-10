@@ -74,8 +74,6 @@ class LogisticsDeliveryRoute(UpdaterDisplay, table=True):
         default=None,
         sa_column=Column(Uuid, nullable=True, comment="Номенклатурная группа → dict.product_groups.id"),
     )
-    country_from_id: UUID = Field(sa_column=Column(Uuid, nullable=False))
-    country_to_id: UUID = Field(sa_column=Column(Uuid, nullable=False))
     transport_type_id: UUID = Field(sa_column=Column(Uuid, nullable=False))
     vehicle_type_id: UUID | None = Field(default=None, sa_column=Column(Uuid, nullable=True))
     loading_tons: Decimal = Field(sa_column=Column(Numeric(18, 2), nullable=False))

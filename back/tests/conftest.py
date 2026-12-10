@@ -371,19 +371,38 @@ async def test_database(test_engine) -> None:
 # them, so a rates test that runs after a committed-transaction test still finds
 # its reference rows.
 _TEST_DICT_TABLES = (
-    "orgs",
+    "client_types",
+    "clusters",
+    "counterpart_statuses",
     "countries",
-    "transport_types",
-    "vehicle_types",
-    "transport_types_vehicle_types",
-    "districts",
-    "regions",
-    "routepoint_types",
-    "routepoints",
-    "product_groups",
-    "uom",
-    "products",
     "currencies",
+    "districts",
+    "holdings",
+    "incoterms",
+    "mappings",
+    "markets",
+    "org_branches",
+    "org_types",
+    "packaging_types",
+    "product_aggregate_states",
+    "product_grades",
+    "product_groups",
+    "product_marks",
+    "product_naming_types",
+    "product_normative_docs",
+    "product_quality",
+    "product_sizes",
+    "routepoint_types",
+    "transport_types",
+    "uom",
+    "vehicle_types",
+    "orgs",
+    "packaging",
+    "regions",
+    "transport_types_vehicle_types",
+    "counterparts",
+    "products",
+    "routepoints",
     "planning_currency_rates",
 )
 
@@ -397,114 +416,29 @@ async def _ensure_test_dict(conn) -> None:
     writing the real corporate `dict` schema. The tables are dropped with the
     test schema; the fixed UUIDs let the tests reference their rows.
     """
+    from src.external_dict import create_external_dict
+
+    await create_external_dict(conn, TEST_SCHEMA)
     statements = (
-        (
-            "CREATE TABLE IF NOT EXISTS orgs "
-            "(id uuid PRIMARY KEY, branch text NULL, shortname text NULL, fullname text NULL, "
-            "inn text NULL, prefix_ru text NOT NULL, prefix_en text NULL, "
-            "entry_date date NULL, exit_date date NULL, "
-            "created_at timestamptz NULL, updated_at timestamptz NULL, "
-            "deleted_at timestamptz NULL)"
-        ),
-        # «Мэппинги» reads product groups, units and organizations from the same
-        # external schema; the org rows above already serve as «Актив».
-        (
-            "CREATE TABLE IF NOT EXISTS product_groups "
-            "(id uuid PRIMARY KEY, code text NOT NULL, name text NOT NULL, "
-            "is_hazardous boolean NOT NULL DEFAULT false, "
-            "tariff_nomenclature char(6) NOT NULL DEFAULT '', "
-            "parent_id uuid NULL, created_at timestamptz NULL, updated_at timestamptz NULL, "
-            "deleted_at timestamptz NULL)"
-        ),
-        ("CREATE TABLE IF NOT EXISTS currencies (id uuid PRIMARY KEY, str_code text NOT NULL)"),
         (
             "CREATE TABLE IF NOT EXISTS planning_currency_rates "
             "(month date NOT NULL, currency_id uuid NOT NULL, rate numeric(18, 4) NOT NULL, "
             "PRIMARY KEY (month, currency_id))"
         ),
         (
-            "CREATE TABLE IF NOT EXISTS uom "
-            "(id uuid PRIMARY KEY, code varchar(3) NOT NULL, shortname text NOT NULL, "
-            "fullname text NOT NULL, parent_id uuid NULL, conv_coeff numeric(9,9) NULL, "
-            "created_at timestamptz NULL, updated_at timestamptz NULL, "
-            "deleted_at timestamptz NULL)"
-        ),
-        (
-            "CREATE TABLE IF NOT EXISTS products "
-            "(id uuid PRIMARY KEY, product_group_id uuid NOT NULL, uom_id uuid NOT NULL, "
-            "code text NOT NULL, fullname text NOT NULL, "
-            "created_at timestamptz NULL, updated_at timestamptz NULL, "
-            "deleted_at timestamptz NULL, "
-            "UNIQUE (product_group_id, uom_id))"
-        ),
-        # A test schema left over from an earlier run keeps its old columns;
-        # add the corporate fields in place before any INSERT references them.
-        "ALTER TABLE orgs ADD COLUMN IF NOT EXISTS branch text",
-        "ALTER TABLE orgs ADD COLUMN IF NOT EXISTS inn text",
-        "ALTER TABLE orgs ADD COLUMN IF NOT EXISTS prefix_en text",
-        "ALTER TABLE orgs ADD COLUMN IF NOT EXISTS entry_date date",
-        "ALTER TABLE orgs ADD COLUMN IF NOT EXISTS exit_date date",
-        "ALTER TABLE orgs ADD COLUMN IF NOT EXISTS created_at timestamptz",
-        "ALTER TABLE orgs ADD COLUMN IF NOT EXISTS updated_at timestamptz",
-        "ALTER TABLE uom ADD COLUMN IF NOT EXISTS parent_id uuid",
-        "ALTER TABLE uom ADD COLUMN IF NOT EXISTS conv_coeff numeric(9,9)",
-        "ALTER TABLE uom ADD COLUMN IF NOT EXISTS code varchar(3)",
-        "ALTER TABLE uom ADD COLUMN IF NOT EXISTS fullname text",
-        "ALTER TABLE uom ADD COLUMN IF NOT EXISTS created_at timestamptz",
-        "ALTER TABLE uom ADD COLUMN IF NOT EXISTS updated_at timestamptz",
-        "ALTER TABLE product_groups ADD COLUMN IF NOT EXISTS created_at timestamptz",
-        "ALTER TABLE product_groups ADD COLUMN IF NOT EXISTS updated_at timestamptz",
-        "ALTER TABLE product_groups ADD COLUMN IF NOT EXISTS is_hazardous boolean DEFAULT false",
-        "ALTER TABLE product_groups ADD COLUMN IF NOT EXISTS tariff_nomenclature char(6) DEFAULT ''",
-        "ALTER TABLE products ADD COLUMN IF NOT EXISTS created_at timestamptz",
-        "ALTER TABLE products ADD COLUMN IF NOT EXISTS updated_at timestamptz",
-        (
-            "CREATE TABLE IF NOT EXISTS countries "
-            "(id uuid PRIMARY KEY, shortname text NOT NULL, fullname text NULL, "
-            "alpha2 text NULL, alpha3 text NULL, sng boolean NULL, ts boolean NULL, "
-            "brics boolean NULL, eu boolean NULL, deleted_at timestamptz NULL)"
-        ),
-        (
-            "CREATE TABLE IF NOT EXISTS transport_types "
-            "(id uuid PRIMARY KEY, shortname text NOT NULL, deleted_at timestamptz NULL)"
-        ),
-        (
-            "CREATE TABLE IF NOT EXISTS vehicle_types "
-            "(id uuid PRIMARY KEY, name text NOT NULL, deleted_at timestamptz NULL)"
-        ),
-        (
-            "CREATE TABLE IF NOT EXISTS transport_types_vehicle_types "
-            "(transport_type_id uuid NOT NULL, vehicle_type_id uuid NOT NULL, "
-            "deleted_at timestamptz NULL, PRIMARY KEY (transport_type_id, vehicle_type_id))"
-        ),
-        (
-            "CREATE TABLE IF NOT EXISTS districts "
-            "(id uuid PRIMARY KEY, shortname text NOT NULL, fullname text NOT NULL, "
-            "deleted_at timestamptz NULL)"
-        ),
-        (
-            "CREATE TABLE IF NOT EXISTS regions "
-            "(id uuid PRIMARY KEY, code char(3) NOT NULL, shortname text NOT NULL, "
-            "fullname text NOT NULL, district_id uuid NULL, deleted_at timestamptz NULL)"
-        ),
-        (
-            "CREATE TABLE IF NOT EXISTS routepoint_types "
-            "(id uuid PRIMARY KEY, name text NOT NULL, deleted_at timestamptz NULL)"
-        ),
-        (
-            "CREATE TABLE IF NOT EXISTS routepoints "
-            "(id uuid PRIMARY KEY, name text NOT NULL, code text NOT NULL DEFAULT '', "
-            "routepoint_type_id uuid NULL, transport_type_id uuid NULL, country_id uuid NULL, "
-            "region_id uuid NULL, city text NULL, city_district text NULL, settlement text NULL, "
-            "station text NULL, port text NULL, address text NULL, deleted_at timestamptz NULL)"
+            "INSERT INTO org_branches (id, name) VALUES "
+            "('00000000-0000-0000-0000-000000000951', 'БСК'), "
+            "('00000000-0000-0000-0000-000000000952', 'Сода'), "
+            "('00000000-0000-0000-0000-000000000953', 'Архив'), "
+            "('00000000-0000-0000-0000-000000000955', 'МИНУДОБ')"
         ),
         (
             "INSERT INTO orgs "
-            "(id, branch, shortname, fullname, inn, prefix_ru, prefix_en, entry_date, exit_date, created_at, updated_at) VALUES "
-            "('00000000-0000-0000-0000-000000000101', 'БСК', 'БСК', 'АО «Башкирская содовая компания»', '0000000000', 'БСК', 'BSK', '2020-01-01', NULL, now(), now()), "
-            "('00000000-0000-0000-0000-000000000102', 'Сода', 'Сода', 'АО «Сода»', '1111111111', 'Сода', 'SODA', '2020-01-01', NULL, now(), now()), "
-            "('00000000-0000-0000-0000-000000000103', 'Архив', 'Архивный актив', 'АО «Архив»', '2222222222', 'Архив', 'ARH', '2020-01-01', '2024-01-01', now(), now()), "
-            "('00000000-0000-0000-0000-000000000105', 'МИНУДОБР', 'МИНУДОБР', 'АО «Минудобрения»', '3333333333', 'МИНУДОБР', 'MIN', '2021-01-01', NULL, now(), now()) "
+            "(id, org_branch_id, shortname, fullname, inn, prefix_ru, prefix_en, entry_date, exit_date, created_at, updated_at) VALUES "
+            "('00000000-0000-0000-0000-000000000101', '00000000-0000-0000-0000-000000000951', 'БСК', 'АО «Башкирская содовая компания»', '0000000000', 'БСК', 'BSK', '2020-01-01', NULL, now(), now()), "
+            "('00000000-0000-0000-0000-000000000102', '00000000-0000-0000-0000-000000000952', 'Сода', 'АО «Сода»', '1111111111', 'Сода', 'SODA', '2020-01-01', NULL, now(), now()), "
+            "('00000000-0000-0000-0000-000000000103', '00000000-0000-0000-0000-000000000953', 'Архивный актив', 'АО «Архив»', '2222222222', 'Архив', 'ARH', '2020-01-01', '2024-01-01', now(), now()), "
+            "('00000000-0000-0000-0000-000000000105', '00000000-0000-0000-0000-000000000955', 'МИНУДОБР', 'АО «Минудобрения»', '3333333333', 'МИНУДОБР', 'MIN', '2021-01-01', NULL, now(), now()) "
             "ON CONFLICT (id) DO NOTHING"
         ),
         ("UPDATE orgs SET deleted_at = now() WHERE id = '00000000-0000-0000-0000-000000000103'"),
@@ -518,11 +452,11 @@ async def _ensure_test_dict(conn) -> None:
         ),
         ("UPDATE countries SET deleted_at = now() WHERE id = '00000000-0000-0000-0000-000000000204'"),
         (
-            "INSERT INTO transport_types (id, shortname) VALUES "
-            "('00000000-0000-0000-0000-000000000301', 'Автомобильный'), "
-            "('00000000-0000-0000-0000-000000000302', 'Железнодорожный'), "
-            "('00000000-0000-0000-0000-000000000303', 'Морской'), "
-            "('00000000-0000-0000-0000-000000000304', 'Архивный') "
+            "INSERT INTO transport_types (id, code, shortname, fullname) VALUES "
+            "('00000000-0000-0000-0000-000000000301', 'T1', 'Автомобильный', 'Автомобильный'), "
+            "('00000000-0000-0000-0000-000000000302', 'T2', 'Железнодорожный', 'Железнодорожный'), "
+            "('00000000-0000-0000-0000-000000000303', 'T3', 'Морской', 'Морской'), "
+            "('00000000-0000-0000-0000-000000000304', 'T4', 'Архивный', 'Архивный') "
             "ON CONFLICT (id) DO NOTHING"
         ),
         ("UPDATE transport_types SET deleted_at = now() WHERE id = '00000000-0000-0000-0000-000000000304'"),
@@ -565,24 +499,24 @@ async def _ensure_test_dict(conn) -> None:
         ),
         ("UPDATE routepoint_types SET deleted_at = now() WHERE id = '00000000-0000-0000-0000-000000000923'"),
         (
-            "INSERT INTO routepoints (id, name, code, routepoint_type_id, transport_type_id, "
+            "INSERT INTO routepoints (id, name, code, routepoint_type_id, "
             "country_id, region_id, city, city_district, settlement, station, port, address) VALUES "
             "('00000000-0000-0000-0000-000000000931', 'Москва, станция', '770000', "
-            "'00000000-0000-0000-0000-000000000921', '00000000-0000-0000-0000-000000000302', "
+            "'00000000-0000-0000-0000-000000000921', "
             "'00000000-0000-0000-0000-000000000201', '00000000-0000-0000-0000-000000000911', "
-            "'Москва', '', '', 'Москва-Пассажирская', '', ''), "
+            "'Москва', '', '', 'Москва-Пассажирская', '', NULL), "
             "('00000000-0000-0000-0000-000000000932', 'Санкт-Петербург, порт', '780000', "
-            "'00000000-0000-0000-0000-000000000922', '00000000-0000-0000-0000-000000000303', "
+            "'00000000-0000-0000-0000-000000000922', "
             "'00000000-0000-0000-0000-000000000201', NULL, "
-            "'Санкт-Петербург', '', '', '', 'Большой порт', ''), "
+            "'Санкт-Петербург', '', '', '', 'Большой порт', NULL), "
             "('00000000-0000-0000-0000-000000000933', 'Минск, терминал', '', "
-            "'00000000-0000-0000-0000-000000000921', '00000000-0000-0000-0000-000000000301', "
+            "'00000000-0000-0000-0000-000000000921', "
             "'00000000-0000-0000-0000-000000000202', NULL, "
             "'Минск', '', '', '', '', 'ул. Ленина, 1'), "
             "('00000000-0000-0000-0000-000000000934', 'Архивный пункт', '990000', "
-            "'00000000-0000-0000-0000-000000000921', '00000000-0000-0000-0000-000000000301', "
+            "'00000000-0000-0000-0000-000000000921', "
             "'00000000-0000-0000-0000-000000000201', NULL, "
-            "'Архив', '', '', '', '', '') "
+            "'Архив', '', '', '', '', NULL) "
             "ON CONFLICT (id) DO NOTHING"
         ),
         ("UPDATE routepoints SET deleted_at = now() WHERE id = '00000000-0000-0000-0000-000000000934'"),
@@ -596,8 +530,8 @@ async def _ensure_test_dict(conn) -> None:
         ),
         ("UPDATE product_groups SET deleted_at = now() WHERE id = '00000000-0000-0000-0000-000000000504'"),
         (
-            "INSERT INTO currencies (id, str_code) VALUES "
-            "('00000000-0000-0000-0000-000000000801', 'USD') "
+            "INSERT INTO currencies (id, str_code, num_code, fullname) VALUES "
+            "('00000000-0000-0000-0000-000000000801', 'USD', '840', 'Доллар США') "
             "ON CONFLICT (id) DO NOTHING"
         ),
         # Demo USD rates: only months present here may be selected in the
@@ -611,52 +545,41 @@ async def _ensure_test_dict(conn) -> None:
         ),
         (
             "INSERT INTO uom (id, code, shortname, fullname, parent_id, conv_coeff, created_at, updated_at) VALUES "
-            "('00000000-0000-0000-0000-000000000601', 'ТОН', 'т', 'Тонна', NULL, NULL, now(), now()), "
-            "('00000000-0000-0000-0000-000000000602', 'ШТК', 'шт', 'Штука', NULL, NULL, now(), now()), "
-            "('00000000-0000-0000-0000-000000000603', 'М3К', 'м³', 'Кубический метр', "
-            "'00000000-0000-0000-0000-000000000601', 0.001000000, now(), now()), "
+            "('00000000-0000-0000-0000-000000000601', '168', 'т', 'Тонна', NULL, NULL, now(), now()), "
+            "('00000000-0000-0000-0000-000000000602', '796', 'шт', 'Штука', NULL, NULL, now(), now()), "
+            "('00000000-0000-0000-0000-000000000603', '113', 'м³', 'Кубический метр', "
+            "NULL, NULL, now(), now()), "
+            "('00000000-0000-0000-0000-000000000605', '166', 'кг', 'Килограмм', '00000000-0000-0000-0000-000000000601', 0.001, now(), now()), "
             "('00000000-0000-0000-0000-000000000604', 'АРХ', 'архивная', 'Архивная единица', NULL, NULL, now(), now()) "
             "ON CONFLICT (id) DO NOTHING"
         ),
         ("UPDATE uom SET deleted_at = now() WHERE id = '00000000-0000-0000-0000-000000000604'"),
         (
-            "INSERT INTO products (id, product_group_id, uom_id, code, fullname) VALUES "
-            "('00000000-0000-0000-0000-000000000701', '00000000-0000-0000-0000-000000000501', '00000000-0000-0000-0000-000000000601', '001-001', 'Аммиак, т'), "
-            "('00000000-0000-0000-0000-000000000702', '00000000-0000-0000-0000-000000000501', '00000000-0000-0000-0000-000000000602', '001-002', 'Аммиак, шт'), "
-            "('00000000-0000-0000-0000-000000000703', '00000000-0000-0000-0000-000000000502', '00000000-0000-0000-0000-000000000601', '002-001', 'Карбамид, т'), "
-            "('00000000-0000-0000-0000-000000000704', '00000000-0000-0000-0000-000000000503', '00000000-0000-0000-0000-000000000601', '003-001', 'Сода кальцинированная, т') "
-            "ON CONFLICT (product_group_id, uom_id) DO NOTHING"
+            "INSERT INTO packaging (id, code, name, uom_id) VALUES "
+            "('00000000-0000-0000-0000-000000000906', 'BAG', 'Мешок', '00000000-0000-0000-0000-000000000605')"
         ),
-        # A test schema left over from an earlier run keeps its old columns;
-        # add the corporate fields in place instead of assuming fresh DDL.
-        "ALTER TABLE orgs ADD COLUMN IF NOT EXISTS branch text",
-        "ALTER TABLE orgs ADD COLUMN IF NOT EXISTS inn text",
-        "ALTER TABLE orgs ADD COLUMN IF NOT EXISTS prefix_en text",
-        "ALTER TABLE orgs ADD COLUMN IF NOT EXISTS entry_date date",
-        "ALTER TABLE orgs ADD COLUMN IF NOT EXISTS exit_date date",
-        "ALTER TABLE orgs ADD COLUMN IF NOT EXISTS created_at timestamptz",
-        "ALTER TABLE orgs ADD COLUMN IF NOT EXISTS updated_at timestamptz",
-        "ALTER TABLE uom ADD COLUMN IF NOT EXISTS parent_id uuid",
-        "ALTER TABLE uom ADD COLUMN IF NOT EXISTS conv_coeff numeric(9,9)",
-        "ALTER TABLE uom ADD COLUMN IF NOT EXISTS code varchar(3)",
-        "ALTER TABLE uom ADD COLUMN IF NOT EXISTS fullname text",
-        "ALTER TABLE uom ADD COLUMN IF NOT EXISTS created_at timestamptz",
-        "ALTER TABLE uom ADD COLUMN IF NOT EXISTS updated_at timestamptz",
-        "ALTER TABLE product_groups ADD COLUMN IF NOT EXISTS created_at timestamptz",
-        "ALTER TABLE product_groups ADD COLUMN IF NOT EXISTS updated_at timestamptz",
-        "ALTER TABLE product_groups ADD COLUMN IF NOT EXISTS is_hazardous boolean DEFAULT false",
-        "ALTER TABLE product_groups ADD COLUMN IF NOT EXISTS tariff_nomenclature char(6) DEFAULT ''",
-        "ALTER TABLE products ADD COLUMN IF NOT EXISTS created_at timestamptz",
-        "ALTER TABLE products ADD COLUMN IF NOT EXISTS updated_at timestamptz",
-        "ALTER TABLE countries ADD COLUMN IF NOT EXISTS created_at timestamptz",
-        "ALTER TABLE countries ADD COLUMN IF NOT EXISTS updated_at timestamptz",
-        "ALTER TABLE transport_types ADD COLUMN IF NOT EXISTS created_at timestamptz",
-        "ALTER TABLE transport_types ADD COLUMN IF NOT EXISTS updated_at timestamptz",
-        "ALTER TABLE vehicle_types ADD COLUMN IF NOT EXISTS created_at timestamptz",
-        "ALTER TABLE vehicle_types ADD COLUMN IF NOT EXISTS updated_at timestamptz",
+        (
+            "INSERT INTO products (id, product_group_id, uom_id, code, shortname, fullname) VALUES "
+            "('00000000-0000-0000-0000-000000000701', '00000000-0000-0000-0000-000000000501', '00000000-0000-0000-0000-000000000601', '001-001', 'Аммиак, т', 'Аммиак, т'), "
+            "('00000000-0000-0000-0000-000000000702', '00000000-0000-0000-0000-000000000501', '00000000-0000-0000-0000-000000000602', '001-002', 'Аммиак, шт', 'Аммиак, шт'), "
+            "('00000000-0000-0000-0000-000000000703', '00000000-0000-0000-0000-000000000502', '00000000-0000-0000-0000-000000000601', '002-001', 'Карбамид, т', 'Карбамид, т'), "
+            "('00000000-0000-0000-0000-000000000704', '00000000-0000-0000-0000-000000000503', '00000000-0000-0000-0000-000000000601', '003-001', 'Сода кальцинированная, т', 'Сода кальцинированная, т') "
+            "ON CONFLICT (id) DO NOTHING"
+        ),
     )
     for statement in statements:
         await conn.execute(text(statement))
+    await conn.execute(
+        text(
+            "UPDATE routepoints SET street = 'Ленина', building = '1' WHERE id = '00000000-0000-0000-0000-000000000933'"
+        )
+    )
+    await conn.execute(
+        text(
+            "UPDATE products SET packaging_id = '00000000-0000-0000-0000-000000000906' "
+            "WHERE id IN ('00000000-0000-0000-0000-000000000701', '00000000-0000-0000-0000-000000000703')"
+        )
+    )
 
 
 class _DetachedSession:

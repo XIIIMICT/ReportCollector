@@ -303,10 +303,32 @@ async def test_routepoints_resolve_reference_labels(client: AsyncClient) -> None
     assert set(by_name) == {"Москва, станция", "Санкт-Петербург, порт", "Минск, терминал"}
     moscow = by_name["Москва, станция"]
     assert (moscow["code"], moscow["routepointTypeName"]) == ("770000", "Станция")
-    assert (moscow["transportTypeName"], moscow["countryName"]) == ("Железнодорожный", "Россия")
+    assert moscow["countryName"] == "Россия"
+    assert "transportTypeName" not in moscow
     assert moscow["regionName"] == "Москва"
     assert moscow["station"] == "Москва-Пассажирская"
-    assert by_name["Минск, терминал"]["code"] == ""
+    minsk = by_name["Минск, терминал"]
+    assert minsk["code"] == ""
+    assert (minsk["street"], minsk["building"]) == ("Ленина", "1")
+
+
+async def test_routepoints_without_street_and_building(client: AsyncClient, db_session, monkeypatch) -> None:
+    schema = _use_absent_schema(monkeypatch)
+    await _create_schema(db_session, schema)
+    await db_session.execute(
+        text(
+            f'CREATE TABLE "{schema}".routepoints (id uuid PRIMARY KEY, name text NOT NULL, code text, '
+            "routepoint_type_id uuid, country_id uuid, region_id uuid, city text, city_district text, "
+            "settlement text, station text, port text, address text, deleted_at timestamptz)"
+        )
+    )
+    await db_session.execute(
+        text(f"INSERT INTO \"{schema}\".routepoints (id, name) VALUES ('00000000-0000-0000-0000-000000000001', 'Test')")
+    )
+    response = await client.get("/api/logistics/dictionaries/routepoints", headers=ADMIN_HEADERS)
+    assert response.status_code == 200, response.text
+    assert response.json()["rows"][0]["street"] == ""
+    assert response.json()["rows"][0]["building"] == ""
 
 
 async def test_an_empty_external_table_is_not_replaced_by_the_fallback(
@@ -465,7 +487,8 @@ async def test_orgs_read_all_prefixes(client: AsyncClient, db_session, monkeypat
     ):
         await db_session.execute(
             text(
-                f'INSERT INTO "{schema}".orgs (id, prefix_ru, deleted_at) VALUES (:id, :prefix, :deleted_at)'
+                f'INSERT INTO "{schema}".orgs (id, prefix_ru, prefix_en, shortname, fullname, deleted_at) '
+                "VALUES (:id, :prefix, :prefix, :prefix, :prefix, :deleted_at)"
             ).bindparams(id=org_id, prefix=prefix, deleted_at=deleted_at)
         )
     response = await client.get("/api/logistics/dictionaries/orgs", headers=ADMIN_HEADERS)

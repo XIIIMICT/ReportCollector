@@ -1,5 +1,6 @@
 import { requestJson, requestWrite } from "@/shared/api/api-error";
 import type {
+    MappingsAllowedUnitRead,
     MappingsDictionaryReadMappingsNomenclatureRowRead,
     MappingsDictionaryReadMappingsOrgRowRead,
     MappingsDictionaryReadMappingsProductGroupRowRead,
@@ -77,6 +78,12 @@ export async function getMappingsNomenclature(): Promise<
 
 export async function getMappingsUom(): Promise<MappingsDictionary<MappingsUomRow>> {
     return requestJson("/api/mappings/dictionaries/uom");
+}
+
+export async function getMappingsAllowedUnits(): Promise<
+    MappingsDictionary<MappingsAllowedUnitRead>
+> {
+    return requestJson("/api/mappings/dictionaries/allowed-units");
 }
 
 export async function getMappingsProducts(): Promise<MappingsDictionary<MappingsProductRow>> {

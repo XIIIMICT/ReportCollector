@@ -17,7 +17,7 @@ from .constants import MAPPINGS_PRODUCER_ROW_FIELDS, MAPPINGS_PROJECT_KEY, MAPPI
 from .dictionaries import _qualified, deleted_label
 from .errors import MappingsSourceUnavailableError
 from .models import ProductProducerMapping
-from .rows import _check_period, _date, _invalid, _label_map, _missing, _reference_id
+from .rows import _check_period, _date, _invalid, _label_map, _missing, _parse_reference_id, _reference_id
 from .schemas import ProductProducerMappingCreateRequest, ProductProducerMappingRowRead
 
 _FIELD_TO_ATTR = {
@@ -53,22 +53,29 @@ async def _require_tables(session: AsyncSession) -> None:
         raise MappingsSourceUnavailableError(message)
 
 
-async def _product_label_map(session: AsyncSession) -> LabelMap:
+async def _product_label_map(session: AsyncSession, ids: list[UUID] | None = None) -> LabelMap:
     """`{id: («Полное наименование (код)», soft_deleted)}` from dict.products."""
+    scope = " WHERE id = ANY(CAST(:ids AS uuid[]))" if ids is not None else ""
     rows = (
         await session.exec(  # ty: ignore[no-matching-overload]
             text(
-                f"SELECT id, code, fullname, deleted_at FROM {_qualified(MAPPINGS_SOURCE_SCHEMA, 'products')}"  # noqa: S608 — whitelisted identifier
-            )
+                f"SELECT id, code, fullname, deleted_at FROM {_qualified(MAPPINGS_SOURCE_SCHEMA, 'products')}{scope}"  # noqa: S608 — whitelisted identifier
+            ),
+            params={"ids": ids} if ids is not None else None,
         )
     ).all()
     return {UUID(str(row.id)): (f"{row.fullname} ({row.code})", row.deleted_at is not None) for row in rows}
 
 
-async def _external_maps(session: AsyncSession) -> tuple[LabelMap, LabelMap]:
+async def _external_maps(
+    session: AsyncSession,
+    *,
+    product_ids: list[UUID] | None = None,
+    org_ids: list[UUID] | None = None,
+) -> tuple[LabelMap, LabelMap]:
     """Products and active organizations, read once per page or validation."""
     await _require_tables(session)
-    return await _product_label_map(session), await _label_map(session, "orgs", "prefix_ru")
+    return await _product_label_map(session, product_ids), await _label_map(session, "orgs", "prefix_ru", org_ids)
 
 
 def _row_read(
@@ -124,10 +131,12 @@ async def read_mapping_rows(session: AsyncSession) -> list[ProductProducerMappin
 
 async def read_mapping_row(session: AsyncSession, row_id: UUID) -> ProductProducerMappingRowRead:
     """Return one row with its resolved labels."""
-    products, orgs = await _external_maps(session)
     row = await session.get(ProductProducerMapping, row_id)
     if row is None:
         _missing("Строка мэппинга не найдена.")
+    products, orgs = await _external_maps(
+        session, product_ids=[row.product_id], org_ids=[row.reseller_id, row.actual_producer_id]
+    )
     return _row_read(row, products, orgs)
 
 
@@ -164,9 +173,13 @@ async def create_mapping(
     *,
     request: ProductProducerMappingCreateRequest,
     editor: User,
-) -> ProductProducerMapping:
+) -> tuple[ProductProducerMapping, ProductProducerMappingRowRead]:
     """Insert a complete row after validating references, actives and period."""
-    products, orgs = await _external_maps(session)
+    products, orgs = await _external_maps(
+        session,
+        product_ids=[request.productId],
+        org_ids=[request.resellerId, request.actualProducerId],
+    )
     _check_period(request.periodStart, request.periodEnd)
     product_id = await _reference_id(request.productId, products, "Продукт")
     reseller_id = await _reference_id(request.resellerId, orgs, "Продавец")
@@ -190,7 +203,7 @@ async def create_mapping(
     )
     session.add(row)
     await session.flush()
-    return row
+    return row, _row_read(row, products, orgs)
 
 
 @project_write(MAPPINGS_PROJECT_KEY, exclusive=False)
@@ -212,17 +225,22 @@ async def _apply_value(
     field: str,
     value: object,
     editor: User,
-    labels: tuple[LabelMap, LabelMap] | None = None,
 ) -> tuple[object, object]:
     """Apply one cell; return the journal's old/new wire values."""
     if field not in MAPPINGS_PRODUCER_ROW_FIELDS:
         _invalid(f"Поле «{field}» недоступно для редактирования.")
-    products, orgs = labels if labels is not None else await _external_maps(session)
+    await _require_tables(session)
     attr = _FIELD_TO_ATTR[field]
 
     if field in _REFERENCE_FIELDS:
         table, label = _REFERENCE_FIELDS[field]
-        parsed: object = await _reference_id(value, products if table == "products" else orgs, label)
+        ref_id = _parse_reference_id(value, label)
+        candidates = (
+            await _product_label_map(session, [ref_id])
+            if table == "products"
+            else await _label_map(session, "orgs", "prefix_ru", [ref_id])
+        )
+        parsed: object = await _reference_id(ref_id, candidates, label)
         old: object = str(getattr(row, attr))
     else:
         parsed = _date(value, field)
@@ -287,6 +305,14 @@ async def apply_mapping_value(
             return
         if not isinstance(value, dict):
             _invalid("Некорректное действие над строкой мэппинга.")
+        await _check_no_overlap(
+            session,
+            product_id=UUID(str(value["productId"])),
+            actual_producer_id=UUID(str(value["actualProducerId"])),
+            start=date.fromisoformat(str(value["periodStart"])),
+            end=date.fromisoformat(str(value["periodEnd"])),
+            exclude_id=row_id,
+        )
         session.add(
             ProductProducerMapping(
                 id=row_id,

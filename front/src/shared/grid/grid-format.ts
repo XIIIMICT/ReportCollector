@@ -35,7 +35,7 @@ export const SECTION_LABELS: Record<StaticSectionId, string> & Partial<Record<Se
         mappingsProducers: "Мэппинги продуктов и производителей",
         mappingsUom: "Единицы измерения",
         mappingsOrgs: "Активы",
-        mappingsRows: "Мэппинги номенклатурных групп",
+        mappingsRows: "Мэппинги продуктов",
         mappingsUsers: "Пользователи",
     };
 

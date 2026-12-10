@@ -305,6 +305,7 @@ export function UserEmailEditor({ column, save, close }: EditorType) {
                 </ComboBox.InputGroup>
                 <ComboBox.Popover
                     className="grid-user-editor__popover"
+                    data-grid-selection-keep
                     // The popover is portaled outside the grid. Without this,
                     // RevoGrid clears focus on the outside mousedown and tears
                     // the editor down before the option's click can land.

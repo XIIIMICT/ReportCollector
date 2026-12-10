@@ -108,9 +108,10 @@ contracts. Keep one home per fact.
 ## Seeds and migrations (owner decisions)
 
 - `just seed` recreates the whole schema — ask before running.
-- `just seed-kppk` / `just seed-logistics` / `just seed-mappings` are scoped as
-  described above; `just seed-dev-dict` (now also creating `product_groups`/
-  `uom`) is **local or isolated CI DB only**, never prod.
+- Use `just seed-dev-dict` only on a fresh isolated dev/CI target, before
+  migrations. The complete fixture and the test loader share
+  `back/src/external_dict/schema.sql`. Existing external schemas are preserved.
+  See `docs/RUNBOOKS.md` for fixture order and scoped seeds.
 - Migration connection has `lock_timeout=30s`. Never edit an applied migration.
 - Prod path: `just migrate-docker` / `just migrate-docker-current` use the same
   freshly rebuilt `prod` image (carrying `migrations/` + `alembic.ini`) via

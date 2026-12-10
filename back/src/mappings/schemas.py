@@ -32,7 +32,7 @@ class MappingsProductGroupRowRead(DictServiceFields):
     parentId: str | None = None
 
 
-class MappingsNomenclatureRowRead(DictServiceFields):
+class NomenclatureRowRead(DictServiceFields):
     """
     One row of the «Номенклатура» tree: a group or a product.
 
@@ -50,7 +50,6 @@ class MappingsNomenclatureRowRead(DictServiceFields):
     code: str
     name: str
     parentId: str | None = None
-    uom: str | None = None
     # «Опасный» belongs to the group: the shared nomenclature reader copies it
     # onto every product in that group, so the tree shows the same flag on both
     # levels. «ЕТСНГ» stays group-only (products carry an empty string).
@@ -65,13 +64,28 @@ class MappingsNomenclatureRowRead(DictServiceFields):
     childCount: int = 0
 
 
+class MappingsNomenclatureRowRead(NomenclatureRowRead):
+    uom: str | None = None
+    packaging: str | None = None
+    packagingUom: str | None = None
+    conversionCoeff: float | None = None
+    packagingCount: float | None = None
+    referenceQuantity: float | None = None
+    referenceUom: str | None = None
+
+
 class MappingsProductRowRead(DictServiceFields):
     """One `dict.products` product: its id, labels, group and allowed unit."""
 
     id: str
     code: str
     fullname: str
-    productGroupId: str
+    productGroupId: str | None
+    uomId: str | None
+
+
+class MappingsAllowedUnitRead(BaseModel):
+    productId: str
     uomId: str
 
 
@@ -87,7 +101,7 @@ class MappingsUomRowRead(DictServiceFields):
     # and the Excel export always show the same two values for that column.
     parentId: str | None = None
     itemType: Literal["Эталонная", "Производная"] = "Эталонная"
-    # `dict.uom.conv_coeff` — nullable numeric(9,9) conversion factor.
+    # `dict.uom.conv_coeff` — nullable numeric(10,9) conversion factor.
     convCoeff: float | None = None
     # Number of DIRECT child units by parentId, computed on read (never stored).
     childCount: int = 0
@@ -125,8 +139,8 @@ class ProductGroupMappingRowRead(BaseModel):
 
     id: UUID
     userValue: str
-    productGroupId: UUID
-    productGroupName: str
+    productId: UUID
+    productName: str
     uomId: UUID | None
     uomShortname: str
     orgId: UUID
@@ -142,7 +156,7 @@ class ProductGroupMappingCreateRequest(BaseModel):
     """Insert a complete mapping row (the trailing draft row is completed locally)."""
 
     userValue: str = Field(min_length=1, max_length=512)
-    productGroupId: UUID
+    productId: UUID
     uomId: UUID | None = None
     orgId: UUID
     periodStart: date

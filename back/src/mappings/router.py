@@ -30,6 +30,7 @@ from .constants import (
     MAPPINGS_SECTION_USERS,
 )
 from .dictionaries import (
+    read_allowed_units,
     read_nomenclature,
     read_orgs,
     read_product_groups,
@@ -71,6 +72,7 @@ from .rows import (
     update_mapping_cell,
 )
 from .schemas import (
+    MappingsAllowedUnitRead,
     MappingsDictionaryRead,
     MappingsExportViewRequest,
     MappingsNomenclatureRowRead,
@@ -154,6 +156,14 @@ async def get_uom(
 ) -> MappingsDictionaryRead[MappingsUomRowRead]:
     """Return the immutable `dict.uom` options (demo rows if absent)."""
     return await read_uom(session)
+
+
+@router.get("/dictionaries/allowed-units", response_model=MappingsDictionaryRead[MappingsAllowedUnitRead])
+async def get_allowed_units(
+    session: SessionDependency,
+    _access: AdminDependency,
+) -> MappingsDictionaryRead[MappingsAllowedUnitRead]:
+    return await read_allowed_units(session)
 
 
 @router.get("/dictionaries/products", response_model=MappingsDictionaryRead[MappingsProductRowRead])
@@ -280,8 +290,7 @@ async def post_row(
 ) -> ProductGroupMappingRowRead:
     """Insert a complete mapping row (the draft row is completed on the client)."""
     try:
-        row = await create_mapping(session, request=request, editor=access.user)
-        read = await read_mapping_row(session, row.id)
+        row, read = await create_mapping(session, request=request, editor=access.user)
     except MappingsValidationError as error:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(error)) from error
     except MappingsNotFoundError as error:
@@ -523,8 +532,7 @@ async def post_producer_row(
 ) -> ProductProducerMappingRowRead:
     """Insert a complete product-producer mapping row."""
     try:
-        row = await create_producer_mapping(session, request=request, editor=access.user)
-        read = await read_producer_mapping_row(session, row.id)
+        row, read = await create_producer_mapping(session, request=request, editor=access.user)
     except MappingsValidationError as error:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(error)) from error
     except MappingsNotFoundError as error:

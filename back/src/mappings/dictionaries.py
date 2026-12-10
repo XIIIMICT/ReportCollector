@@ -18,6 +18,8 @@ from uuid import UUID
 from sqlalchemy import text
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from src.external_dict import read_organizations
+
 from .constants import (
     FALLBACK_NOMENCLATURE_PRODUCTS,
     FALLBACK_ORGS,
@@ -27,6 +29,7 @@ from .constants import (
     MAPPINGS_SOURCE_SCHEMA,
 )
 from .schemas import (
+    MappingsAllowedUnitRead,
     MappingsDictionaryRead,
     MappingsNomenclatureRowRead,
     MappingsOrgRowRead,
@@ -152,6 +155,20 @@ def _order_nomenclature(
                 walk(row.id, level + 1)
 
     walk(None, 0)
+    # A self-referencing foreign key permits cycles. Surface every unrooted
+    # component and break its first back edge in the read model only.
+    for group in groups:
+        if group.id in visited:
+            continue
+        parent = group.parentId
+        if parent in group_ids:
+            owner = next(row for row in groups if row.id == parent)
+            owner.childCount -= 1
+        group.parentId = None
+        visited.add(group.id)
+        group.level = 0
+        ordered.append(group)
+        walk(group.id, 1)
     return ordered
 
 
@@ -182,10 +199,13 @@ def _fallback_nomenclature() -> list[MappingsNomenclatureRowRead]:
     return _order_nomenclature(groups, products)
 
 
-async def read_nomenclature(session: AsyncSession) -> MappingsDictionaryRead[MappingsNomenclatureRowRead]:
+async def read_nomenclature(
+    session: AsyncSession, *, schema: str | None = None, include_units: bool = True
+) -> MappingsDictionaryRead[MappingsNomenclatureRowRead]:
     """Read groups and products into one tree (`parentId` = the owning group)."""
-    groups_exist = await relation_exists(session, "product_groups")
-    products_exist = await relation_exists(session, "products")
+    schema = schema or MAPPINGS_SOURCE_SCHEMA
+    groups_exist = await _schema_relation_exists(session, schema, "product_groups")
+    products_exist = await _schema_relation_exists(session, schema, "products")
     if not groups_exist and not products_exist:
         return _payload(_fallback_nomenclature(), external=False)
 
@@ -197,7 +217,7 @@ async def read_nomenclature(session: AsyncSession) -> MappingsDictionaryRead[Map
                     f"SELECT id, code, name, is_hazardous, "  # noqa: S608 — whitelisted identifier
                     f"btrim(tariff_nomenclature) AS tariff_nomenclature, "  # char(6) is blank-padded
                     f"parent_id, created_at, updated_at "
-                    f"FROM {_qualified(MAPPINGS_SOURCE_SCHEMA, 'product_groups')} "
+                    f"FROM {_qualified(schema, 'product_groups')} "
                     "WHERE deleted_at IS NULL ORDER BY name"
                 )
             )
@@ -227,14 +247,45 @@ async def read_nomenclature(session: AsyncSession) -> MappingsDictionaryRead[Map
     products: list[MappingsNomenclatureRowRead] = []
     if products_exist:
         uom_join = ""
-        if await relation_exists(session, "uom"):
-            uom_join = (
-                f" LEFT JOIN {_qualified(MAPPINGS_SOURCE_SCHEMA, 'uom')} u ON u.id = p.uom_id AND u.deleted_at IS NULL"
+        unit_label = "NULL"
+        package_label = "NULL"
+        package_unit = "NULL"
+        coefficient = "NULL"
+        count = "NULL"
+        reference_uom = "NULL"
+        has_units = include_units and await _schema_relation_exists(session, schema, "uom")
+        has_packaging = include_units and await _schema_relation_exists(session, schema, "packaging")
+        if has_units:
+            units = _qualified(schema, "uom")
+            uom_join += f" LEFT JOIN {units} u ON u.id = p.uom_id AND u.deleted_at IS NULL"
+            unit_label = "u.shortname"
+            coefficient = "u.conv_coeff"
+        if has_packaging:
+            packaging = _qualified(schema, "packaging")
+            uom_join += f" LEFT JOIN {packaging} pk ON pk.id = p.packaging_id"
+            package_label = "pk.name"
+            count = "pk.count"
+            if has_units:
+                uom_join += f" LEFT JOIN {units} pu ON pu.id = pk.uom_id AND pu.deleted_at IS NULL"
+                package_unit = "pu.shortname"
+                coefficient = "COALESCE(pu.conv_coeff, u.conv_coeff)"
+        if has_units:
+            uom_join += (
+                f" LEFT JOIN {units} ref ON ref.id = CASE WHEN pu.id IS NOT NULL THEN pu.parent_id ELSE u.parent_id END AND ref.deleted_at IS NULL"
+                if has_packaging
+                else f" LEFT JOIN {units} ref ON ref.id = u.parent_id AND ref.deleted_at IS NULL"
             )
+            reference_uom = "ref.shortname"
+        projection = (
+            f"{unit_label} AS shortname, {package_label} AS packaging, "
+            f"{package_unit} AS packaging_uom, {coefficient} AS conversion_coeff, "
+            f"{count} AS packaging_count, CAST({count} AS numeric) * CAST({coefficient} AS numeric) AS reference_quantity, "
+            f"{reference_uom} AS reference_uom"
+        )
         query = (
-            "SELECT p.id, p.code, p.fullname, p.product_group_id, p.uom_id, u.shortname, "  # noqa: S608 — whitelisted identifiers
+            f"SELECT p.id, p.code, p.fullname, p.product_group_id, {projection}, "  # noqa: S608 — whitelisted identifiers
             "p.created_at, p.updated_at "
-            f"FROM {_qualified(MAPPINGS_SOURCE_SCHEMA, 'products')} p{uom_join} "
+            f"FROM {_qualified(schema, 'products')} p{uom_join} "
             "WHERE p.deleted_at IS NULL ORDER BY p.fullname"
         )
         rows = (
@@ -248,9 +299,15 @@ async def read_nomenclature(session: AsyncSession) -> MappingsDictionaryRead[Map
                 itemType="Продукт",
                 code=row.code,
                 name=row.fullname,
-                parentId=str(row.product_group_id),
+                parentId=str(row.product_group_id) if row.product_group_id is not None else None,
                 isHazardous=hazard_by_group.get(str(row.product_group_id)),
-                uom=row.shortname if row.shortname is not None else None,
+                uom=row.shortname,
+                packaging=row.packaging,
+                packagingUom=row.packaging_uom,
+                conversionCoeff=float(row.conversion_coeff) if row.conversion_coeff is not None else None,
+                packagingCount=float(row.packaging_count) if row.packaging_count is not None else None,
+                referenceQuantity=float(row.reference_quantity) if row.reference_quantity is not None else None,
+                referenceUom=row.reference_uom,
                 createdAt=row.created_at,
                 updatedAt=row.updated_at,
             )
@@ -260,13 +317,15 @@ async def read_nomenclature(session: AsyncSession) -> MappingsDictionaryRead[Map
     return _payload(_order_nomenclature(groups, products), external=True)
 
 
-async def product_group_labels(session: AsyncSession) -> dict[UUID, tuple[str, bool]]:
+async def product_group_labels(session: AsyncSession, ids: list[UUID] | None = None) -> dict[UUID, tuple[str, bool]]:
     """`{id: («Наименование (код)», soft_deleted)}` for the main mapping grid."""
+    scope = " WHERE id = ANY(CAST(:ids AS uuid[]))" if ids is not None else ""
     rows = (
         await session.exec(  # ty: ignore[no-matching-overload]
             text(
-                f"SELECT id, code, name, deleted_at FROM {_qualified(MAPPINGS_SOURCE_SCHEMA, 'product_groups')}"  # noqa: S608 — whitelisted identifier
-            )
+                f"SELECT id, code, name, deleted_at FROM {_qualified(MAPPINGS_SOURCE_SCHEMA, 'product_groups')}{scope}"  # noqa: S608 — whitelisted identifier
+            ),
+            params={"ids": ids} if ids is not None else None,
         )
     ).all()
     return {UUID(str(row.id)): (f"{row.name} ({row.code})", row.deleted_at is not None) for row in rows}
@@ -336,16 +395,7 @@ async def read_orgs(session: AsyncSession) -> MappingsDictionaryRead[MappingsOrg
             ],
             external=False,
         )
-    rows = (
-        await session.exec(  # ty: ignore[no-matching-overload]
-            text(
-                f"SELECT id, branch, shortname, fullname, inn, prefix_ru, prefix_en, "  # noqa: S608 — whitelisted identifier
-                "entry_date, exit_date, created_at, updated_at "
-                f"FROM {_qualified(MAPPINGS_SOURCE_SCHEMA, 'orgs')} "
-                "WHERE deleted_at IS NULL ORDER BY prefix_ru"
-            )
-        )
-    ).all()
+    rows = await read_organizations(session, MAPPINGS_SOURCE_SCHEMA)
     return _payload(
         [
             MappingsOrgRowRead(
@@ -403,8 +453,8 @@ async def read_products(session: AsyncSession) -> MappingsDictionaryRead[Mapping
                 id=str(row.id),
                 code=row.code,
                 fullname=row.fullname,
-                productGroupId=str(row.product_group_id),
-                uomId=str(row.uom_id),
+                productGroupId=str(row.product_group_id) if row.product_group_id is not None else None,
+                uomId=str(row.uom_id) if row.uom_id is not None else None,
                 createdAt=row.created_at,
                 updatedAt=row.updated_at,
             )
@@ -427,3 +477,40 @@ async def active_ids(session: AsyncSession, table: str) -> set[str]:
         )
     ).all()
     return {str(row.id) for row in rows}
+
+
+async def _schema_relation_exists(session: AsyncSession, schema: str, table: str) -> bool:
+    return bool(
+        await session.scalar(text("SELECT to_regclass(:relation) IS NOT NULL"), {"relation": _qualified(schema, table)})
+    )
+
+
+async def read_allowed_units(
+    session: AsyncSession, product_id: UUID | None = None
+) -> MappingsDictionaryRead[MappingsAllowedUnitRead]:
+    if not await relation_exists(session, "products") or not await relation_exists(session, "uom"):
+        return _payload([], external=False)
+    products = _qualified(MAPPINGS_SOURCE_SCHEMA, "products")
+    units = _qualified(MAPPINGS_SOURCE_SCHEMA, "uom")
+    scope = " AND p.id = :product_id" if product_id is not None else ""
+    active = f"p.deleted_at IS NULL AND p.id IS NOT NULL AND u.conv_coeff IS NOT NULL{scope}"
+    query = (
+        f"SELECT p.id, u.id AS uom_id FROM {products} p "  # noqa: S608
+        f"JOIN {units} u ON u.id = p.uom_id AND u.deleted_at IS NULL WHERE {active}"
+    )
+    if await relation_exists(session, "packaging"):
+        packaging = _qualified(MAPPINGS_SOURCE_SCHEMA, "packaging")
+        query += (
+            f" UNION SELECT p.id, u.id FROM {products} p "  # noqa: S608 — quoted identifiers
+            f"JOIN {packaging} pk ON pk.id = p.packaging_id AND pk.deleted_at IS NULL "
+            f"JOIN {units} u ON u.id = pk.uom_id AND u.deleted_at IS NULL WHERE {active}"
+        )
+    else:
+        query = query.replace("SELECT", "SELECT DISTINCT", 1)
+    result = await session.exec(  # ty: ignore[no-matching-overload]
+        text(query), params={"product_id": product_id} if product_id is not None else None
+    )
+    return _payload(
+        [MappingsAllowedUnitRead(productId=str(row.id), uomId=str(row.uom_id)) for row in result],
+        external=True,
+    )

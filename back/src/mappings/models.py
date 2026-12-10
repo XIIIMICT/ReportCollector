@@ -22,9 +22,9 @@ class ProductGroupMapping(UpdaterDisplay, table=True):
     period overlaps are rejected by the read model.
     """
 
-    __tablename__ = "m_product_group_mappings"
+    __tablename__ = "m_product_mappings"
     __table_args__ = (
-        CheckConstraint("period_end > period_start", name="ck_m_product_group_mappings_period"),
+        CheckConstraint("period_end > period_start", name="ck_m_product_mappings_period"),
         # `id` stays the PK (journals, leases, API and undo key on it); the
         # business identity of a mapping is this composite.
         UniqueConstraint(
@@ -32,13 +32,13 @@ class ProductGroupMapping(UpdaterDisplay, table=True):
             "org_id",
             "period_start",
             "period_end",
-            name="uq_m_product_group_mappings_user_org_period",
+            name="uq_m_product_mappings_user_org_period",
         ),
     )
 
     id: UUID = Field(default_factory=uuid4, primary_key=True)
     user_value: str = Field(sa_column=Column(Text, nullable=False))
-    product_group_id: UUID = Field(sa_column=Column(Uuid, nullable=False))
+    product_id: UUID = Field(sa_column=Column(Uuid, nullable=False))
     uom_id: UUID | None = Field(default=None, sa_column=Column(Uuid, nullable=True))
     org_id: UUID = Field(sa_column=Column(Uuid, nullable=False))
     period_start: date = Field(sa_column=Column(Date, nullable=False))

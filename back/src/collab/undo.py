@@ -42,6 +42,7 @@ from src.logistics.models import LogisticsRate, LogisticsUserAsset
 from src.logistics.rates import apply_logistics_rate_value
 from src.logistics.users import apply_logistics_user_value
 from src.mappings.constants import MAPPINGS_PROJECT_KEY
+from src.mappings.errors import MappingsNotFoundError, MappingsValidationError
 from src.mappings.models import ProductGroupMapping, ProductProducerMapping
 from src.mappings.producers import apply_mapping_value as apply_producer_mapping_value
 from src.mappings.rows import apply_mapping_value
@@ -298,7 +299,7 @@ async def _switch_entry(
                     value=value,
                     user=user,
                 )
-        except ValueError as error:
+        except (ValueError, MappingsValidationError, MappingsNotFoundError) as error:
             # Business rules can reject the reverse apply even when the
             # conflict/lease checks passed (e.g. undoing a create whose record
             # is now referenced elsewhere). Surface it as a skippable conflict

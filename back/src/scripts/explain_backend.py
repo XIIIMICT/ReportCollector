@@ -13,10 +13,14 @@ from pathlib import Path
 from typing import Any
 
 from sqlalchemy import event, text
-from sqlmodel import select
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from src.database import async_engine
+from src.logistics.models import LogisticsDeliveryRoute
+from src.logistics.rates import read_rate_rows
+from src.mappings.dictionaries import read_allowed_units
+from src.mappings.models import ProductGroupMapping
 from src.renovation.models import RAsset
 from src.renovation.plan import RenovationPlan, RPlanState
 from src.renovation.service import read_plan_export_meta, read_plan_facets, read_plan_rows
@@ -73,6 +77,9 @@ async def capture(*, analyze: bool, output: Path) -> None:
                 plan = (
                     await session.exec(select(RenovationPlan).where(RenovationPlan.state == RPlanState.WORKING))
                 ).one()
+                routes = (
+                    await session.exec(select(LogisticsDeliveryRoute).order_by(col(LogisticsDeliveryRoute.period_date)))
+                ).all()
                 event.listen(conn.sync_connection, "before_cursor_execute", record)
                 try:
                     window = await read_plan_rows(session, assets, plan_id=plan.id, limit=100)
@@ -84,6 +91,21 @@ async def capture(*, analyze: bool, output: Path) -> None:
                     await read_plan_facets(session, assets, plan_id=plan.id, column="work_start_date", limit=50)
                     operation = "export_metadata"
                     await read_plan_export_meta(session, [asset.id for asset in assets], plan_id=plan.id)
+                    if routes:
+                        periods = (("early", routes[0].period_date), ("latest", routes[-1].period_date))
+                        org_ids = sorted({route.org_id for route in routes})
+                        for label, period in periods:
+                            for scope, assets_scope in (
+                                ("admin", None),
+                                ("single_asset", set(org_ids[:1])),
+                                ("several_assets", set(org_ids[:3])),
+                            ):
+                                operation = f"routes_{label}_{scope}"
+                                await read_rate_rows(session, period_date=period, asset_ids=assets_scope)
+                        product_id = (await session.exec(select(ProductGroupMapping.product_id).limit(1))).first()
+                        if product_id is not None:
+                            operation = "mapping_allowed_units"
+                            await read_allowed_units(session, product_id)
                 finally:
                     event.remove(conn.sync_connection, "before_cursor_execute", record)
                 plans = []

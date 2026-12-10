@@ -21,8 +21,9 @@ from src.collab.undo import UndoOutcome, redo_last_undo, undo_last_edit
 from src.common.export import ExportValidationError
 from src.database import get_session
 from src.downloads import XLSX_MEDIA_TYPE
+from src.logistics import dictionaries as logistics_dictionaries
 from src.mappings.dictionaries import read_nomenclature
-from src.mappings.schemas import MappingsNomenclatureRowRead
+from src.mappings.schemas import NomenclatureRowRead
 
 from .constants import LOGISTICS_PROJECT_KEY, LOGISTICS_SECTION_RATES, LOGISTICS_SECTION_USERS
 from .core import LogisticsNotFoundError, LogisticsSourceUnavailableError, LogisticsValidationError
@@ -40,13 +41,10 @@ from .models import LogisticsRate
 from .rates import (
     create_rate,
     delete_rate,
-    rate_snapshot,
     read_rate_periods,
-    read_rate_row,
     read_rate_rows,
+    read_rate_snapshot,
     read_rate_view,
-    read_route_period,
-    update_rate_cell,
 )
 from .schemas import (
     LogisticsCountryRowRead,
@@ -54,7 +52,6 @@ from .schemas import (
     LogisticsExportViewRequest,
     LogisticsOrgRowRead,
     LogisticsProductGroupRowRead,
-    LogisticsRateCellUpdate,
     LogisticsRateCreateRequest,
     LogisticsRatePeriodRead,
     LogisticsRateRowRead,
@@ -144,15 +141,17 @@ EditorDependency = Annotated[LogisticsAccess, Depends(require_logistics_editor)]
 
 @router.get(
     "/dictionaries/nomenclature",
-    response_model=LogisticsDictionaryRead[MappingsNomenclatureRowRead],
+    response_model=LogisticsDictionaryRead[NomenclatureRowRead],
 )
 async def get_nomenclature(
     session: SessionDependency,
     _access: AccessDependency,
-) -> LogisticsDictionaryRead[MappingsNomenclatureRowRead]:
+) -> LogisticsDictionaryRead[NomenclatureRowRead]:
     """Return the «Номенклатура» tree — the same corporate `dict` rows as «Мэппинги»."""
-    payload = await read_nomenclature(session)
-    return LogisticsDictionaryRead[MappingsNomenclatureRowRead](source=payload.source, rows=payload.rows)
+    payload = await read_nomenclature(
+        session, schema=logistics_dictionaries.LOGISTICS_SOURCE_SCHEMA, include_units=False
+    )
+    return LogisticsDictionaryRead[NomenclatureRowRead](source=payload.source, rows=payload.rows)
 
 
 @router.get("/dictionaries/countries", response_model=LogisticsDictionaryRead[LogisticsCountryRowRead])
@@ -252,7 +251,13 @@ async def _export_rows(
             )
         )
     elif request.section == "logisticsProductGroups":
-        rows = list((await read_nomenclature(session)).rows)
+        rows = list(
+            (
+                await read_nomenclature(
+                    session, schema=logistics_dictionaries.LOGISTICS_SOURCE_SCHEMA, include_units=False
+                )
+            ).rows
+        )
     elif request.section == "logisticsCountries":
         rows = list((await read_countries(session)).rows)
     elif request.section == "logisticsRegions":
@@ -337,6 +342,25 @@ async def _record_rate_updates(
     )
 
 
+async def _publish_rate_rows_changed(session: AsyncSession, access: LogisticsAccess, since: date) -> None:
+    try:
+        periods = await read_rate_periods(session)
+    except LogisticsSourceUnavailableError:
+        periods = []
+    months = {since, *(date(period.year, period.month, 1) for period in periods)}
+    for month in sorted(months):
+        if month >= since:
+            await publish_rows_changed(
+                JournalStore(session),
+                project_key=LOGISTICS_PROJECT_KEY,
+                section=LOGISTICS_SECTION_RATES,
+                report_month=month.isoformat(),
+                user_id=access.user.id,
+                user_name=access.user.name or "",
+                user_email=access.user.email or "",
+            )
+
+
 @router.get("/rates/periods", response_model=list[LogisticsRatePeriodRead])
 async def get_rate_periods(
     session: SessionDependency,
@@ -389,8 +413,7 @@ async def post_rate(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Выберите актив.")
     request = request.model_copy(update={"assetId": asset_id})
     try:
-        rate = await create_rate(session, request=request, editor=access.user)
-        row = await read_rate_row(session, rate.id, request.periodDate)
+        rate, row = await create_rate(session, request=request, editor=access.user)
     except LogisticsValidationError as error:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(error)) from error
     except LogisticsNotFoundError as error:
@@ -403,64 +426,13 @@ async def post_rate(
             row_id=rate.id,
             field="__created",
             old_value=None,
-            new_value=rate_snapshot(rate),
+            new_value=await read_rate_snapshot(session, rate),
         )
     ]
     await _record_rate_updates(
         session, access=access, applied=applied, period_date=rate.period_date, session_id=session_id
     )
-    await publish_rows_changed(
-        JournalStore(session),
-        project_key=LOGISTICS_PROJECT_KEY,
-        section=LOGISTICS_SECTION_RATES,
-        report_month=rate.period_date.isoformat(),
-        user_id=access.user.id,
-        user_name=access.user.name or "",
-        user_email=access.user.email or "",
-    )
-    return row
-
-
-@router.patch("/rates/{rate_id}", response_model=LogisticsRateRowRead)
-async def patch_rate(
-    rate_id: UUID,
-    request: LogisticsRateCellUpdate,
-    session: SessionDependency,
-    access: EditorDependency,
-    session_id: str = "",
-) -> LogisticsRateRowRead:
-    """Edit one cost cell of a route in the viewed period (journal + fan-out)."""
-    scope = access.asset_ids if access.role == ProjectRole.ASSET_WORKER else None
-    period_date = request.periodDate
-    try:
-        if period_date is None:
-            period_date = await read_route_period(session, rate_id)
-        old_value, new_value = await update_rate_cell(
-            session,
-            route_id=rate_id,
-            field=request.field,
-            value=request.value,
-            period=period_date,
-            editor=access.user,
-            allowed_asset_ids=scope,
-        )
-        row = await read_rate_row(session, rate_id, period_date)
-    except LogisticsValidationError as error:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(error)) from error
-    except LogisticsNotFoundError as error:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(error)) from error
-    except LogisticsSourceUnavailableError as error:
-        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(error)) from error
-    applied = [
-        AppliedCell(
-            target_table=LogisticsRate.__tablename__,
-            row_id=rate_id,
-            field=request.field,
-            old_value=old_value,
-            new_value=new_value,
-        )
-    ]
-    await _record_rate_updates(session, access=access, applied=applied, period_date=period_date, session_id=session_id)
+    await _publish_rate_rows_changed(session, access, rate.period_date)
     return row
 
 
@@ -471,7 +443,7 @@ async def delete_rate_endpoint(
     access: AdminDependency,
     session_id: str = "",
 ) -> None:
-    """Delete a route (only when it has no cost rows in any period)."""
+    """Delete a route and its period costs."""
     try:
         period_date, snapshot = await delete_rate(session, route_id=rate_id)
     except LogisticsValidationError as error:
@@ -499,15 +471,7 @@ async def delete_rate_endpoint(
                 )
             ],
         )
-    await publish_rows_changed(
-        JournalStore(session),
-        project_key=LOGISTICS_PROJECT_KEY,
-        section=LOGISTICS_SECTION_RATES,
-        report_month=period_date.isoformat(),
-        user_id=access.user.id,
-        user_name=access.user.name or "",
-        user_email=access.user.email or "",
-    )
+    await _publish_rate_rows_changed(session, access, period_date)
 
 
 @router.get("/rates/undo-state", response_model=UndoStateRead)
@@ -586,6 +550,8 @@ async def _rates_undo_response(
             user_email=access.user.email or "",
             cells=outcome.applied_cells,
         )
+        if outcome.report_month is not None and any(cell.field == "__created" for cell in outcome.applied_cells):
+            await _publish_rate_rows_changed(session, access, outcome.report_month)
     if not outcome.applied:
         conflict = outcome.conflict
         return UndoResponse(

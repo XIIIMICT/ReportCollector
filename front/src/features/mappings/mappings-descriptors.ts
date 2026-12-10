@@ -2,7 +2,7 @@ import type { ColumnDescriptor, SelectOption } from "@/shared/grid/grid-config";
 import { text } from "@/shared/grid/grid-config-descriptors";
 
 /**
- * Columns of «Мэппинги номенклатурных групп».
+ * Columns of «Мэппинги продуктов».
  *
  * The three reference cells are UUIDs in the row but labels on screen: the
  * server resolves them from `dict` and sends the display text in a sibling
@@ -11,7 +11,7 @@ import { text } from "@/shared/grid/grid-config-descriptors";
  * soft-deleted dictionary row keeps its «УДАЛЕНО: …» label from the server.
  */
 export function mappingsRowDescriptors(
-    productGroups: SelectOption[],
+    products: SelectOption[],
     uom: SelectOption[],
     orgs: SelectOption[],
     uomOptionsForRow: (row: Record<string, unknown>) => SelectOption[],
@@ -22,12 +22,12 @@ export function mappingsRowDescriptors(
         // could not be selected from the first cell.
         text("userValue", "Пользовательское значение", 320),
         {
-            key: "productGroupId",
+            key: "productId",
             label: "Справочное значение",
             width: 300,
             kind: "select",
-            options: productGroups,
-            displayKey: "productGroupName",
+            options: products,
+            displayKey: "productName",
         },
         {
             key: "uomId",
@@ -40,11 +40,11 @@ export function mappingsRowDescriptors(
             emptyLabel: "Не задано",
             allowsNull: true,
             // The same hint/tooltip pattern as logistics' dependent vehicle
-            // cell: until a reference group is chosen there is no unit to pick.
+            // cell: until a reference product is chosen there is no unit to pick.
             cellTitle: (row: Record<string, unknown>) =>
-                String(row.productGroupId ?? "")
+                String(row.productId ?? "")
                     ? undefined
-                    : "Сначала выберите справочное значение (номенклатурную группу).",
+                    : "Сначала выберите справочное значение (продукт).",
         },
         {
             key: "orgId",
@@ -65,7 +65,7 @@ export function mappingsRowDescriptors(
 /** The wire field names the grid may commit for one mapping row. */
 export const MAPPINGS_EDITABLE_FIELDS = [
     "userValue",
-    "productGroupId",
+    "productId",
     "uomId",
     "orgId",
     "periodStart",
@@ -79,17 +79,17 @@ export function mappingDisplayPatch(
     row: Record<string, unknown>,
     field: MappingsEditableField,
     value: string,
-    options: Record<"productGroupId" | "uomId" | "orgId", SelectOption[]>,
+    options: Record<"productId" | "uomId" | "orgId", SelectOption[]>,
 ): Record<string, unknown> {
     const displayKeys: Record<string, string> = {
-        productGroupId: "productGroupName",
+        productId: "productName",
         uomId: "uomShortname",
         orgId: "orgPrefixRu",
     };
     const displayKey = displayKeys[field];
     if (displayKey === undefined) return {};
     if (!value) return { [displayKey]: "" };
-    const option = options[field as "productGroupId" | "uomId" | "orgId"]?.find(
+    const option = options[field as "productId" | "uomId" | "orgId"]?.find(
         (item) => item.value === value,
     );
     return { [displayKey]: option?.label ?? String(row[displayKey] ?? "") };

@@ -1041,10 +1041,10 @@ export interface LogisticsDictionaryReadLogisticsTransportRowRead {
     source: "external" | "fallback";
 }
 
-/** LogisticsDictionaryRead[MappingsNomenclatureRowRead] */
-export interface LogisticsDictionaryReadMappingsNomenclatureRowRead {
+/** LogisticsDictionaryRead[NomenclatureRowRead] */
+export interface LogisticsDictionaryReadNomenclatureRowRead {
     /** Rows */
-    rows: MappingsNomenclatureRowRead[];
+    rows: NomenclatureRowRead[];
     /** Source */
     source: "external" | "fallback";
 }
@@ -1167,39 +1167,26 @@ export interface LogisticsProductGroupRowRead {
 }
 
 /**
- * LogisticsRateCellUpdate
- * One cost cell of a route; without `periodDate` the route's own period is used.
- */
-export interface LogisticsRateCellUpdate {
-    /** Field */
-    field: string;
-    /** Perioddate */
-    periodDate?: string | null;
-    /** Value */
-    value: any;
-}
-
-/**
  * LogisticsRateCreateRequest
- * Insert the route half only; cost cells are filled later, per period.
+ * Create an immutable route and its optional initial costs.
  */
 export interface LogisticsRateCreateRequest {
     /** Assetid */
     assetId?: string | null;
-    /**
-     * Countryfromid
-     * @format uuid
-     */
-    countryFromId: string;
-    /**
-     * Countrytoid
-     * @format uuid
-     */
-    countryToId: string;
+    /** Deliveryraterub */
+    deliveryRateRub?: number | string | null;
+    /** Deliveryrateusd */
+    deliveryRateUsd?: number | string | null;
     /** Destinationpointid */
     destinationPointId?: string | null;
+    /** Freightraterub */
+    freightRateRub?: number | string | null;
+    /** Freightrateusd */
+    freightRateUsd?: number | string | null;
     /** Loadingtons */
     loadingTons: number | string;
+    /** Note */
+    note?: string | null;
     /** Originpointid */
     originPointId?: string | null;
     /**
@@ -1207,6 +1194,10 @@ export interface LogisticsRateCreateRequest {
      * @format date
      */
     periodDate: string;
+    /** Pprraterub */
+    pprRateRub?: number | string | null;
+    /** Pprrateusd */
+    pprRateUsd?: number | string | null;
     /**
      * The nature of a price in the «Логистика» main table.
      *
@@ -1250,18 +1241,12 @@ export interface LogisticsRateRowRead {
     assetId: string;
     /** Assetname */
     assetName: string;
-    /**
-     * Countryfromid
-     * @format uuid
-     */
-    countryFromId: string;
+    /** Countryfromid */
+    countryFromId?: string | null;
     /** Countryfromname */
     countryFromName: string;
-    /**
-     * Countrytoid
-     * @format uuid
-     */
-    countryToId: string;
+    /** Countrytoid */
+    countryToId?: string | null;
     /** Countrytoname */
     countryToName: string;
     /**
@@ -1286,7 +1271,7 @@ export interface LogisticsRateRowRead {
     /** Deviationusd */
     deviationUsd: number | null;
     /** Direction */
-    direction: "РФ" | "БЗ" | "ДЗ" | "Импорт" | "Экспорт";
+    direction: "РФ" | "БЗ" | "ДЗ" | "Импорт" | "Экспорт" | null;
     /** Etsng */
     etsng: string;
     /** Freightraterub */
@@ -1419,6 +1404,11 @@ export interface LogisticsRoutePointRowRead {
      */
     address?: string;
     /**
+     * Building
+     * @default ""
+     */
+    building?: string;
+    /**
      * City
      * @default ""
      */
@@ -1433,6 +1423,8 @@ export interface LogisticsRoutePointRowRead {
      * @default ""
      */
     code?: string;
+    /** Countryid */
+    countryId?: string | null;
     /**
      * Countryname
      * @default ""
@@ -1468,10 +1460,10 @@ export interface LogisticsRoutePointRowRead {
      */
     station?: string;
     /**
-     * Transporttypename
+     * Street
      * @default ""
      */
-    transportTypeName?: string;
+    street?: string;
 }
 
 /**
@@ -1568,6 +1560,22 @@ export interface LogisticsUserUpdateRequest {
     role?: ProjectRole | null;
 }
 
+/** MappingsAllowedUnitRead */
+export interface MappingsAllowedUnitRead {
+    /** Productid */
+    productId: string;
+    /** Uomid */
+    uomId: string;
+}
+
+/** MappingsDictionaryRead[MappingsAllowedUnitRead] */
+export interface MappingsDictionaryReadMappingsAllowedUnitRead {
+    /** Rows */
+    rows: MappingsAllowedUnitRead[];
+    /** Source */
+    source: "external" | "fallback";
+}
+
 /** MappingsDictionaryRead[MappingsNomenclatureRowRead] */
 export interface MappingsDictionaryReadMappingsNomenclatureRowRead {
     /** Rows */
@@ -1647,15 +1655,7 @@ export interface MappingsExportViewRequest {
     valuesOnly?: boolean;
 }
 
-/**
- * MappingsNomenclatureRowRead
- * One row of the «Номенклатура» tree: a group or a product.
- *
- * Both entity types are projected into the same fields so the grid can sort
- * «Наименование» by one column: `name` holds a group's `name` and a product's
- * `fullname`. `parentId` is a group id for both types (a product hangs off
- * its `product_group_id`); roots carry `null`.
- */
+/** MappingsNomenclatureRowRead */
 export interface MappingsNomenclatureRowRead {
     /**
      * Childcount
@@ -1664,6 +1664,8 @@ export interface MappingsNomenclatureRowRead {
     childCount?: number;
     /** Code */
     code: string;
+    /** Conversioncoeff */
+    conversionCoeff?: number | null;
     /** Createdat */
     createdAt?: string | null;
     /** Id */
@@ -1679,8 +1681,18 @@ export interface MappingsNomenclatureRowRead {
     level?: number;
     /** Name */
     name: string;
+    /** Packaging */
+    packaging?: string | null;
+    /** Packagingcount */
+    packagingCount?: number | null;
+    /** Packaginguom */
+    packagingUom?: string | null;
     /** Parentid */
     parentId?: string | null;
+    /** Referencequantity */
+    referenceQuantity?: number | null;
+    /** Referenceuom */
+    referenceUom?: string | null;
     /**
      * Tariffnomenclature
      * @default ""
@@ -1794,9 +1806,9 @@ export interface MappingsProductRowRead {
     /** Id */
     id: string;
     /** Productgroupid */
-    productGroupId: string;
+    productGroupId: string | null;
     /** Uomid */
-    uomId: string;
+    uomId: string | null;
     /** Updatedat */
     updatedAt?: string | null;
     /**
@@ -2049,6 +2061,54 @@ export interface MovementUpdateRequest {
 }
 
 /**
+ * NomenclatureRowRead
+ * One row of the «Номенклатура» tree: a group or a product.
+ *
+ * Both entity types are projected into the same fields so the grid can sort
+ * «Наименование» by one column: `name` holds a group's `name` and a product's
+ * `fullname`. `parentId` is a group id for both types (a product hangs off
+ * its `product_group_id`); roots carry `null`.
+ */
+export interface NomenclatureRowRead {
+    /**
+     * Childcount
+     * @default 0
+     */
+    childCount?: number;
+    /** Code */
+    code: string;
+    /** Createdat */
+    createdAt?: string | null;
+    /** Id */
+    id: string;
+    /** Ishazardous */
+    isHazardous?: boolean | null;
+    /** Itemtype */
+    itemType: "Группа" | "Продукт";
+    /**
+     * Level
+     * @default 0
+     */
+    level?: number;
+    /** Name */
+    name: string;
+    /** Parentid */
+    parentId?: string | null;
+    /**
+     * Tariffnomenclature
+     * @default ""
+     */
+    tariffNomenclature?: string;
+    /** Updatedat */
+    updatedAt?: string | null;
+    /**
+     * Updatedby
+     * @default ""
+     */
+    updatedBy?: string;
+}
+
+/**
  * PriceRowRead
  * «Цены» form row for an asset-raw-material link.
  */
@@ -2150,10 +2210,10 @@ export interface ProductGroupMappingCreateRequest {
      */
     periodStart: string;
     /**
-     * Productgroupid
+     * Productid
      * @format uuid
      */
-    productGroupId: string;
+    productId: string;
     /** Uomid */
     uomId?: string | null;
     /**
@@ -2197,12 +2257,12 @@ export interface ProductGroupMappingRowRead {
      */
     periodStart: string;
     /**
-     * Productgroupid
+     * Productid
      * @format uuid
      */
-    productGroupId: string;
-    /** Productgroupname */
-    productGroupName: string;
+    productId: string;
+    /** Productname */
+    productName: string;
     /** Uomid */
     uomId: string | null;
     /** Uomshortname */

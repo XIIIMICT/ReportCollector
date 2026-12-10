@@ -63,9 +63,7 @@ describe("logisticsRateDescriptors", () => {
         const routeKeys = [
             "assetId",
             "productGroupId",
-            "countryFromId",
             "originPointId",
-            "countryToId",
             "destinationPointId",
             "transportTypeId",
             "vehicleTypeId",
@@ -79,6 +77,9 @@ describe("logisticsRateDescriptors", () => {
             // A blanket readOnly also locks the trailing add-row, so no rate
             // can ever be created — that was the regression.
             expect(column?.readOnly, key).toBeUndefined();
+        }
+        for (const key of ["countryFromId", "countryToId"]) {
+            expect(columns.find((candidate) => candidate.key === key)?.readOnly, key).toBe(true);
         }
         // Derived reference cells stay fixed on every row, add-row included.
         for (const key of ["dangerous", "etsng", "direction"]) {

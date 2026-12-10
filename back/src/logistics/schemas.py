@@ -70,7 +70,7 @@ class LogisticsRoutePointRowRead(BaseModel):
     name: str
     code: str = ""
     routepointTypeName: str = ""
-    transportTypeName: str = ""
+    countryId: UUID | None = None
     countryName: str = ""
     regionName: str = ""
     city: str = ""
@@ -78,6 +78,8 @@ class LogisticsRoutePointRowRead(BaseModel):
     settlement: str = ""
     station: str = ""
     port: str = ""
+    street: str = ""
+    building: str = ""
     address: str = ""
 
 
@@ -174,14 +176,14 @@ class LogisticsRateRowRead(BaseModel):
     etsng: str
     # Computed from the two countries: the destination market for a shipment
     # from Russia (РФ/БЗ/ДЗ), otherwise «Импорт»/«Экспорт».
-    direction: Literal["РФ", "БЗ", "ДЗ", "Импорт", "Экспорт"]
-    countryFromId: UUID
+    direction: Literal["РФ", "БЗ", "ДЗ", "Импорт", "Экспорт"] | None
+    countryFromId: UUID | None = None
     countryFromName: str
     # A `dict.routepoints` reference; `originPoint`/`destinationPoint` are the
     # server-resolved «name (code)» labels, never stored in `l_rates`.
     originPointId: UUID | None
     originPoint: str | None
-    countryToId: UUID
+    countryToId: UUID | None = None
     countryToName: str
     destinationPointId: UUID | None
     destinationPoint: str | None
@@ -221,7 +223,7 @@ class LogisticsRateRowRead(BaseModel):
 
 
 class LogisticsRateCreateRequest(BaseModel):
-    """Insert the route half only; cost cells are filled later, per period."""
+    """Create an immutable route and its optional initial costs."""
 
     periodDate: date
     # Omitted by an asset worker: the server stamps their own asset.
@@ -229,12 +231,17 @@ class LogisticsRateCreateRequest(BaseModel):
     productGroupId: UUID | None = None
     originPointId: UUID | None = None
     destinationPointId: UUID | None = None
-    countryFromId: UUID
-    countryToId: UUID
     transportTypeId: UUID
     vehicleTypeId: UUID | None = None
     loadingTons: RateDecimal
     priceKind: LogisticsPriceKind
+    freightRateRub: RateDecimal | None = None
+    freightRateUsd: RateDecimal | None = None
+    pprRateRub: RateDecimal | None = None
+    pprRateUsd: RateDecimal | None = None
+    deliveryRateRub: RateDecimal | None = None
+    deliveryRateUsd: RateDecimal | None = None
+    note: str | None = None
 
 
 class LogisticsRateCellUpdate(BaseModel):

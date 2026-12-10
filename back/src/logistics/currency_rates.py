@@ -28,7 +28,7 @@ def _missing_source(schema: str, table: str) -> LogisticsSourceUnavailableError:
     )
 
 
-async def read_usd_rates(session: AsyncSession) -> dict[date, Decimal]:
+async def read_usd_rates(session: AsyncSession, *, period: date | None = None) -> dict[date, Decimal]:
     """Return the USD rate of every month the corporate source provides."""
     raw = qualified_table(LOGISTICS_RAW_SCHEMA, "planning_currency_rates")
     currencies = qualified_table(LOGISTICS_SOURCE_SCHEMA, "currencies")
@@ -40,13 +40,17 @@ async def read_usd_rates(session: AsyncSession) -> dict[date, Decimal]:
         if not exists:
             schema, table = name.split(".", 1)
             raise _missing_source(schema, table)
+    month_filter = " AND p.month = :month" if period is not None else ""
+    statement = text(
+        f"SELECT p.month, p.rate FROM {raw} p "  # noqa: S608 — quoted identifiers
+        f"JOIN {currencies} c ON c.id = p.currency_id "
+        f"WHERE c.str_code = 'USD'{month_filter} ORDER BY p.month"
+    )
+    if period is not None:
+        statement = statement.bindparams(month=period)
     rows = (
         await session.exec(  # ty: ignore[no-matching-overload]
-            text(
-                f"SELECT p.month, p.rate FROM {raw} p "  # noqa: S608 — qualified_table validates identifiers
-                f"JOIN {currencies} c ON c.id = p.currency_id "
-                "WHERE c.str_code = 'USD' ORDER BY p.month"
-            )
+            statement
         )
     ).all()
     return {row.month: row.rate for row in rows}

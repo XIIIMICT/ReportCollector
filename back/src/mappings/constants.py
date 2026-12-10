@@ -31,7 +31,7 @@ MAPPINGS_DICTIONARY_SECTIONS = (
 # shared by the create payload, the cell PATCH allowlist and undo snapshots.
 MAPPINGS_ROW_FIELDS = (
     "userValue",
-    "productGroupId",
+    "productId",
     "uomId",
     "orgId",
     "periodStart",
