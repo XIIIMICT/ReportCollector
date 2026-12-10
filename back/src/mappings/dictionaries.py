@@ -287,7 +287,7 @@ async def read_nomenclature(
         projection = (
             f"{unit_label} AS shortname, {package_label} AS packaging, "
             f"{package_unit} AS packaging_uom, {coefficient} AS conversion_coeff, "
-            f"{count} AS packaging_count, CAST({count} AS numeric) * CAST({coefficient} AS numeric) AS reference_quantity, "
+            f"{count} AS packaging_count, COALESCE(CAST({count} AS numeric), 1) * CAST({coefficient} AS numeric) AS reference_quantity, "
             f"{reference_uom} AS reference_uom"
         )
         query = (

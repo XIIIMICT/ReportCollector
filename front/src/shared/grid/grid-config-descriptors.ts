@@ -313,7 +313,7 @@ export const DESCRIPTORS: Partial<Record<SectionId, ColumnDescriptor[]>> = {
         fixed("packaging", "Упаковка", 180),
         fixed("packagingUom", "ЕИ упаковки", 220),
         {
-            ...fixed("packagingCount", "Количество ЕИ в упаковке", 220),
+            ...fixed("packagingCount", "Количество в упаковке (ЕИ)", 220),
             kind: "number",
             decimals: 6,
         },
@@ -324,7 +324,7 @@ export const DESCRIPTORS: Partial<Record<SectionId, ColumnDescriptor[]>> = {
             decimals: 9,
         },
         {
-            ...fixed("referenceQuantity", "Количество эталонной ЕИ в упаковке", 280),
+            ...fixed("referenceQuantity", "Количество (эталонная ЕИ)", 280),
             kind: "number",
             decimals: 9,
         },

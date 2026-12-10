@@ -358,6 +358,8 @@ their own rows, and a mapping may omit the unit.
 For a product without packaging, the nomenclature reference unit is its product
 unit when that unit has no parent, otherwise its parent; it is shown only when
 the product unit has a non-NULL conversion coefficient (zero is valid).
+The reference quantity is `COALESCE(packaging.count, 1) * conversion coefficient`;
+an explicit zero count remains zero.
 
 Mappings nomenclature shows product unit, package, package unit and the
 package conversion coefficient with fallback to the product unit coefficient.
