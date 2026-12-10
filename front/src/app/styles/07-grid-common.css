@@ -549,6 +549,10 @@
     display: none;
 }
 
+.smart-select-popover:has(.smart-select__search[hidden]) {
+    padding-block-start: 0;
+}
+
 /* Shown in place of an empty option list (a dictionary with no valid values
    under the current inputs). Sized like the app's tooltips/hints. */
 .smart-select__empty-message {
