@@ -63,6 +63,7 @@ import { toGridRow, updateClipboardActions, type ClipboardActions } from "@/shar
 import { ToolbarFilters } from "@/shared/ui/toolbar-filters";
 import { useFullscreenPanels } from "@/shared/ui/use-fullscreen-panels";
 import { readToolbarFilters, useToolbarFilters } from "@/shared/ui/use-toolbar-filters";
+import { useTreeExpansion } from "@/shared/ui/use-tree-expansion";
 import { type FillDirection, useViewState } from "@/shared/ui/use-view-state";
 import { ViewStrip } from "@/shared/ui/view-strip";
 import { WorkspaceContent, WorkspaceFullscreenPanels } from "@/shared/ui/workspace-layout";
@@ -407,6 +408,9 @@ export function LogisticsWorkspace({
 
     const selectedTab =
         visibleTabs.find((tab) => tab.id === selectedTabId) ?? visibleTabs[0] ?? null;
+    const treeSection =
+        selectedTab?.section === "logisticsProductGroups" ? selectedTab.section : undefined;
+    const [treeExpanded, setTreeExpanded] = useTreeExpansion(LOGISTICS_PROJECT_KEY, treeSection);
     const isUsersTab = selectedTab?.section === "logisticsUsers";
     const isRatesTab = selectedTab?.section === "logisticsRates";
     useDeleteShortcut((isRatesTab || isUsersTab) && deleteState.canDelete, deleteState.onDelete);
@@ -541,6 +545,8 @@ export function LogisticsWorkspace({
                     rowHeight={rowHeight}
                     onRowHeightChange={setRowHeight}
                     onResetRowHeight={resetRowHeight}
+                    treeExpanded={treeSection ? treeExpanded : undefined}
+                    onTreeExpandedChange={treeSection ? setTreeExpanded : undefined}
                     onReset={handleStripReset}
                     columnResetLabel="Сбросить ширину столбцов"
                     isFullscreen={isFullscreen}
@@ -652,6 +658,7 @@ export function LogisticsWorkspace({
                     ) : (
                         <LogisticsDictionarySection
                             key={selectedTab.id}
+                            treeExpanded={treeExpanded}
                             section={selectedTab.section}
                             load={selectedTab.load}
                             headerPinned={headerPinned}
@@ -692,6 +699,7 @@ function LogisticsDictionarySection({
     headerPinned,
     rowHeight,
     fillDirection,
+    treeExpanded,
     onGridStatsChange,
     onSelectionLabelChange,
     onSelectionDetailChange,
@@ -704,6 +712,7 @@ function LogisticsDictionarySection({
     headerPinned: boolean;
     rowHeight: number;
     fillDirection?: FillDirection | undefined;
+    treeExpanded: boolean;
     onGridStatsChange: (stats: GridViewStats) => void;
     onSelectionLabelChange: (label: string | null) => void;
     onSelectionDetailChange: (detail: string | null) => void;
@@ -767,6 +776,7 @@ function LogisticsDictionarySection({
             toGridRow={withSourceRowNumber}
             plugins={section === "logisticsProductGroups" ? NOMENCLATURE_PLUGINS : undefined}
             treeConfig={section === "logisticsProductGroups" ? NOMENCLATURE_TREE_CONFIG : undefined}
+            treeExpanded={section === "logisticsProductGroups" ? treeExpanded : undefined}
             defaultFilters={
                 section === "logisticsProductGroups" ? NOMENCLATURE_GROUPS_ONLY : undefined
             }

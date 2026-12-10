@@ -8,6 +8,37 @@ import { ViewStrip } from "../view-strip";
 
 afterEach(cleanup);
 
+test("tree controls toggle all rows only when provided", async () => {
+    function Harness() {
+        const [expanded, setExpanded] = useState(true);
+        return (
+            <ViewStrip
+                treeExpanded={expanded}
+                onTreeExpandedChange={setExpanded}
+                onReset={() => {}}
+                isFullscreen={false}
+                isFullscreenPending={false}
+                onToggleFullscreen={() => {}}
+            />
+        );
+    }
+    render(<Harness />);
+    const open = () => fireEvent.click(screen.getByRole("button", { name: "Вид таблицы" }));
+    open();
+    await waitFor(() =>
+        expect(
+            screen.getByRole("menuitem", { name: "Свернуть все агрегирующие строки" }),
+        ).toBeTruthy(),
+    );
+    fireEvent.click(screen.getByRole("menuitem", { name: "Свернуть все агрегирующие строки" }));
+    open();
+    await waitFor(() =>
+        expect(
+            screen.getByRole("menuitem", { name: "Развернуть все агрегирующие строки" }),
+        ).toBeTruthy(),
+    );
+});
+
 test("table menu toggles the cell fill direction", async () => {
     const changes: FillDirection[] = [];
     function Harness() {

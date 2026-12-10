@@ -12,13 +12,13 @@ import { useRestoredState } from "../use-restored-state";
 test("SSR/hydration match before restoring query filters and stored table view", async () => {
     const originalUrl = window.location.href;
     const storageKey = "reportcollector:view:hydration-test";
-    const dimensionsKey = "reportcollector:table-dimensions:hydration-test";
+    const dimensionsKey = "reportcollector:table-dimensions:global";
     window.location.href = "http://localhost:5000/kppk?month=1&year=2026";
     window.localStorage.setItem(
         storageKey,
         JSON.stringify({ headerPinned: false, showServiceColumns: true }),
     );
-    window.localStorage.setItem(dimensionsKey, JSON.stringify({ rowHeight: 18 }));
+    window.localStorage.setItem(dimensionsKey, JSON.stringify({ rowHeight: 36 }));
     const errors: unknown[] = [];
     let restoreCalls = 0;
     function Harness() {
@@ -43,7 +43,7 @@ test("SSR/hydration match before restoring query filters and stored table view",
     const html = renderToString(<Harness />);
     expect(restoreCalls).toBe(0);
     expect(html).toContain("Месяц");
-    expect(html).toContain('data-height="36"');
+    expect(html).toContain('data-height="18"');
     container.innerHTML = html;
     let root: ReturnType<typeof hydrateRoot> | undefined;
     try {
@@ -54,7 +54,7 @@ test("SSR/hydration match before restoring query filters and stored table view",
         });
         expect(errors).toEqual([]);
         expect(container.textContent).toContain("январь");
-        expect(container.firstElementChild?.getAttribute("data-height")).toBe("18");
+        expect(container.firstElementChild?.getAttribute("data-height")).toBe("36");
         expect(container.firstElementChild?.getAttribute("data-pinned")).toBe("false");
         expect(container.firstElementChild?.getAttribute("data-service")).toBe("true");
         await act(async () => {

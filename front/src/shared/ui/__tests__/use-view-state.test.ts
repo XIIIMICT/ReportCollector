@@ -62,22 +62,22 @@ describe("view state persistence", () => {
 });
 
 test("row density switches between 18 and 36 and persists across mounts", () => {
-    const key = "reportcollector:table-dimensions:row-height-test";
+    const key = "reportcollector:table-dimensions:global";
     window.localStorage.removeItem(key);
     const { result, unmount } = renderHook(() => useViewState("row-height-test"));
-    expect(result.current.rowHeight).toBe(36);
-    act(() => result.current.setRowHeight(18));
     expect(result.current.rowHeight).toBe(18);
+    act(() => result.current.setRowHeight(36));
+    expect(result.current.rowHeight).toBe(36);
     unmount();
-    const restored = renderHook(() => useViewState("row-height-test"));
-    expect(restored.result.current.rowHeight).toBe(18);
+    const restored = renderHook(() => useViewState("another-project"));
+    expect(restored.result.current.rowHeight).toBe(36);
     act(() => restored.result.current.setRowHeight(72));
-    expect(restored.result.current.rowHeight).toBe(18);
+    expect(restored.result.current.rowHeight).toBe(36);
     act(() => restored.result.current.setRowHeight(36));
     expect(restored.result.current.rowHeight).toBe(36);
     act(() => restored.result.current.setRowHeight(18));
     act(() => restored.result.current.resetRowHeight());
-    expect(restored.result.current.rowHeight).toBe(36);
+    expect(restored.result.current.rowHeight).toBe(18);
     cleanup();
     window.localStorage.removeItem(key);
 });
@@ -112,12 +112,12 @@ test("an invalid stored fill direction falls back to the default", () => {
 });
 
 test("old arbitrary row heights fall back to the default density", () => {
-    const key = "reportcollector:table-dimensions:legacy-row-height-test";
+    const key = "reportcollector:table-dimensions:global";
     window.localStorage.setItem(key, JSON.stringify({ rowHeight: 72 }));
     const { result } = renderHook(() => useViewState("legacy-row-height-test"));
-    expect(result.current.rowHeight).toBe(36);
+    expect(result.current.rowHeight).toBe(18);
     act(() => result.current.setRowHeight(17));
-    expect(result.current.rowHeight).toBe(36);
+    expect(result.current.rowHeight).toBe(18);
     cleanup();
     window.localStorage.removeItem(key);
 });

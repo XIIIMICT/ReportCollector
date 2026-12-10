@@ -36,6 +36,8 @@ export function ViewStrip({
     rowHeight,
     onRowHeightChange,
     onResetRowHeight,
+    treeExpanded,
+    onTreeExpandedChange,
     onReset,
     isFullscreen,
     isFullscreenPending,
@@ -51,6 +53,8 @@ export function ViewStrip({
     rowHeight?: number;
     onRowHeightChange?: (value: number) => void;
     onResetRowHeight?: () => void;
+    treeExpanded?: boolean | undefined;
+    onTreeExpandedChange?: ((value: boolean) => void) | undefined;
     onReset: (scope: "columnWidths" | "filtersSorting") => void;
     isFullscreen: boolean;
     isFullscreenPending: boolean;
@@ -143,6 +147,20 @@ export function ViewStrip({
                                   ),
                               )
                             : null}
+                        {onTreeExpandedChange && treeExpanded !== undefined
+                            ? menuItem(
+                                  "tree-expansion",
+                                  treeExpanded
+                                      ? "Свернуть все агрегирующие строки"
+                                      : "Развернуть все агрегирующие строки",
+                                  false,
+                                  treeExpanded ? (
+                                      <Collapse aria-hidden="true" />
+                                  ) : (
+                                      <Expand aria-hidden="true" />
+                                  ),
+                              )
+                            : null}
                         {menuItem(
                             "reset-column-widths",
                             columnResetLabel,
@@ -202,6 +220,9 @@ export function ViewStrip({
                 onRowHeightChange?.(
                     rowHeight === MIN_ROW_HEIGHT ? DEFAULT_ROW_HEIGHT : MIN_ROW_HEIGHT,
                 );
+                break;
+            case "tree-expansion":
+                onTreeExpandedChange?.(!treeExpanded);
                 break;
             case "reset-column-widths":
                 onReset("columnWidths");

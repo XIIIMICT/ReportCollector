@@ -78,6 +78,7 @@ export type ReadonlyDictionarySectionProps<Row extends ReadonlyDictionaryRow> = 
     /** Plugins registered only while merge ranges are non-empty (logistics). */
     mergePlugins?: GridPlugin[] | undefined;
     treeConfig?: TreeConfig | undefined;
+    treeExpanded?: boolean | undefined;
     /** Initial client-side header filter used only when nothing is remembered. */
     defaultFilters?: Record<string, ColumnFilter> | undefined;
     /** Sorting used only until the operator sorts a column themselves. */
@@ -124,6 +125,7 @@ export function ReadonlyDictionarySection<Row extends ReadonlyDictionaryRow>({
     plugins,
     mergePlugins,
     treeConfig,
+    treeExpanded,
     defaultFilters,
     defaultSorting,
     buildCellMerge,
@@ -246,6 +248,7 @@ export function ReadonlyDictionarySection<Row extends ReadonlyDictionaryRow>({
                             NO_PLUGINS
                         }
                         treeConfig={treeConfig}
+                        treeExpanded={treeExpanded}
                         cellMerge={cellMerge}
                         onCommit={NEVER_COMMIT}
                         onPlaceholderCommit={NEVER_COMMIT}

@@ -38,6 +38,7 @@ export const DEFAULT_VIEW_STATE: ViewState = {
 export const DEFAULT_ROW_HEIGHT = 36;
 export const MIN_ROW_HEIGHT = DEFAULT_ROW_HEIGHT / 2;
 const TABLE_DIMENSIONS_PREFIX = "reportcollector:table-dimensions:";
+const TABLE_DIMENSIONS_KEY = `${TABLE_DIMENSIONS_PREFIX}global`;
 
 function validRowHeight(value: unknown): value is number {
     return value === MIN_ROW_HEIGHT || value === DEFAULT_ROW_HEIGHT;
@@ -119,25 +120,22 @@ export type ViewStateControls = ViewState & {
     resetRowHeight: () => void;
 };
 
-function readRowHeight(projectKey: string): number {
-    if (typeof window === "undefined") return DEFAULT_ROW_HEIGHT;
+function readRowHeight(): number {
+    if (typeof window === "undefined") return MIN_ROW_HEIGHT;
     try {
-        const raw = window.localStorage.getItem(TABLE_DIMENSIONS_PREFIX + projectKey);
-        if (!raw) return DEFAULT_ROW_HEIGHT;
+        const raw = window.localStorage.getItem(TABLE_DIMENSIONS_KEY);
+        if (!raw) return MIN_ROW_HEIGHT;
         const parsed = JSON.parse(raw) as { rowHeight?: unknown };
-        return validRowHeight(parsed.rowHeight) ? parsed.rowHeight : DEFAULT_ROW_HEIGHT;
+        return validRowHeight(parsed.rowHeight) ? parsed.rowHeight : MIN_ROW_HEIGHT;
     } catch {
-        return DEFAULT_ROW_HEIGHT;
+        return MIN_ROW_HEIGHT;
     }
 }
 
-function writeRowHeight(projectKey: string, value: number): void {
+function writeRowHeight(value: number): void {
     if (typeof window === "undefined") return;
     try {
-        window.localStorage.setItem(
-            TABLE_DIMENSIONS_PREFIX + projectKey,
-            JSON.stringify({ rowHeight: value }),
-        );
+        window.localStorage.setItem(TABLE_DIMENSIONS_KEY, JSON.stringify({ rowHeight: value }));
     } catch {
         // Storage is an enhancement; the in-memory value remains usable.
     }
@@ -153,9 +151,7 @@ export function useViewState(projectKey: string): ViewStateControls {
     const [state, setState] = useRestoredState<ViewState>(DEFAULT_VIEW_STATE, () =>
         readStoredViewState(projectKey),
     );
-    const [rowHeight, setRowHeightState] = useRestoredState(DEFAULT_ROW_HEIGHT, () =>
-        readRowHeight(projectKey),
-    );
+    const [rowHeight, setRowHeightState] = useRestoredState(MIN_ROW_HEIGHT, readRowHeight);
 
     const setHeaderPinned = useCallback(
         (value: boolean) => {
@@ -197,13 +193,13 @@ export function useViewState(projectKey: string): ViewStateControls {
         (value: number) => {
             if (!validRowHeight(value)) return;
             setRowHeightState(value);
-            writeRowHeight(projectKey, value);
+            writeRowHeight(value);
         },
-        [projectKey, setRowHeightState],
+        [setRowHeightState],
     );
 
     const resetRowHeight = useCallback(() => {
-        setRowHeight(DEFAULT_ROW_HEIGHT);
+        setRowHeight(MIN_ROW_HEIGHT);
     }, [setRowHeight]);
 
     return {

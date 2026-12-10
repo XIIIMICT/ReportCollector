@@ -243,6 +243,7 @@ type Props = {
      * dictionary tab that renders a parent→children hierarchy.
      */
     treeConfig?: TreeConfig | undefined;
+    treeExpanded?: boolean | undefined;
     /**
      * Merged-cell ranges (rowSpan) of the visible data — the «Реализация»
      * product column folds each product's region rows into one cell. Always
@@ -387,6 +388,7 @@ function DataGridInner(
         namespace,
         plugins,
         treeConfig,
+        treeExpanded,
         cellMerge,
         onCommit,
         onPlaceholderCommit,
@@ -412,6 +414,61 @@ function DataGridInner(
     forwardedRef: Ref<DataGridHandle>,
 ) {
     const gridRef = useRef<HTMLRevoGridElement>(null);
+    const treeInitialized = useRef(false);
+    useEffect(() => {
+        if (!treeConfig || treeExpanded === undefined) return;
+        let cancelled = false;
+        const grid = gridRef.current;
+        if (!grid) return;
+        const key = `reportcollector:tree-nodes:${section}`;
+        const save = (event: Event) => {
+            const ids = (event as CustomEvent<{ expandedRowIds: Set<unknown> }>).detail
+                .expandedRowIds;
+            try {
+                localStorage.setItem(key, JSON.stringify([...ids]));
+            } catch {
+                /* Storage is optional. */
+            }
+        };
+        void grid.getPlugins().then((plugins) => {
+            if (cancelled) return;
+            const tree = plugins.find(
+                (plugin) => "expandAll" in plugin && "collapseAll" in plugin,
+            ) as
+                | {
+                      expandAll: () => void;
+                      collapseAll: () => void;
+                      expandRowsById: (ids: Iterable<unknown>) => void;
+                      getExpandedRowIds: () => Set<unknown>;
+                  }
+                | undefined;
+            if (!tree) return;
+            let saved: unknown = null;
+            if (!treeInitialized.current) {
+                try {
+                    saved = JSON.parse(localStorage.getItem(key) ?? "null");
+                } catch {
+                    /* Use the default. */
+                }
+            }
+            if (Array.isArray(saved)) {
+                tree.collapseAll();
+                tree.expandRowsById(saved);
+            } else if (treeExpanded) tree.expandAll();
+            else tree.collapseAll();
+            treeInitialized.current = true;
+            try {
+                localStorage.setItem(key, JSON.stringify([...tree.getExpandedRowIds()]));
+            } catch {
+                /* Storage is optional. */
+            }
+            grid.addEventListener("tree-state-changed", save);
+        });
+        return () => {
+            cancelled = true;
+            grid.removeEventListener("tree-state-changed", save);
+        };
+    }, [section, treeConfig, treeExpanded]);
     const gridAdapter = useMemo(() => createRevoGridAdapter<GridRow>(gridRef), []);
     // CellMergePlugin binds its config to the grid's `cellMerge` DOM property
     // through the same property watcher as `hideColumns` (the plugin's setter

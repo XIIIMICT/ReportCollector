@@ -45,6 +45,7 @@ import { FormStatus } from "@/shared/ui/form-status";
 import { toGridRow, updateClipboardActions, type ClipboardActions } from "@/shared/ui/text-helpers";
 import { useFullscreenPanels } from "@/shared/ui/use-fullscreen-panels";
 import type { ExportMode } from "@/shared/ui/use-table-export";
+import { useTreeExpansion } from "@/shared/ui/use-tree-expansion";
 import { useViewState, type FillDirection } from "@/shared/ui/use-view-state";
 import { ViewStrip } from "@/shared/ui/view-strip";
 import { WorkspaceContent, WorkspaceFullscreenPanels } from "@/shared/ui/workspace-layout";
@@ -238,6 +239,11 @@ export function MappingsWorkspace({
     }, [selectedTabId]);
 
     const selectedTab = visibleTabs.find((t) => t.id === selectedTabId) ?? visibleTabs[0] ?? null;
+    const treeSection =
+        selectedTab && isTreeSection(selectedTab.section as DictionarySection)
+            ? selectedTab.section
+            : undefined;
+    const [treeExpanded, setTreeExpanded] = useTreeExpansion(PROJECT_KEY, treeSection);
     const isRowsTab = selectedTab?.section === "mappingsRows";
     const isProducersTab = selectedTab?.section === "mappingsProducers";
     const isEditableMappingTab = isRowsTab || isProducersTab;
@@ -334,6 +340,8 @@ export function MappingsWorkspace({
                     rowHeight={rowHeight}
                     onRowHeightChange={setRowHeight}
                     onResetRowHeight={resetRowHeight}
+                    treeExpanded={treeSection ? treeExpanded : undefined}
+                    onTreeExpandedChange={treeSection ? setTreeExpanded : undefined}
                     onReset={handleStripReset}
                     columnResetLabel="Сбросить ширину столбцов"
                     isFullscreen={isFullscreen}
@@ -453,6 +461,7 @@ export function MappingsWorkspace({
                     ) : (
                         <MappingsDictionarySection
                             key={selectedTab.id}
+                            treeExpanded={treeExpanded}
                             section={selectedTab.section as DictionarySection}
                             load={
                                 selectedTab.load ??
@@ -494,6 +503,7 @@ function MappingsDictionarySection({
     headerPinned,
     rowHeight,
     fillDirection,
+    treeExpanded,
     onGridStatsChange,
     onSelectionLabelChange,
     onSelectionDetailChange,
@@ -506,6 +516,7 @@ function MappingsDictionarySection({
     headerPinned: boolean;
     rowHeight: number;
     fillDirection?: FillDirection;
+    treeExpanded: boolean;
     onGridStatsChange: (stats: GridViewStats) => void;
     onSelectionLabelChange: (label: string | null) => void;
     onSelectionDetailChange: (detail: string | null) => void;
@@ -539,6 +550,7 @@ function MappingsDictionarySection({
             toGridRow={withSourceRowNumber}
             plugins={isTreeSection(section) ? DICTIONARY_PLUGINS : undefined}
             treeConfig={isTreeSection(section) ? DICTIONARY_TREE_CONFIG : undefined}
+            treeExpanded={isTreeSection(section) ? treeExpanded : undefined}
             defaultSorting={isTreeSection(section) ? CHILD_COUNT_SORTING : undefined}
             onGridStatsChange={onGridStatsChange}
             onSelectionLabelChange={onSelectionLabelChange}
