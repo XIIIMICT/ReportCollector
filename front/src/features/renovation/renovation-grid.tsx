@@ -846,7 +846,6 @@ function RenovationGridInner(
             if (field.dbName === ROW_TYPE_PROP || field.dbName === CHILD_COUNT_PROP) continue;
             const left = geometry.offsets.get(field.dbName);
             if (left === undefined) continue;
-            // Every column carries a strip number now, the audit trio included.
             const number = columnNumber(field);
             cells.push({
                 key: field.dbName,

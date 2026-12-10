@@ -6,22 +6,17 @@ only the section your task needs, then follow the pointer.
 
 ## What it is
 
-Corporate raw-material planning system: Excel-like «Движение» and «Цены» forms,
-dictionaries, real-time collaborative editing (cell leases, presence),
-report-month fixing with a version archive, and Excel import/export. Three further
-projects: **КППК** (`/kppk`, corporate `raw.kppk_*` dumps loaded by the operator),
-**Логистика** (`/logistics`, role-based rates on the external `dict` schema) and
-**Мэппинги** (`/mappings`, admin-only product-group mappings over read-only `dict`
-tables, export only).
-Domain contracts — `docs/DOMAINS.md`; collaboration protocol — `docs/COLLAB.md`.
+Corporate planning system with collaborative grids, version archives and Excel
+import/export. «Сырьё» owns «Движение» and «Цены». For «Ремонт» plan versions
+and calculations see `docs/RENOVATION-DESIGN.md` and `docs/DATA-JOBS.md`.
+For КППК, Логистика and Мэппинги see `docs/DOMAINS.md`. Cell leases, presence
+and undo are documented in `docs/COLLAB.md`.
 
 - `front/` — Next.js 16.4.6 (App Router, React 19, revo-grid 4.32.0, HeroUI v3,
   Tailwind 4, Zod 4), Bun 1.4.x. Frontend rules — `front/AGENTS.md`.
 - `back/` — FastAPI + SQLModel + Alembic (Python 3.15, **uv**), asyncpg, Valkey.
   Backend and cross-stack data rules — `back/AGENTS.md`.
-- Durable toolchain pins: Python 3.15.2, Bun 1.4.5, Node 26 (26.13.1 current),
-  CI actionlint 1.7.12; local/CI Postgres 19 (disposable only). Monitoring image
-  pins and the PG19 dump/restore caveat — `docs/WORKFLOW.md`, `docs/RUNBOOKS.md`.
+- Toolchain and CI pins — `docs/WORKFLOW.md`. PostgreSQL restore compatibility — `docs/RUNBOOKS.md`.
 - Ports: `FRONT_PORT=5000` / `BACKEND_PORT=8000` from the root `.env` (mandatory) are **container-side only** — the app publishes no host ports. Only nginx is public (`80` → `443` TLS); DB/monitoring/Keycloak admin ports bind `127.0.0.1`; `infra/check_host_binds.py` guards the rendered config in CI. Full per-port decision table — `docs/ARCHITECTURE.md`, «Published-port contract».
 - Compose: `compose.yaml` with `prod`/`dev` profiles; infrastructure is started
   explicitly — `just db-stand`, `just auth-stand`, `just monitoring-stand`,
@@ -36,17 +31,15 @@ Domain contracts — `docs/DOMAINS.md`; collaboration protocol — `docs/COLLAB.
 | e2e smoke (running stack required) | `bun run --cwd front test:e2e --project=smoke` (`E2E_BASE_URL`, `KEYCLOAK_ENABLED=false`); local default origin is the proxy `https://127.0.0.1`, CI uses the isolated stand `http://127.0.0.1:15000`; `--project=ui-keycloak` needs the separately prepared stack |
 | Back lint/format/type | `uv run --directory back ruff check --fix` · `ruff format` · `ty check --fix` |
 | Front lint/format/type | `bun run --cwd front lint` · `format` · `typecheck` |
-| Front bundle analysis | `bun run --cwd front analyze` — Turbopack snapshot + JSONL graph in `front/.next/diagnostics/analyze` (gitignored); details — `docs/FRONTEND-REFACTOR.md` |
+| Front bundle analysis | `bun run --cwd front analyze` — `docs/FRONTEND-REFACTOR.md` |
 | Everything at once | `just lint` · `just typecheck` · `just test` · `just e2e` |
 | Stack dev/prod | `just dev` (hot reload, `--watch`) · `just prod` |
 | Infrastructure | `just db-stand` (postgres + valkey) · `just auth-stand` (keycloak) |
 | Observability | `just monitoring-stand` (full stack) · `just monitoring` (Alloy only, external Loki) · `just drift-check` (shared-config drift). Backend `/metrics`; logs carry `env=<LOG_ENV>`. Mail routing and the SMTP-relay deviation — `docs/ARCHITECTURE.md` |
 | PostgreSQL backup | `just backup-stand` (daily dump + weekly restore drill) · `just backup-now` · `just backup-drill` · `just backup-logs`. Contract, restore procedure and alert response — `docs/RUNBOOKS.md` |
 | Standalone proxy | `just proxy-stand` (80/443 → front + WS back; same files as the central stack) |
-| Migrations | `just migrate` (legacy host deps) or `just migrate-docker` / `just migrate-docker-current` (one-off container from a freshly rebuilt prod image; preflight prints target, never a password) — never edit an applied prod migration. `lock_timeout=30s`: a blocked migration fails loudly. Operator runbook — `docs/RUNBOOKS.md` «Containerized migration»; process — `docs/WORKFLOW.md` |
-| New DB / legacy adoption | New: `just migrate`. Adopting legacy head `0015_plan_row_col_218` is unsupported after 0041 (`r_plan_rows` was rebuilt) — `docs/WORKFLOW.md` |
-| Seeds (host, legacy) | `just seed` **recreates the schema — ask first**; `just seed-kppk`, `just seed-logistics`, `just seed-mappings`, `just seed-dev-dict` (local/CI only, never prod). Details — `back/AGENTS.md` |
-| Seeds (Docker) | Safe/idempotent: `just seed-docker`, `...-data`, `...-dev-dict`, `...-logistics`, `...-mappings`, `...-current`; DESTRUCTIVE and separate: `...-renovation`, `...-kppk`, `...-reset`. Freshly rebuilt prod image + preflight + `--no-deps`, no host uv. `ALLOW_SEED=1` for EVERY seed, `ALLOW_DESTRUCTIVE_SEED=1` for destructive ones, `ALLOW_LOCAL_DB=1` for local targets; Procedure — `docs/RUNBOOKS.md` «Containerized seeds» |
+| Migrations | `just migrate` (host) or `just migrate-docker` / `just migrate-docker-current`. Check target and legacy adoption constraints in `back/AGENTS.md`. Never edit an applied migration. |
+| Seeds | `just seed` recreates the schema and requires confirmation. Select the scoped or Docker recipe and required flags in `back/AGENTS.md` and `docs/RUNBOOKS.md` before running. |
 
 ## Tooling
 
@@ -87,7 +80,7 @@ picks another interpreter (use `uv run pytest`); `npx` picks another resolver.
   or secrets, every ambiguity asked — `docs/WORKFLOW.md`.
 - **One home per fact:** keep a line plus a pointer here, never a full copy;
   record new landmines in the matching `docs/` section or nested guide.
-- **Git:** root `.gitignore` is deny-all + explicit whitelists (`back/`, `front/`,
+- Commit or push only on explicit request. **Git:** root `.gitignore` is deny-all + explicit whitelists (`back/`, `front/`,
   `docs/`, `infra/`, `.github/`); a new root file must be whitelisted. Check
   `git status` and branch before any git operation. Never commit debug files
   (`back/tests/debug_*.py`, `front/e2e/*-probe*`, `front/e2e/probe/`).
@@ -122,10 +115,7 @@ picks another interpreter (use `uv run pytest`); `npx` picks another resolver.
 - `docs/GRID.md` — revo-grid forms, columns, clipboard, selection, coordinates,
   tooltips; split into `###` sections — jump to the heading.
 - `docs/TODO.md` — the single engineering backlog and product deferrals.
-- `docs/LOAD-PROFILES.md` — ASSUMPTION-only target load profiles (no usage data).
-- `docs/LOAD-BASELINE.md` — measured SCALED-DOWN k6 baseline, exact commands and caveats; suite in `load/`, on-demand workflow `.github/workflows/load-baseline.yaml`.
-- `docs/PRESENCE-FANOUT.md` — P1-3 coalesced-presence before/after k6 measurements (N=50/100/200) and UNMEASURED caveats.
-- `docs/LEASE-BATCHING.md` — verified lease/token model, batched EVALSHA semantics and before/after k6 measurements.
+- Load assumptions — `docs/LOAD-PROFILES.md`. Measurements — `docs/LOAD-BASELINE.md`, `docs/PRESENCE-FANOUT.md`, `docs/LEASE-BATCHING.md`.
 - `docs/RUNBOOKS.md` — PostgreSQL backup/restore runbook: schedule, retention,
   RPO assumption, drill cadence, off-host config, monitoring contract and alert response.
 - `docs/LIMITS.md` — owner-approved Phase 9 limit decisions.
@@ -133,7 +123,5 @@ picks another interpreter (use `uv run pytest`); `npx` picks another resolver.
 - `docs/KEYCLOAK.md` — OIDC flow, prod config, claims→user, diagnostics. Prod
   artifacts (OIDC discovery, access-token example) — `docs/keycloak/`.
 - `docs/samples/renovation_td_example.xlsb` — the committed importer template.
-- Historical only: `docs/RENOVATION_MIGRATION_CONTEXT.md`.
 
-**When behavior changes — update the corresponding file in `docs/`.** That's a
-requirement, not a wish: the docs are the source of context for future agents.
+Update the matching domain or operations guide whenever behavior changes.

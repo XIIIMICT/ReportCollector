@@ -5,8 +5,8 @@ overview, environment and API contract stay in `ARCHITECTURE.md`.
 
 ## Data model (project «КППК», key `kppk`)
 
-Phase 1 copies the source tables of the corporate КППК database into the program
-schema and exposes the four dictionaries the «Таблицы.xlsx» phase builds on.
+КППК copies corporate source tables into the application schema for its
+realization, cost and dictionary forms.
 
 The **original data is not in the repository**: `raw.kppk_*` ships as SQL dumps
 the operator loads into the database. The seeder only needs the database — plus
@@ -59,8 +59,8 @@ The `dict` schema belongs to another project and is never created or touched.
 - **Seeder** `just seed-kppk` (`back/src/scripts/seed_kppk.py`, one
   transaction): re-copies the source tables on every run (truncate + re-insert,
   audit stamps on the four dictionaries) and rebuilds `kppk_org_products` from
-  the matrix; products and ДЗО are matched by exact display name — no
-  normalization (spaces stay significant). The realization/production copies
+  the matrix. Product and ДЗО names use `normalize_text` for matching:
+  trim, collapse whitespace (including NBSP) and replace `;` with `,`. The realization/production copies
   resolve that text into `product_id`/`market_id` on the way in, and the seed
   FAILS on a source row whose product or market is not in the dictionaries
   instead of writing an unresolvable copy. The ДЗО copy keeps the source id,
@@ -71,23 +71,18 @@ The `dict` schema belongs to another project and is never created or touched.
   «ДЗ», «БЗ») when a restored schema left it empty (`markets_created` in the
   counters). The `kppk` project row and its user links are owned by
   `just seed` / self-provisioning, not by this seeder.
-- **Workspace** `front/src/features/kppk/kppk-workspace.tsx`: three static tabs
-  over the copies («Продуктовые позиции» follow the «Сырьевые позиции» form —
-  the source number «№» leads (editable, unique server-side), then the product
-  with its ДЗО multi-select column, values comma-separated; «ДЗО» keeps the
-  code and the full name only — ordered by the name, no number, no time
-  zone). The «Периоды» dictionary is backend-only in this phase — its tab is
-  hidden until «Таблицы.xlsx». Tabs are visible to every project member,
-  editing is admin-only (mirrored by a read-only grid). No realtime
-  collaboration (no WS room) and no fixing in this phase, but the shared
-  action-bar mechanics are in place: undo/redo through the server-side
-  collaboration journal (page `session_id`, history per tab) and Excel export
-  of the whole/visible table through the common dictionary renderer.
+- Period generation spans September 2023 through December of the following
+  calendar year. Empty generated figures are NULL. An explicit source zero
+  remains zero (`_generate_periods` in `back/src/scripts/seed_kppk.py`).
+- **Workspace:** «Реализация» and «Себестоимость» precede the product positions,
+  raw positions and ДЗО dictionaries. «Пользователи» is visible to admins.
+  The realization room follows the selected slice. See `KPPK_TABS` and
+  `visibleTabs` in `front/src/features/kppk/kppk-workspace.tsx`.
 
 ## Data model (project «Логистика», key `logistics`)
 
-Phase 1 is the dictionaries of the corporate logistics database plus the main
-«Ставки» table. The dictionaries are not copied: the tables live in the external
+«Ставки» uses application-owned delivery routes and period costs alongside
+corporate reference dictionaries. The dictionaries are not copied: the tables live in the external
 **`dict`** schema (`back/dicts.sql`) and the API only reads them — no migration
 creates them, no seeder writes them, and no endpoint mutates them. The DB role
 needs SELECT on `dict.countries`, `dict.transport_types`, `dict.vehicle_types`,

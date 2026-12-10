@@ -5,87 +5,22 @@ contracts. Keep one home per fact.
 
 ## Domain invariants (server side)
 
-- **КППК** (`/kppk`) copies corporate `raw.kppk_*` tables; the originals are NOT
-  in the repo (the operator loads dumps). `just seed-kppk` creates missing
-  sources from `back/src/kppk/data/{source_schema.sql,demo_source_rows.sql}` and
-  rebuilds «Продуктовые позиции» and the period rows in ONE transaction.
-  Unknown product/market text **fails** the copy — no silent skip. `dict` is
-  never touched. Text is normalized by `normalize_text`
-  (`back/src/kppk/constants.py`): trim, single spaces, NBSP included — the
-  dictionaries are keyed by NAME. Periods are rebuilt from Sep 2023 to Dec of
-  next year with zero values; the seed TRUNCATES those tables first.
-- **Логистика** (`/logistics`) is role-based: administrator (all rows/tabs),
-  reviewer (all rates read-only, no dictionaries), asset worker (only granted
-  assets, no «Актив» column — the server stamps it), blocked (`is_active` is
-  role-derived; a worker with no grants is blocked). Since migration 0055 the
-  main table is split: `l_delivery_routes` holds ONE global route per asset ×
-  route × transport, stamped with the period it was added and shown in every
-  later period; `l_delivery_costs` holds that route's cost in one period
-  (`UNIQUE(route_id, period_date)`, FK `ON DELETE RESTRICT`). A cost row appears
-  only when a cost cell is first filled and is removed when the last one is
-  cleared; route fields are read-only, cost fields editable. It has FKs into
-  the external **`dict`** schema — migration `0035_logistics_rates` fails without it
-  (`LOGISTICS_DICT_SCHEMA`, default `dict`; tests use their own schema). Soft
-  deletes (`deleted_at`) stay valid and show «УДАЛЕНО: …»; physically deleted
-  rows are refused. Every read filters `deleted_at IS NULL`.
-- Computed and NOT stored on rates: «Направление» (departure РФ → destination
-  market РФ/БЗ/ДЗ, else destination РФ → Импорт, else Экспорт), «Опасный» and
-  «ЕТСНГ» (from `dict.product_groups.is_hazardous`/`tariff_nomenclature char(6)` through the
-  «Номенклатурная группа» reference), `rub / USD rate` (the rate of that month
-  from `raw.planning_currency_rates` joined to `dict.currencies`, `str_code='USD'`),
-  month-over-month net / pseudo-% deviations. Months without a USD rate are not
-  selectable and are refused by the API. Rows are edited in place; only an
-  admin deletes them, and the delete is journaled so undo restores the row.
-  The route points A/B are `dict.routepoints` references resolved to «name (code)»
-  labels; the two ends must differ (the editor hides the chosen point from the
-  other dropdown and the server refuses equal ids).
-- The two rates tables collaborate like КППК: room `logisticsRates` per period,
-  undo scope `logisticsRates/<period>`, canonical cells
-  `l_delivery_routes/<routeId>/<costField>`. The trailing empty row is a LOCAL
-  draft of the ROUTE half only; cost cells are filled later, per period.
-- `dict` dictionaries (countries, transport/vehicle matrix, org prefixes,
-  product groups, currencies, route points with their types, RF subjects and
-  federal districts) are read-only here; `back/dicts.sql`. Every lookup filters
-  `deleted_at IS NULL`; a soft-deleted referenced row keeps its «УДАЛЕНО: » label.
-  The corporate `is_hazardous`/`tariff_nomenclature` columns are nullable:
-  the flat `product-groups` option readers normalize NULL to false/empty
-  string (the rates' «Опасный» is always a boolean); the shared NOMENCLATURE
-  TREE passes a NULL hazard flag through for both groups and products so its
-  cell renders empty, like the plan's nullable «Наличие МТР».
-  A missing
-  table returns a demo list with `source="fallback"`. The FX source
-  `planning_currency_rates` lives in `LOGISTICS_RAW_SCHEMA` (default `raw`);
-  tests point it at their own schema. Nothing in this application writes to
-  `dict` or `raw`: no migration creates them, and no seeder touches them except
-  `just seed-dev-dict` (locally/CI only, creates both sources when absent).
-  `just seed-logistics` seeds only our side and is idempotent.
-- Migrations `0032`–`0035` create the logistics project, price-kind enum and
-  the original `l_rates`; `0052` replaces the placeholder product/hazard fields
-  with a `dict.product_groups` reference and retires `l_hazard_classes`; `0054`
-  turns the route-point placeholders into `dict.routepoints` references; `0055`
-  drops `l_rates` and creates `l_delivery_routes`/`l_delivery_costs`. App-owned
-  tables use the `l_` prefix. Details — `docs/DOMAINS.md`.
-- **Мэппинги** (`/mappings`, `m_` prefix) is administrator-only: `resolve_mappings_access`
-  requires an active `admin` link (`blocked`/no link refused), and the server
-  enforces it on every endpoint — the UI placeholder is not a gate. Migration
-  head is `0050_product_producer_mappings`; `0046` inserts the project row and
-  creates `m_product_group_mappings`: `user_value` (NOT NULL text), three
-  external UUID references (`product_group_id` → `dict.product_groups`,
-  `uom_id` → `dict.uom`, `org_id` → `dict.orgs`, `ON DELETE RESTRICT`),
-  `period_start`/`period_end` with `period_end > period_start`, and the audit
-  trio; its business key is UNIQUE and periods may not overlap. `0050` adds
-   `m_product_producer_mappings` (`product_id` → `dict.products`,
-   `reseller_id`/`actual_producer_id` → `dict.orgs`, same periods/audit); the two
-   actives must differ and its key is `(product_id, actual_producer_id,
-   period_start, period_end)`. Each migration
-  FAILS if those `dict` tables are missing (`MAPPINGS_DICT_SCHEMA`, default
-  `dict`); the app never creates or writes them — `dict` dictionaries are
-  read-only, a missing table gives `source="fallback"` demo rows, an existing
-  empty table stays empty. Main-table collab: rooms `rm:mappings:mappingsRows:` and `rm:mappings:mappingsProducers:`
-  (the generic key omits an empty scope), `WS /api/ws/mappings`, undo scopes
-  `mappingsRows/` and `mappingsProducers/`; the three dictionary sections are `READ_ONLY`
-  (no room/journal/edits) but exportable. Excel export
-  only, no import. Details — `docs/DOMAINS.md`, `docs/COLLAB.md`, `docs/GRID.md`.
+- **КППК:** the operator owns corporate `raw.kppk_*` dumps. `just seed-kppk`
+  rebuilds product positions and period rows in one destructive transaction.
+  Unknown product/market names abort the copy. Source fixtures, normalization
+  and period range are documented in `docs/DOMAINS.md`.
+- **Логистика:** enforce asset grants on the server. Routes persist across
+  periods, costs belong to a route and period, and collaboration uses the
+  route ID. Consult `docs/DOMAINS.md` for permissions, computed columns,
+  soft-deleted references, nullable flags and period rules.
+- **Мэппинги:** admin-only. Main mapping tables support collaboration and
+  export. Reference dictionaries are read-only and exportable. See
+  `docs/DOMAINS.md` for keys, period constraints and missing-table fallback,
+  and `docs/COLLAB.md` for rooms and undo scopes.
+- Logistics and mappings migrations require the external reference tables.
+  Use dedicated test schemas. Only the local/CI fixture `just seed-dev-dict`
+  creates demo reference sources. Production application writes target the
+  project-owned tables.
 
 ## Backend landmines
 

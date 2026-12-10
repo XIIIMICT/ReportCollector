@@ -50,22 +50,10 @@ live in `back/AGENTS.md`; contracts in `docs/ARCHITECTURE.md` (API),
     overrides — Tailwind utilities inline.
 11. **Workspace tabs:** main tables <splitter> dictionaries <splitter> users
     (`WorkspaceTab.separatorBefore`); «Логистика» starts with «Ставки».
-12. **Presence deltas:** `presence:update` may carry `changes` instead of a full
-    `members` map. `CollabWsClient` merges them into one authoritative map,
-    ignores non-newer `seq` values and resets the sequence on every `hello` —
-    do not replace a delta with `toMembers(message.members)` or drop the seq
-    guard (duplicate/reordered frames would corrupt presence). Details —
-    `docs/COLLAB.md`, `docs/PRESENCE-FANOUT.md`.
-13. **Keyed hot paths stay keyed:** apply plan `cell:changed` values by inverting
-    the received `table/rowId/field` keys once
-    (`renovation-workspace-view.ts::remoteCellPatchesByRow`) and resolving them
-    through the loaded-window mirror — never a loaded-rows × mergeable-fields
-    scan per frame. Resolve row-header copy selections with one id map
-    (`grid-clipboard.ts::rowsForSelectedIds`), not `rows.find` per selected id;
-    that helper belongs to the raw-materials grid, NOT the plan grid.
-    Rationale and static complexity map — `docs/FRONTEND-REFACTOR.md`,
-    «Keyed hot paths»; disposable 94k fixture + paired browser results (no gain
-    claimed) — `docs/FRONTEND-AUDIT.md` §11.
+12. Merge `presence:update.changes` by sequence and reset sequence on `hello`.
+    Full snapshots and deltas share one member map. See `docs/COLLAB.md`.
+13. Index plan cell changes by the received keys and raw-grid row-header copy
+    selections by row ID. See “Keyed hot paths” in `docs/FRONTEND-REFACTOR.md`.
 14. **Reduced motion:** every app-owned animation must become instant under
     `prefers-reduced-motion: reduce`; the policy lives in
     `src/app/styles/11-reduced-motion.css` (imported last). It also carries the
@@ -74,17 +62,9 @@ live in `back/AGENTS.md`; contracts in `docs/ARCHITECTURE.md` (API),
     reduced motion — never replace it with a blanket `animation: none`, and keep
     HeroUI's own `motion-reduce:*` rules for modals/toasts/fields intact. Do not
     tokenize the ~15 ad-hoc durations without a visual-regression comparison.
-15. **A11y:** `@axe-core/playwright` is DEV-only; scans live in `e2e/smoke.spec.ts`
-    via `e2e/helpers/a11y.ts` with explicit `wcag2a/2aa/21a/21aa` tags. Do not
-    disable rules; the one RevoGrid `aria-owns` bookkeeping row is excepted only
-    after `expectKnownGridOwnershipOnly` proves its owned ids are columnheaders.
-    Keep real `Tabs.Panel`s behind section tabs (`aria-controls`), tooltip
-    triggers and hidden dialog anchors out of the a11y tree/tab order, the
-    custom scrollbar's `role="group"`, decorative list separators via
-    `isDecorative`, the explicit focus outlines on switcher/selects/tabs, and
-    the profile name in the a11y tree at narrow widths. Strategy, findings and
-    screen-reader verification OUT OF SCOPE by maintainer decision (2026-11-28)
-    — `docs/ACCESSIBILITY.md`.
+15. Run the smoke axe checks with all configured rules. The RevoGrid ownership
+    exception requires `expectKnownGridOwnershipOnly`. Preserve the component
+    and keyboard contracts in `docs/ACCESSIBILITY.md`.
 
 ## Working rules
 
@@ -99,11 +79,7 @@ live in `back/AGENTS.md`; contracts in `docs/ARCHITECTURE.md` (API),
   number. `requestWrite` parses object bodies only by default; those two callers
   pass `{ allowScalar: true }`. Never relax the default — the strict check is
   what rejects an HTML/malformed body returned with HTTP 200.
-- Use `bunx`, not `npx`; `uv` on the backend, not bare `python`.
-- `git status` + branch before git operations; no commit/push without explicit
-  request; UTF-8/no BOM/LF.
-- `just dev` syncs a running stack via compose `--watch` — never `docker cp`.
-- e2e needs a running prepared stack, `KEYCLOAK_ENABLED=false`, workers=1. Local origin is the reverse proxy `https://127.0.0.1` (self-signed cert allowed in `playwright.config.ts`); CI overrides it with the isolated stand's `http://127.0.0.1:15000`. App ports 5000/8000 are not published on the host — see `docs/ARCHITECTURE.md`, «Published-port contract».
+- Smoke prerequisites, proxy origins, toolchain and Git rules are in root `AGENTS.md`.
 - **E2e identities and fixtures:** smoke specs resolve all credentials through
   `e2e/helpers/test-users.ts` — reserved `user1@test.local` … `user4@test.local`
   and the shared `E2E_TEST_PASSWORD` env var (placeholder in root
@@ -121,5 +97,3 @@ live in `back/AGENTS.md`; contracts in `docs/ARCHITECTURE.md` (API),
 - From `front/`, `bunx --no-install playwright test --project=smoke --list`
   discovers the smoke suite without a running stack; CI logs it and fails if a
   required spec disappears. It is not a substitute for running the suite.
-- **Docstrings:** D100–D107 are ignored in `back/pyproject.toml`; write one only
-  for a non-obvious contract, never to satisfy a linter.
