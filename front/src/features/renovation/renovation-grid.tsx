@@ -36,6 +36,7 @@ import {
     ASSET_COLUMN_WIDTH,
     ASSET_FIELD_DB_NAME,
     BLOCK_HEADER_LABELS,
+    CHILD_COUNT_PROP,
     DEFAULT_COLUMN_WIDTH,
     HEADER_LEVEL_COUNT,
     HEADER_LEVEL_HEIGHT,
@@ -45,6 +46,7 @@ import {
     MIN_COLUMN_WIDTH,
     MISSING_COMPONENT,
     ROW_HEADER_WIDTH,
+    ROW_TYPE_PROP,
     SERVICE_AUDIT_INSTANT_PROPS,
     SERVICE_COLUMNS,
     SERVICE_DB_NAMES,
@@ -547,7 +549,12 @@ function RenovationGridInner(
         // field columns to avoid a duplicated column. work_or_repair_code (the renovation
         // id) and note (the note) are always visible regardless of the
         // block filter, like the synthetic asset column.
-        const ALWAYS_VISIBLE = new Set(["work_or_repair_code", "note"]);
+        const ALWAYS_VISIBLE = new Set([
+            "work_or_repair_code",
+            "note",
+            ROW_TYPE_PROP,
+            CHILD_COUNT_PROP,
+        ]);
         return [...fields]
             .filter(
                 (field) =>
@@ -677,21 +684,30 @@ function RenovationGridInner(
     );
 
     const rowTypeField = useMemo(
-        () => displayFields.find((field) => field.dbName === "__row_type") ?? null,
+        () => displayFields.find((field) => field.dbName === ROW_TYPE_PROP) ?? null,
+        [displayFields],
+    );
+    const childCountField = useMemo(
+        () => displayFields.find((field) => field.dbName === CHILD_COUNT_PROP) ?? null,
         [displayFields],
     );
     const rowTypeWidth = rowTypeField ? fieldWidth(rowTypeField) : 0;
-    // Both synthetic columns are ordinary pinned columns: pinned by default,
+    const childCountWidth = childCountField ? fieldWidth(childCountField) : 0;
+    // The synthetic columns are ordinary pinned columns: pinned by default,
     // but the user can unpin them from the header menu like any other column.
-    const rowTypePinned = rowTypeField ? isColumnPinned("__row_type", pinnedColumns, true) : false;
+    const rowTypePinned = rowTypeField ? isColumnPinned(ROW_TYPE_PROP, pinnedColumns, true) : false;
+    const childCountPinned = childCountField
+        ? isColumnPinned(CHILD_COUNT_PROP, pinnedColumns, true)
+        : false;
     const assetPinned = isColumnPinned(ASSET_COLUMN_PROP, pinnedColumns, true);
     const specialPinnedKeys = useMemo(
         () =>
             new Set([
-                ...(rowTypePinned ? ["__row_type"] : []),
+                ...(rowTypePinned ? [ROW_TYPE_PROP] : []),
+                ...(childCountPinned ? [CHILD_COUNT_PROP] : []),
                 ...(assetPinned ? [ASSET_COLUMN_PROP] : []),
             ]),
-        [assetPinned, rowTypePinned],
+        [assetPinned, childCountPinned, rowTypePinned],
     );
     const menuPinnedKeys = useMemo(
         () => new Set([...pinnedFieldKeys, ...specialPinnedKeys]),
@@ -702,19 +718,27 @@ function RenovationGridInner(
     // the same order RevoGrid renders them (pinned first, then the rest). The
     // number strip, resize handles and header overlay all read this one map.
     const geometry = useMemo(() => {
-        const formFields = displayFields.filter((field) => field.dbName !== "__row_type");
+        const formFields = displayFields.filter(
+            (field) => field.dbName !== ROW_TYPE_PROP && field.dbName !== CHILD_COUNT_PROP,
+        );
         const items: Array<{ key: string; width: number; pinned: boolean }> = [];
         const specialItem = (key: string, width: number, pinned: boolean) => {
             items.push({ key, width, pinned });
         };
-        if (rowTypePinned && rowTypeField) specialItem("__row_type", rowTypeWidth, true);
+        if (rowTypePinned && rowTypeField) specialItem(ROW_TYPE_PROP, rowTypeWidth, true);
+        if (childCountPinned && childCountField) {
+            specialItem(CHILD_COUNT_PROP, childCountWidth, true);
+        }
         if (assetPinned) specialItem(ASSET_COLUMN_PROP, assetWidth, true);
         for (const field of formFields) {
             if (pinnedFieldKeys.has(field.dbName)) {
                 items.push({ key: field.dbName, width: fieldWidth(field), pinned: true });
             }
         }
-        if (!rowTypePinned && rowTypeField) specialItem("__row_type", rowTypeWidth, false);
+        if (!rowTypePinned && rowTypeField) specialItem(ROW_TYPE_PROP, rowTypeWidth, false);
+        if (!childCountPinned && childCountField) {
+            specialItem(CHILD_COUNT_PROP, childCountWidth, false);
+        }
         if (!assetPinned) specialItem(ASSET_COLUMN_PROP, assetWidth, false);
         for (const field of formFields) {
             if (!pinnedFieldKeys.has(field.dbName)) {
@@ -733,6 +757,9 @@ function RenovationGridInner(
     }, [
         assetPinned,
         assetWidth,
+        childCountField,
+        childCountPinned,
+        childCountWidth,
         displayFields,
         fieldWidth,
         pinnedFieldKeys,
@@ -778,13 +805,28 @@ function RenovationGridInner(
             ...(rowTypeField
                 ? [
                       {
-                          key: "__row_type",
+                          key: ROW_TYPE_PROP,
                           text: String(columnNumber(rowTypeField)),
-                          left: geometry.offsets.get("__row_type") ?? ROW_HEADER_WIDTH,
+                          left: geometry.offsets.get(ROW_TYPE_PROP) ?? ROW_HEADER_WIDTH,
                           width: rowTypeWidth,
-                          height: heightOf("__row_type"),
+                          height: heightOf(ROW_TYPE_PROP),
                           label: rowTypeField.label,
                           pinned: rowTypePinned,
+                      },
+                  ]
+                : []),
+            // The count shares the workbook ordinal with «Предприятие»; two
+            // identical strip numbers would be wrong, so this one is blank.
+            ...(childCountField
+                ? [
+                      {
+                          key: CHILD_COUNT_PROP,
+                          text: "",
+                          left: geometry.offsets.get(CHILD_COUNT_PROP) ?? ROW_HEADER_WIDTH,
+                          width: childCountWidth,
+                          height: heightOf(CHILD_COUNT_PROP),
+                          label: childCountField.label,
+                          pinned: childCountPinned,
                       },
                   ]
                 : []),
@@ -800,8 +842,8 @@ function RenovationGridInner(
             },
         ];
         for (const field of displayFields) {
-            // The synthetic row-type column has its own pinned number cell.
-            if (field.dbName === "__row_type") continue;
+            // Both synthetic columns have their own strip cells.
+            if (field.dbName === ROW_TYPE_PROP || field.dbName === CHILD_COUNT_PROP) continue;
             const left = geometry.offsets.get(field.dbName);
             if (left === undefined) continue;
             // Every column carries a strip number now, the audit trio included.
@@ -821,6 +863,9 @@ function RenovationGridInner(
         assetColumnNumber,
         assetPinned,
         assetWidth,
+        childCountField,
+        childCountPinned,
+        childCountWidth,
         displayFields,
         rowTypeField,
         rowTypePinned,
@@ -875,6 +920,8 @@ function RenovationGridInner(
             toPosition: number;
             /** Leaf header of a filterable column (its dbName) — a filter button. */
             filterColumn?: string;
+            /** Sortable virtual column: it has no server-side filter facets. */
+            sortOnly?: boolean;
             /** The cell belongs to the fixed, always-visible pinned area. */
             pinned: boolean;
         }> = [];
@@ -935,13 +982,13 @@ function RenovationGridInner(
             }
         }
         cells.sort((a, b) => a.top - b.top || a.left - b.left);
-        const rowTypeField = visibleFields.find((field) => field.dbName === "__row_type");
+        const rowTypeField = visibleFields.find((field) => field.dbName === ROW_TYPE_PROP);
         const rowTypeWidth = rowTypeField ? widthOf(rowTypeField) : 0;
         if (rowTypeField) {
             cells.push({
                 id: "row-type",
                 text: rowTypeField.label,
-                left: geometry.offsets.get("__row_type") ?? ROW_HEADER_WIDTH,
+                left: geometry.offsets.get(ROW_TYPE_PROP) ?? ROW_HEADER_WIDTH,
                 top: 0,
                 width: rowTypeWidth,
                 height: headerHeight,
@@ -952,6 +999,26 @@ function RenovationGridInner(
                 // Row type is a view toggle (the toolbar switch), not a column
                 // filter — no funnel on this header.
                 pinned: rowTypePinned,
+            });
+        }
+        const childCountField = visibleFields.find((field) => field.dbName === CHILD_COUNT_PROP);
+        if (childCountField) {
+            cells.push({
+                id: "child-count",
+                text: childCountField.label,
+                left: geometry.offsets.get(CHILD_COUNT_PROP) ?? ROW_HEADER_WIDTH,
+                top: 0,
+                width: childCountWidth,
+                height: headerHeight,
+                isTop: true,
+                level: 0,
+                fromPosition: 1,
+                toPosition: 2,
+                // The server orders tree roots by this value, but it has no
+                // filter facets: sortable header, no funnel.
+                filterColumn: CHILD_COUNT_PROP,
+                sortOnly: true,
+                pinned: childCountPinned,
             });
         }
         cells.push({
@@ -997,6 +1064,8 @@ function RenovationGridInner(
         assetPosition,
         assetPinned,
         assetWidth,
+        childCountPinned,
+        childCountWidth,
         geometry.offsets,
         headerCells,
         headerHeight,
@@ -1121,7 +1190,8 @@ function RenovationGridInner(
             // The asset is fixed per row — rows are added through the fixed
             // add-row strip below the table, not through this column.
             readonly: true,
-            tree: true,
+            // «Предприятие» is a grouping label, not a second expand control:
+            // the chevron lives only on «Тип строки» (owner decision).
             cellProperties: ({ model }) => {
                 const row = model as RenovationGridRow;
                 const isSummary = row.__id === SUMMARY_ROW_ID;
@@ -1237,9 +1307,9 @@ function RenovationGridInner(
             if (field.dbName === "updatedAt" || field.dbName === "createdAt") {
                 column.cellTemplate = dateTimeTemplate;
             }
-            // The virtual row-type column owns the second collapse control.
+            // The virtual row-type column owns the only collapse control.
             // Its pin follows the user overrides, like every other column.
-            if (field.dbName === "__row_type") column.tree = true;
+            if (field.dbName === ROW_TYPE_PROP) column.tree = true;
             if (field.cellType === "boolean") {
                 // The same native checkbox as every other grid. The plan's
                 // boolean fields are nullable (the form schema marks
@@ -1302,20 +1372,28 @@ function RenovationGridInner(
             }
             return column;
         });
-        // «Тип строки» (form position 0) and «Предприятие» (1) lead the grid,
-        // following the same pin overrides as every other column.
-        const rowTypeColumn = fieldColumns.find((column) => column.prop === "__row_type");
+        // «Тип строки», the child count and «Предприятие» lead the grid, in
+        // that order, following the same pin overrides as every other column.
+        const rowTypeColumn = fieldColumns.find((column) => column.prop === ROW_TYPE_PROP);
+        const childCountColumn = fieldColumns.find((column) => column.prop === CHILD_COUNT_PROP);
         if (rowTypePinned && rowTypeColumn) rowTypeColumn.pin = "colPinStart";
-        const formColumns = fieldColumns.filter((column) => column.prop !== "__row_type");
+        if (childCountPinned && childCountColumn) childCountColumn.pin = "colPinStart";
+        const formColumns = fieldColumns.filter(
+            (column) => column.prop !== ROW_TYPE_PROP && column.prop !== CHILD_COUNT_PROP,
+        );
         const rowTypeLead = rowTypeColumn && rowTypePinned ? [rowTypeColumn] : [];
+        const childCountLead = childCountColumn && childCountPinned ? [childCountColumn] : [];
         const assetLead = assetPinned ? [assetColumn] : [];
         const rowTypeTail = rowTypeColumn && !rowTypePinned ? [rowTypeColumn] : [];
+        const childCountTail = childCountColumn && !childCountPinned ? [childCountColumn] : [];
         const assetTail = assetPinned ? [] : [assetColumn];
         return [
             ...rowTypeLead,
+            ...childCountLead,
             ...assetLead,
             ...formColumns.filter((column) => pinnedFieldKeys.has(String(column.prop ?? ""))),
             ...rowTypeTail,
+            ...childCountTail,
             ...assetTail,
             ...formColumns.filter((column) => !pinnedFieldKeys.has(String(column.prop ?? ""))),
         ];
@@ -1329,6 +1407,7 @@ function RenovationGridInner(
         assetWidth,
         baselineBoundary,
         catalogLabelsByField,
+        childCountPinned,
         displayFields,
         editableCell,
         fieldWidth,
@@ -1520,7 +1599,11 @@ function RenovationGridInner(
                 setGridMenu({ x: event.clientX, y: event.clientY, items });
                 return;
             }
-            if (column === ASSET_COLUMN_PROP || column === "__row_type") {
+            if (
+                column === ASSET_COLUMN_PROP ||
+                column === ROW_TYPE_PROP ||
+                column === CHILD_COUNT_PROP
+            ) {
                 const items = columnMenu([column], 0);
                 if (items.length === 0) return;
                 setGridMenuOpen(true);
@@ -1752,6 +1835,8 @@ function RenovationGridInner(
                         "report-row-header--selected":
                             !row.__pinnedCopy && selectedRowIdSet.has(row.__id),
                         "report-row-header--pinned-copy": row.__pinnedCopy === true,
+                        // The whole aggregate row is green, including its «№».
+                        "report-cell--aggregate": row.__aggregate === true,
                     },
                     "data-row-id": sourceId,
                     "data-pinned-copy": row.__pinnedCopy === true ? "true" : undefined,
@@ -3456,9 +3541,16 @@ function RenovationGridInner(
         };
         if (rowTypeField) {
             push(
-                "__row_type",
-                (geometry.offsets.get("__row_type") ?? 0) + rowTypeWidth,
+                ROW_TYPE_PROP,
+                (geometry.offsets.get(ROW_TYPE_PROP) ?? 0) + rowTypeWidth,
                 rowTypePinned,
+            );
+        }
+        if (childCountField) {
+            push(
+                CHILD_COUNT_PROP,
+                (geometry.offsets.get(CHILD_COUNT_PROP) ?? 0) + childCountWidth,
+                childCountPinned,
             );
         }
         push(
@@ -3467,7 +3559,10 @@ function RenovationGridInner(
             assetPinned,
         );
         const formFields = displayFields.filter(
-            (field) => field.dbName !== "__row_type" && !SERVICE_DB_NAMES.has(field.dbName),
+            (field) =>
+                field.dbName !== ROW_TYPE_PROP &&
+                field.dbName !== CHILD_COUNT_PROP &&
+                !SERVICE_DB_NAMES.has(field.dbName),
         );
         for (let i = 0; i < formFields.length - 1; i += 1) {
             const field = formFields[i]!;
@@ -3481,6 +3576,9 @@ function RenovationGridInner(
     }, [
         assetPinned,
         assetWidth,
+        childCountField,
+        childCountPinned,
+        childCountWidth,
         displayFields,
         fieldWidth,
         geometry.offsets,
@@ -3798,7 +3896,7 @@ function RenovationGridInner(
                                   })()
                                 : null}
                         </span>
-                        {cell.filterColumn && onOpenColumnFilter ? (
+                        {cell.filterColumn && !cell.sortOnly && onOpenColumnFilter ? (
                             <button
                                 type="button"
                                 className={

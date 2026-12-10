@@ -103,7 +103,9 @@ them for migration `0035`/`0052`/`0054` (the rates table's foreign keys).
   (`logisticsProductGroups`, immediately before «Страны») reuses the mappings
   reader: `GET /api/logistics/dictionaries/nomenclature` projects the same
   `dict.product_groups` + `dict.products` tree (see the «Мэппинги» section);
-  the tree exposes «Опасный»/«ЕТСНГ» next to group rows; a NULL hazard flag —
+  the tree also exposes «Число вложенных записей» (server-computed direct-child
+  count, 0 for leaves, exported and used as the default ascending sort);
+  a NULL hazard flag —
   whether on a group or on a product — stays NULL and renders as an EMPTY
   cell (no checkbox placeholder), the same contract as the plan's nullable
   «Наличие МТР». A product's tariff code is always empty.
@@ -299,7 +301,7 @@ value to a product group, unit of measure and organization over a date period.
   `just seed-dev-dict` creates `product_groups`/`products`/`uom` alongside the logistics
   tables in dev/CI only and adds newer columns (including `uom.parent_id`/
   `conv_coeff`) to an existing local fixture; it never drops or deletes rows. `dict.product_groups` also carries a `code`; the UI
-  calls the tab «Номенклатура», shows columns «Тип»/«Код»/«Наименование»/«Единица измерения», and
+  calls the tab «Номенклатура», shows columns «Тип»/«Число вложенных записей»/«Код»/«Наименование»/«Единица измерения», and
   labels a group as «Наименование (код)» in the mapping grid and its picker;
   `is_hazardous`/`tariff_nomenclature char(6)` on the same row feed the logistics rates'
   «Опасный»/«ЕТСНГ». The
@@ -309,7 +311,7 @@ value to a product group, unit of measure and organization over a date period.
   mappings pickers still label an active by `prefix_ru`. The unit tab «Единицы
   измерения» is hierarchical, like «Номенклатура»: `dict.uom.parent_id` is a
   nullable self-reference, and the tab shows «Тип» («Эталонная» when `parent_id`
-  is NULL, otherwise «Производная»), «Код», «Краткое/Полное наименование» and
+  is NULL, otherwise «Производная»), «Число вложенных записей», «Код», «Краткое/Полное наименование» and
   the numeric «Коэффициент перевода в эталон» (`dict.uom.conv_coeff`, nullable
   `numeric(9,9)`, shown with all nine decimals). «Тип» has only two values, so
   its header filter is a fixed two-option list with no text search, and it hosts
@@ -346,18 +348,20 @@ value to a product group, unit of measure and organization over a date period.
   saved views and export): `GET /api/mappings/dictionaries/nomenclature` merges
   `dict.product_groups` with `dict.products` into one flat read-only tree built
   by `TreeDataPlugin` (registered like `CellMergePlugin`/`InfinityScrollPlugin`).
-  Every row projects `id`/`itemType`/`code`/`name`/`parentId`/`uom`; `itemType`
+  Every row projects `id`/`itemType`/`code`/`name`/`parentId`/`uom`/`childCount`; `itemType`
   already holds «Группа»/«Продукт» from the server so the grid, clipboard and
-  Excel export agree. `name` is a
+  Excel export agree. `childCount` counts only direct children (products and
+  subgroups hanging off a group; grandchildren are ignored), is 0 on products
+  and on leaves, and is computed on read — never stored in `dict`. `name` is a
   group's `name` or a product's `fullname` (one sort column), `parentId` is the
   owning group for both (a product hangs off `product_group_id`), and a group's
   `uom` is empty. At every level products come before groups; rows with a
-  missing parent become roots. Columns: «Тип» («Группа»/«Продукт»), «Код»,
+  missing parent become roots. Columns: «Тип» («Группа»/«Продукт»), «Число вложенных записей», «Код»,
   «Наименование», «Единица измерения». The expand/collapse control appears in
-  the first three columns; the tree starts fully expanded (owner decision) and
-  the arrow points down while open, right while closed. Row numbers stay bound
-  to the source row, so a collapse leaves a gap instead of renumbering the rows
-  below. The group-only `product-groups` endpoint remains the main form's
+  «Тип»/«Код»/«Наименование»; the tree starts fully expanded (owner decision) and
+  the arrow points down while open, right while closed. Row numbers follow the
+  current tree order (depth-first over rows in the active sort order), so a
+  collapse leaves a gap instead of renumbering the rows below. The group-only `product-groups` endpoint remains the main form's
   dropdown source.
 - **Access and collaboration:** `resolve_mappings_access` requires an active
   project `admin` link (blocked and missing links are refused); the UI shows a

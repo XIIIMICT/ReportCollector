@@ -219,6 +219,7 @@ describe("getEditableKeys", () => {
         const columns = DESCRIPTORS.mappingsUom ?? [];
         expect(columns.map((column) => column.key)).toEqual([
             "itemType",
+            "childCount",
             "code",
             "shortname",
             "fullname",
@@ -229,10 +230,30 @@ describe("getEditableKeys", () => {
         expect(columns[0]?.tree).toBe(true);
         // The only two values mean the popover shows no free-text search.
         expect(columns[0]?.kind).toBe("text");
-        expect(columns[4]?.label).toBe("Коэффициент перевода в эталон");
-        expect(columns[4]?.kind).toBe("number");
+        expect(columns[5]?.label).toBe("Коэффициент перевода в эталон");
+        expect(columns[5]?.kind).toBe("number");
         // dict.uom.conv_coeff is numeric(9,9): all nine decimals must show.
-        expect(columns[4]?.decimals).toBe(9);
+        expect(columns[5]?.decimals).toBe(9);
+    });
+
+    test("the direct-child count follows «Тип» in all three tree dictionaries", () => {
+        for (const section of [
+            "mappingsUom",
+            "mappingsProductGroups",
+            "logisticsProductGroups",
+        ] as const) {
+            const columns = DESCRIPTORS[section] ?? [];
+            const typeIndex = columns.findIndex((column) => column.key === "itemType");
+            const count = columns[typeIndex + 1];
+            expect(typeIndex).toBeGreaterThanOrEqual(0);
+            expect(count?.key).toBe("childCount");
+            expect(count?.label).toBe("Число вложенных записей");
+            expect(count?.kind).toBe("number");
+            expect(count?.fixed).toBe(true);
+            expect(count?.exportable).not.toBe(false);
+            // The chevron stays on the three text columns, not on the number.
+            expect(count?.tree).not.toBe(true);
+        }
     });
 });
 

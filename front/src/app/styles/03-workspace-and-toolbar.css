@@ -189,10 +189,12 @@
 }
 
 /* A read-only caption beside the inline filters («Период:», «Курс валюты:»).
-   Normal text colour, single line, vertically centred. */
+   Normal text colour, single line, vertically centred, bold — it labels the
+   two filters, unlike the muted metadata rendered elsewhere in the toolbar. */
 .toolbar-filters__caption {
     flex: 0 0 auto;
     font-size: 0.875rem;
+    font-weight: 600;
     line-height: 1.2;
     white-space: nowrap;
 }

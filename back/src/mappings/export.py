@@ -60,13 +60,24 @@ ALLOWED_KEYS: dict[str, frozenset[str]] = {
             "code",
             "name",
             "uom",
+            "childCount",
             "createdAt",
             "updatedAt",
             "updatedBy",
         }
     ),
     MAPPINGS_SECTION_UOM: frozenset(
-        {"itemType", "code", "shortname", "fullname", "convCoeff", "createdAt", "updatedAt", "updatedBy"}
+        {
+            "itemType",
+            "code",
+            "shortname",
+            "fullname",
+            "convCoeff",
+            "childCount",
+            "createdAt",
+            "updatedAt",
+            "updatedBy",
+        }
     ),
     MAPPINGS_SECTION_ORGS: frozenset(
         {

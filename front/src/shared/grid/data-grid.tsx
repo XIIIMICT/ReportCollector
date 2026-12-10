@@ -208,6 +208,21 @@ type Props = {
      * view keeps sorting enabled and temporarily disables product-cell merges.
      */
     sortable?: boolean;
+    /**
+     * Sorting used only when the section has NO remembered user sorting. The
+     * tree dictionaries open on their computed direct-child count, so the
+     * first sort level is part of the form's contract, not a user's choice.
+     * Stored sorting always wins; «Сбросить» restores this default.
+     */
+    defaultSorting?: ReadonlyArray<{ prop: string; order: GridSortingOrder }> | undefined;
+    /**
+     * Reports the ACTIVE sort levels (including the default one) so a caller can
+     * derive row order from the same state the plugin sorts by — used by tree
+     * dictionaries to number rows in the order the operator actually sees.
+     */
+    onSortingColumnsChange?:
+        | ((columns: ReadonlyArray<{ prop: string; order: GridSortingOrder }>) => void)
+        | undefined;
     /** Distinguishes width/sorting persistence when several grids share a section id. */
     namespace?: string;
     /**
@@ -367,6 +382,8 @@ function DataGridInner(
         deliveryBases,
         columnDescriptors,
         sortable = true,
+        defaultSorting,
+        onSortingColumnsChange,
         namespace,
         plugins,
         treeConfig,
@@ -552,6 +569,18 @@ function DataGridInner(
         [columnDescriptors, section],
     );
 
+    // The form's own first sort level. Storage keeps only `prop` + `order`, so
+    // this is rebuilt with the live comparator exactly like a remembered one.
+    const defaultSortColumns = useMemo<GridSortingConfig["columns"]>(
+        () =>
+            (defaultSorting ?? []).map(({ prop, order }) => ({
+                prop,
+                order,
+                cellCompare: sortCellCompare,
+            })),
+        [defaultSorting, sortCellCompare],
+    );
+
     // A remembered sorting is rebuilt into a full config (with the comparator the
     // grid needs) once per section. Storage keeps only `prop` + `order`, so a
     // column that no longer exists simply drops out.
@@ -563,19 +592,21 @@ function DataGridInner(
     if (!restoredSortingRef.current.has(section) && typeof window !== "undefined") {
         restoredSortingRef.current.add(section);
         const stored = readStoredSorting(sortingScope, section);
-        if (stored.length > 0) {
-            // The class the CSS keys the arrows on. A restored sorting is still a
-            // USER sorting: without it the indicator stays `display: none` and
-            // the header shows no arrow even though the rows are ordered.
-            // The `sorting` prop below is what pushes it into the plugin.
+        // A stored user order wins over the form default; an empty one (a reset,
+        // or a section never touched) lets the default take the first level.
+        // Both are USER sorting as far as the header arrows go: without the
+        // class the indicator stays hidden although the rows are ordered.
+        const columns =
+            stored.length > 0
+                ? stored.map((entry) => ({
+                      prop: entry.prop,
+                      order: entry.order,
+                      cellCompare: sortCellCompare,
+                  }))
+                : defaultSortColumns;
+        if (columns.length > 0) {
             userSortedSectionsRef.current.add(section);
-            sortingBySectionRef.current.set(section, {
-                columns: stored.map((entry) => ({
-                    prop: entry.prop,
-                    order: entry.order,
-                    cellCompare: sortCellCompare,
-                })),
-            });
+            sortingBySectionRef.current.set(section, { columns });
         }
     }
 
@@ -610,6 +641,14 @@ function DataGridInner(
         onSortingChange,
         sortCellCompare,
     });
+
+    // One place reports the effective sorting to callers that need the row order
+    // (tree numbering). `sortingVersion` changes on every restore/click/reset;
+    // the ref is the single source of truth, so no other call site is missed.
+    useEffect(() => {
+        const columns = sortingBySectionRef.current.get(section)?.columns ?? [];
+        onSortingColumnsChange?.(columns.map(({ prop, order }) => ({ prop, order })));
+    }, [onSortingColumnsChange, section, sortingVersion]);
 
     // ── Hidden data columns ────────────────────────────────────────────────
     // Persisted per table (project scope + section) exactly like the filters
@@ -2702,16 +2741,37 @@ function DataGridInner(
     /** Drop this section's whole sorting (the «reset view» menu). */
     const resetSorting = useCallback(() => {
         const grid = gridRef.current;
-        sortingBySectionRef.current.delete(section);
         writeStoredSorting(sortingScope, section, []);
-        userSortedSectionsRef.current.delete(section);
-        grid?.classList.remove("data-grid--user-sorted");
         const configured = configuredCellMergeRef.current;
-        if (configured !== undefined && grid) grid.cellMerge = filtersActive ? [] : configured;
-        if (grid) pushSortingToPlugin([]);
-        onSortingChange?.(false);
+        if (defaultSortColumns.length > 0) {
+            // The form's first level is not a user choice: a reset returns to it
+            // instead of leaving the tree dictionaries unsorted until reload.
+            sortingBySectionRef.current.set(section, { columns: defaultSortColumns });
+            userSortedSectionsRef.current.add(section);
+            grid?.classList.add("data-grid--user-sorted");
+            if (configured !== undefined && grid) grid.cellMerge = [];
+            if (grid) pushSortingToPlugin(defaultSortColumns);
+            onSortingChange?.(true);
+        } else {
+            sortingBySectionRef.current.delete(section);
+            userSortedSectionsRef.current.delete(section);
+            grid?.classList.remove("data-grid--user-sorted");
+            if (configured !== undefined && grid) {
+                grid.cellMerge = filtersActive ? [] : configured;
+            }
+            if (grid) pushSortingToPlugin([]);
+            onSortingChange?.(false);
+        }
         bumpSorting();
-    }, [bumpSorting, filtersActive, onSortingChange, section, sortingScope, pushSortingToPlugin]);
+    }, [
+        bumpSorting,
+        defaultSortColumns,
+        filtersActive,
+        onSortingChange,
+        section,
+        sortingScope,
+        pushSortingToPlugin,
+    ]);
 
     const resetGridView = useCallback(async () => {
         const grid = gridRef.current;

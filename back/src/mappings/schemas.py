@@ -59,6 +59,10 @@ class MappingsNomenclatureRowRead(DictServiceFields):
     # exactly like the plan's nullable «Наличие МТР».
     isHazardous: bool | None = None
     tariffNomenclature: str = ""
+    # Number of DIRECT children only (products + subgroups hanging off this
+    # group); grandchildren are not counted. Computed on read from parentId,
+    # never stored in `dict`. Products always carry 0.
+    childCount: int = 0
 
 
 class MappingsProductRowRead(DictServiceFields):
@@ -85,6 +89,8 @@ class MappingsUomRowRead(DictServiceFields):
     itemType: Literal["Эталонная", "Производная"] = "Эталонная"
     # `dict.uom.conv_coeff` — nullable numeric(9,9) conversion factor.
     convCoeff: float | None = None
+    # Number of DIRECT child units by parentId, computed on read (never stored).
+    childCount: int = 0
 
 
 class MappingsOrgRowRead(DictServiceFields):

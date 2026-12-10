@@ -41,6 +41,10 @@ type SearchAutocompleteProps = {
     allValue?: string;
     /** The pinned «Пустые» / «Не задан» row. */
     nullOption?: SpecialOption;
+    /** Extra class on option names only (descriptions stay regular). */
+    optionNameClassName?: string;
+    /** Extra class on the selected name in the closed trigger. */
+    selectedNameClassName?: string;
 };
 
 /**
@@ -65,6 +69,8 @@ export function SearchAutocomplete({
     allValue,
     nullOption,
     compactBelow,
+    optionNameClassName,
+    selectedNameClassName,
 }: SearchAutocompleteProps) {
     // The compact trigger label only applies below lg; SmartSelect handles that
     // through the same `compactLabel` prop (the value formatter respects it).
@@ -83,6 +89,8 @@ export function SearchAutocomplete({
             {...(allValue !== undefined && { allValue })}
             {...(nullOption !== undefined && { nullOption })}
             {...(compactBelow !== undefined && { compactBelow })}
+            {...(optionNameClassName !== undefined && { optionNameClassName })}
+            {...(selectedNameClassName !== undefined && { selectedNameClassName })}
         />
     );
 }

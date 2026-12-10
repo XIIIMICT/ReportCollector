@@ -196,6 +196,15 @@
     text-decoration: line-through;
 }
 
+/* Aggregating rows are green across the whole row — every data cell AND the
+   «№» row header. Placed after the per-state backgrounds so an aggregate never
+   loses the tint; the selected overlay still paints above it. */
+.renovation-grid revogr-data .rgCell.report-cell--aggregate,
+.renovation-grid .rowHeaders revogr-data .rgCell.report-cell--aggregate,
+.renovation-grid revogr-row-headers .rgCell.report-cell--aggregate {
+    background: var(--cell-calculated) !important;
+}
+
 .renovation-grid revogr-data .rgCell.report-cell--empty {
     background: var(--cell-empty) !important;
 }

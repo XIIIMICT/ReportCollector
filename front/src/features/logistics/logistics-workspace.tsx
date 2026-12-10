@@ -102,6 +102,9 @@ const NOMENCLATURE_TREE_CONFIG: TreeConfig = {
 };
 // Stable identity: RevoGrid re-registers plugins when this array changes.
 const NOMENCLATURE_PLUGINS = [TreeDataPlugin];
+// The nomenclature opens on the computed direct-child count. Stable identity:
+// a fresh array would rebuild DataGrid's default-sorting memo on every render.
+const CHILD_COUNT_SORTING = [{ prop: "childCount", order: "asc" }] as const;
 // The tab opens on nomenclature GROUPS only. This is an ordinary client-side
 // header filter (the grid narrows its source in DataGrid) — no server request.
 // The operator can clear or change it like any other column filter.
@@ -768,6 +771,7 @@ function LogisticsDictionarySection({
             defaultFilters={
                 section === "logisticsProductGroups" ? NOMENCLATURE_GROUPS_ONLY : undefined
             }
+            defaultSorting={section === "logisticsProductGroups" ? CHILD_COUNT_SORTING : undefined}
             mergePlugins={section === "logisticsProductGroups" ? undefined : MERGE_PLUGINS}
             buildCellMerge={buildCellMerge}
             onGridStatsChange={onGridStatsChange}

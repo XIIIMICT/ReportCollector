@@ -168,6 +168,12 @@ test("renovation single-cell edit persists and Ctrl+A stays disabled", async ({ 
     await loginAsTestUser(page, "admin");
     await page.goto("/renovation");
     await expect(page.locator("revogr-data .rgCell").first()).toBeVisible({ timeout: 30000 });
+    // The direct-child count sits right after «Тип строки» and is sortable.
+    await expect(
+        page.locator(".renovation-grid__header-slot").getByText("Число вложенных записей", {
+            exact: true,
+        }),
+    ).toBeVisible();
     // The first chunk arrives asynchronously: take the row once it is loaded.
     // The plan OPENS AT ITS TAIL (rows are appended at the end), so this is not
     // «№» 1 — the real position is kept alongside the id.
@@ -523,6 +529,14 @@ test("mappings workspace opens the main table and read-only dictionaries", async
     ]) {
         await page.getByRole("tab", { name, exact: true }).click();
         await expect(page.locator("revogr-data .rgCell").first()).toBeVisible({ timeout: 30000 });
+        if (name === "Номенклатура" || name === "Единицы измерения") {
+            await expect(
+                page
+                    .locator("revo-grid")
+                    .getByText("Число вложенных записей", { exact: true })
+                    .first(),
+            ).toBeVisible();
+        }
     }
     await expectNoWcagViolations(page, "mappings workspace");
 });
@@ -547,6 +561,9 @@ test("logistics dictionaries show nomenclature, the country card and «Ветк�
 
     await nomenclature.click();
     await expect(page.locator("revogr-data .rgCell").first()).toBeVisible({ timeout: 30000 });
+    await expect(
+        page.locator("revo-grid").getByText("Число вложенных записей", { exact: true }).first(),
+    ).toBeVisible();
 
     await page.getByRole("tab", { name: "Страны", exact: true }).click();
     for (const label of [

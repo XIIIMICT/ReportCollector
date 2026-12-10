@@ -85,7 +85,7 @@ ALLOWED_KEYS: dict[str, frozenset[str]] = {
         }
     ),
     "logisticsProductGroups": frozenset(
-        {"level", "itemType", "code", "name", "uom", "isHazardous", "tariffNomenclature"}
+        {"level", "itemType", "code", "name", "uom", "isHazardous", "tariffNomenclature", "childCount"}
     ),
     "logisticsCountries": frozenset(
         {

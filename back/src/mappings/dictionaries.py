@@ -130,6 +130,14 @@ def _order_nomenclature(
         parent = group.parentId if group.parentId in group_ids else None
         children.setdefault(parent, []).append((1, group))
 
+    # Direct children only: the same normalized map drives both the tree order
+    # and the count, so a group counts its products and subgroups hanging off
+    # it but not grandchildren. Products are leaves.
+    for group in groups:
+        group.childCount = len(children.get(group.id, ()))
+    for product in products:
+        product.childCount = 0
+
     ordered: list[MappingsNomenclatureRowRead] = []
     visited: set[str] = set()
 
@@ -264,24 +272,33 @@ async def product_group_labels(session: AsyncSession) -> dict[UUID, tuple[str, b
     return {UUID(str(row.id)): (f"{row.name} ({row.code})", row.deleted_at is not None) for row in rows}
 
 
+def _count_uom_children(rows: list[MappingsUomRowRead]) -> None:
+    """Count direct children by parentId in place, keeping the reader's order."""
+    counts: dict[str, int] = {}
+    for row in rows:
+        if row.parentId is not None:
+            counts[row.parentId] = counts.get(row.parentId, 0) + 1
+    for row in rows:
+        row.childCount = counts.get(row.id, 0)
+
+
 async def read_uom(session: AsyncSession) -> MappingsDictionaryRead[MappingsUomRowRead]:
     """Read the immutable unit-of-measure dictionary (demo rows when absent)."""
     if not await relation_exists(session, "uom"):
-        return _payload(
-            [
-                MappingsUomRowRead(
-                    id=f"fallback-uom:{index}",
-                    code=f"{index:03d}",
-                    shortname=name,
-                    fullname=name,
-                    parentId=None,
-                    itemType="Эталонная",
-                    convCoeff=None,
-                )
-                for index, name in enumerate(FALLBACK_UOM, start=1)
-            ],
-            external=False,
-        )
+        fallback_rows = [
+            MappingsUomRowRead(
+                id=f"fallback-uom:{index}",
+                code=f"{index:03d}",
+                shortname=name,
+                fullname=name,
+                parentId=None,
+                itemType="Эталонная",
+                convCoeff=None,
+            )
+            for index, name in enumerate(FALLBACK_UOM, start=1)
+        ]
+        _count_uom_children(fallback_rows)
+        return _payload(fallback_rows, external=False)
     rows = (
         await session.exec(  # ty: ignore[no-matching-overload]
             text(
@@ -291,23 +308,22 @@ async def read_uom(session: AsyncSession) -> MappingsDictionaryRead[MappingsUomR
             )
         )
     ).all()
-    return _payload(
-        [
-            MappingsUomRowRead(
-                id=str(row.id),
-                code=row.code,
-                shortname=row.shortname,
-                fullname=row.fullname,
-                parentId=str(row.parent_id) if row.parent_id is not None else None,
-                itemType="Эталонная" if row.parent_id is None else "Производная",
-                convCoeff=float(row.conv_coeff) if row.conv_coeff is not None else None,
-                createdAt=row.created_at,
-                updatedAt=row.updated_at,
-            )
-            for row in rows
-        ],
-        external=True,
-    )
+    result_rows = [
+        MappingsUomRowRead(
+            id=str(row.id),
+            code=row.code,
+            shortname=row.shortname,
+            fullname=row.fullname,
+            parentId=str(row.parent_id) if row.parent_id is not None else None,
+            itemType="Эталонная" if row.parent_id is None else "Производная",
+            convCoeff=float(row.conv_coeff) if row.conv_coeff is not None else None,
+            createdAt=row.created_at,
+            updatedAt=row.updated_at,
+        )
+        for row in rows
+    ]
+    _count_uom_children(result_rows)
+    return _payload(result_rows, external=True)
 
 
 async def read_orgs(session: AsyncSession) -> MappingsDictionaryRead[MappingsOrgRowRead]:

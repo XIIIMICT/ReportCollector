@@ -119,7 +119,7 @@ async def test_meta_lists_form_fields_and_catalogs(client: AsyncClient) -> None:
     body = response.json()
     # 217 form fields: the retired «Корректировка» is gone and «Номер сметы»
     # (estimate_number) is a real field — the first column of the КСиР block.
-    assert len(body["fields"]) == 218  # + the synthetic «Тип строки» column
+    assert len(body["fields"]) == 219  # + the synthetic «Тип строки» / count columns
     assert len(body["catalogs"]) == 5
     assert {asset["code"] for asset in body["assets"]} >= {"BSKR", "VOZR"}
     work_or_repair_code = next(field for field in body["fields"] if field["dbName"] == "work_or_repair_code")
@@ -527,7 +527,7 @@ async def test_literal_code_matching_group_label_survives_filter_and_export(
     assert exported.status_code == 200, exported.text
     worksheet = load_workbook(BytesIO(exported.content)).active
     assert worksheet.max_row == 16  # 13 header/summary rows + 2 aggregates + 1 detail
-    assert worksheet["C16"].value == "Корректные"
+    assert worksheet["D16"].value == "Корректные"
 
 
 async def test_edit_keeps_the_renovation_id_when_a_component_changes(
@@ -689,7 +689,11 @@ async def test_plan_aggregate_rows_are_grouped_over_the_whole_plan(client: Async
         assert group["id"].startswith("aggregate:")
         assert group["groupKey"]
         assert group["count"] >= 1
-        assert group["values"]["__row_type"] == f"Агрегирующая ({group['count']})"
+        # The count moved into its own column: the type label is a plain
+        # category, so the facet keeps a single «Агрегирующая» bucket.
+        assert group["values"]["__row_type"] == "Агрегирующая"
+        assert group["childCount"] == group["count"]
+        assert group["values"]["__child_count"] == str(group["count"])
         assert isinstance(group["values"], dict)
         assert "note" not in group["values"]
         assert "work_or_repair_code" not in group["values"]
@@ -702,6 +706,7 @@ async def test_plan_aggregate_rows_are_grouped_over_the_whole_plan(client: Async
     # Detail rows carry the same key so the grid can attach them to a parent.
     page = await client.get("/api/renovation/plan/rows", headers=ADMIN_HEADERS)
     assert all("groupKey" in row for row in page.json()["rows"])
+    assert all(row["values"]["__child_count"] == 0 for row in page.json()["rows"])
 
 
 async def test_aggregate_key_separates_assets_and_execution_methods(db_session: AsyncSession) -> None:
@@ -918,6 +923,69 @@ async def test_remote_tree_position_resolves_to_a_branch(client: AsyncClient) ->
         )
     ).json()["rows"][0]
     assert data["groupKey"] == detail["groupKey"]
+
+
+async def test_tree_roots_sort_by_direct_child_count_and_locate(client: AsyncClient, db_session: AsyncSession) -> None:
+    """Default roots order is count ASC; `locate` must reproduce that root order."""
+    rows = list((await db_session.exec(select(RenovationPlanRow).order_by(col(RenovationPlanRow.position)))).all())
+    assert len(rows) >= 2
+    first, second = rows[0], rows[1]
+    # Merge two rows into one group (2 direct children) and add a third row
+    # in its own group (1 child) — the default order must be [1, 2].
+    second.asset_id = first.asset_id
+    second.process_position = first.process_position
+    second.inventory_number = first.inventory_number
+    second.work_category_id = first.work_category_id
+    second.execution_method_id = first.execution_method_id
+    single = RenovationPlanRow(
+        plan_id=first.plan_id,
+        asset_id=first.asset_id,
+        position=100,
+        process_position="Отдельная позиция",
+        baseline_generation=first.baseline_generation,
+        revision=0,
+        created_at=_now(),
+        updated_at=_now(),
+        updater_user_id=None,
+    )
+    db_session.add(single)
+    await db_session.commit()
+
+    sorting = [{"column": "__child_count", "order": "asc"}]
+    roots = await client.post(
+        "/api/renovation/plan/tree/roots/query",
+        headers=ADMIN_HEADERS,
+        json={"offset": 0, "limit": 100, "sorting": sorting},
+    )
+    assert roots.status_code == 200, roots.text
+    page = roots.json()
+    assert [row["count"] for row in page["rows"]] == [1, 2]
+    assert [row["childCount"] for row in page["rows"]] == [1, 2]
+    assert [row["values"]["__child_count"] for row in page["rows"]] == ["1", "2"]
+    descending = await client.post(
+        "/api/renovation/plan/tree/roots/query",
+        headers=ADMIN_HEADERS,
+        json={"offset": 0, "limit": 100, "sorting": [{"column": "__child_count", "order": "desc"}]},
+    )
+    assert descending.status_code == 200, descending.text
+    assert [row["count"] for row in descending.json()["rows"]] == [2, 1]
+
+    located = await client.post(
+        "/api/renovation/plan/tree/locate?position=1",
+        headers=ADMIN_HEADERS,
+        json={"sorting": sorting},
+    )
+    assert located.status_code == 200, located.text
+    # The group with two children is second under ascending count sorting.
+    assert located.json()["rootIndex"] == 1
+    assert located.json()["childIndex"] == 0
+    single_location = await client.post(
+        "/api/renovation/plan/tree/locate?position=100",
+        headers=ADMIN_HEADERS,
+        json={"sorting": sorting},
+    )
+    assert single_location.status_code == 200, single_location.text
+    assert single_location.json()["rootIndex"] == 0
 
 
 async def test_plan_rows_position_range(client: AsyncClient) -> None:
@@ -2265,21 +2333,23 @@ async def test_export_working_plan_renders_merged_header(client: AsyncClient) ->
     assert filename.endswith(".xlsx")
 
     worksheet = load_workbook(BytesIO(response.content)).active
-    # No row-number column: the sheet starts with the synthetic «Тип строки» (A),
-    # then «Предприятие» (B); the first form column is C and data starts at 14.
+    # No row-number column: the sheet starts with «Тип строки» (A), then the
+    # direct-child count (B), then «Предприятие» (C); data starts at 14.
     first_column = [worksheet[f"A{row}"].value for row in range(1, 15)]
     second_column = [worksheet[f"B{row}"].value for row in range(1, 15)]
+    third_column = [worksheet[f"C{row}"].value for row in range(1, 15)]
     assert "Тип строки" in first_column
-    assert "Предприятие" in second_column
+    assert "Число вложенных записей" in second_column
+    assert "Предприятие" in third_column
     # Two aggregating rows after the 11 header levels: the number row (12) and
     # the totals row (13); a column without a total merges its number over
     # both — there are no «№»/«Итог» corner labels any more.
-    assert any(str(r).startswith("A12:A13") or str(r).startswith("B12:B13") for r in worksheet.merged_cells.ranges)
-    assert worksheet["B16"].value == "АО «БСК»"
-    assert worksheet["C16"].value == "2027_BSKR_1.1.1_1382467"
-    # 217 fields (the retired «Корректировка» is gone, «Номер сметы» added,
-    # no row-number column); positions are continuous, so there is no gap.
-    assert worksheet.max_column == 218
+    assert any(str(r).startswith("A12:A13") or str(r).startswith("C12:C13") for r in worksheet.merged_cells.ranges)
+    assert worksheet["C16"].value == "АО «БСК»"
+    assert worksheet["D16"].value == "2027_BSKR_1.1.1_1382467"
+    # 217 fields + two synthetic columns, no row-number column; positions are
+    # continuous, so there is no gap.
+    assert worksheet.max_column == 219
     assert worksheet.max_row == 17
 
 
@@ -2468,11 +2538,12 @@ async def test_export_recalculates_derived_columns(
     worksheet = load_workbook(BytesIO(response.content)).active
     assert worksheet.max_row == (16 if header_filter else 17)
     # Recomputing a missing derived value must preserve the editable work code.
-    assert worksheet["C16"].value == work_code
-    # Hiding estimate_number shifts every later field one column left (and the dropped
-    # row-number column one more): work_start_date/work_end_date land on W/X; work_duration_days on Y.
-    assert worksheet["X16"].value.date() == date(2027, 1, 10)
-    assert worksheet["Y16"].value.date() == date(2027, 1, 25)
+    assert worksheet["D16"].value == work_code
+    # Hiding estimate_number shifts every later field one column left; the
+    # synthetic count column shifts them one right again:
+    # work_start_date/work_end_date land on Y/Z; work_duration_days on AA.
+    assert worksheet["Y16"].value.date() == date(2027, 1, 10)
+    assert worksheet["Z16"].value.date() == date(2027, 1, 25)
     row_values = [worksheet.cell(row=16, column=column).value for column in range(1, worksheet.max_column + 1)]
     if header_filter:
         # Formula mode keeps a live Excel formula with the recomputed cache.
@@ -2496,8 +2567,9 @@ async def test_export_block_filters_columns(client: AsyncClient) -> None:
     )
     assert response.status_code == 200
     worksheet = load_workbook(BytesIO(response.content)).active
-    # mto fields + col_002 + work_or_repair_code + note (no row-number column).
-    assert worksheet.max_column == 15 + 3
+    # mto fields + col_002 + work_or_repair_code + note + the synthetic count
+    # column (no row-number column).
+    assert worksheet.max_column == 15 + 4
     assert worksheet.max_column < 216
 
 
@@ -2511,9 +2583,15 @@ async def test_export_visible_filters_asset_and_block(client: AsyncClient) -> No
     assert response.status_code == 200
     worksheet = load_workbook(BytesIO(response.content)).active
     # One aggregate row (14) then the single filtered detail row (15).
-    assert worksheet["A15"].value == "АО «БСК»"
+    # Locate «Предприятие» by value: the synthetic count column changes the
+    # absolute letter, and a block filter keeps only a subset of form fields.
+    asset_column = next(
+        column
+        for column in range(1, worksheet.max_column + 1)
+        if worksheet.cell(row=15, column=column).value == "АО «БСК»"
+    )
     # Only the asset's rows: the seed has rows for other assets, all dropped.
-    assets = {worksheet.cell(row=row, column=1).value for row in range(15, worksheet.max_row + 1)}
+    assets = {worksheet.cell(row=row, column=asset_column).value for row in range(15, worksheet.max_row + 1)}
     assert assets == {"АО «БСК»"}
 
 

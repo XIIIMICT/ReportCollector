@@ -280,19 +280,23 @@ async def test_country_export_accepts_the_new_card_columns(client: AsyncClient) 
 
 
 async def test_nomenclature_export(client: AsyncClient) -> None:
+    keys = ("level", "itemType", "code", "name", "uom", "childCount")
     response = await _export(
         client,
         {
             "section": "logisticsProductGroups",
-            "columns": [
-                {"key": key, "headerPath": [key], "width": 20} for key in ("level", "itemType", "code", "name", "uom")
-            ],
+            "columns": [{"key": key, "headerPath": [key], "width": 20} for key in keys],
         },
     )
     assert response.status_code == 200, response.text
     sheet = load_workbook(BytesIO(response.content)).active
     assert sheet.title == "Номенклатура"
     assert sheet.max_row > 1
+    # The new column is written from the DTO by key with no extra mapping.
+    name_column, count_column = keys.index("name"), keys.index("childCount")
+    counts = {row[name_column].value: row[count_column].value for row in sheet.iter_rows(min_row=2)}
+    assert counts["Аммиак"] == 3
+    assert counts["Карбамид, т"] == 0
 
 
 async def test_transport_type_export_merges_the_grouping_column(client: AsyncClient) -> None:

@@ -18,6 +18,8 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from src.raw_materials.service import CellValidationError
 from src.renovation.form_schema import (
+    CHILD_COUNT_FIELD,
+    ROW_TYPE_FIELD,
     RenovationFieldMeta,
     field_metas,
 )
@@ -59,7 +61,7 @@ class RenovationPlanStateError(ValueError):
 # Typical error messages (module constants + factories — project style).
 # col_002 (asset) has no row column: the asset comes from the row's
 # asset_id (a virtual field; read-only).
-_VIRTUAL_FIELDS = frozenset({"col_002", "__row_type"})
+_VIRTUAL_FIELDS = frozenset({"col_002", ROW_TYPE_FIELD, CHILD_COUNT_FIELD})
 
 # The audit trio the plan grid shows when «Показать служебные столбцы» is on.
 # They are NOT form fields (no `col_*` column, no cell type in the workbook), but
@@ -254,7 +256,9 @@ def _plan_row_read(
                 asset.name
                 if asset is not None and meta.db_name == "col_002"
                 else "Обычная"
-                if meta.db_name == "__row_type"
+                if meta.db_name == ROW_TYPE_FIELD
+                else 0
+                if meta.db_name == CHILD_COUNT_FIELD
                 else ""
             )
             continue

@@ -9,6 +9,11 @@ import { type ReferenceOption, exportFileName } from "@/shared/grid/grid-config"
 import { type ExportColumn, type GridRow, type SectionId } from "@/shared/grid/grid-config-types";
 import { buildGridResetState } from "@/shared/grid/grid-reset-state";
 import type { GridViewStats } from "@/shared/grid/grid-types";
+import {
+    buildTreeRowNumbers,
+    sortRowsBySorting,
+    type RowSortLevel,
+} from "@/shared/grid/tree-row-numbering";
 import { useGridColumnFilters } from "@/shared/grid/use-grid-column-filters";
 import { useScopedAsyncData } from "@/shared/hooks/use-scoped-async-data";
 import type { ColumnFilter } from "@/shared/ui/column-filter-facets";
@@ -75,6 +80,8 @@ export type ReadonlyDictionarySectionProps<Row extends ReadonlyDictionaryRow> = 
     treeConfig?: TreeConfig | undefined;
     /** Initial client-side header filter used only when nothing is remembered. */
     defaultFilters?: Record<string, ColumnFilter> | undefined;
+    /** Sorting used only until the operator sorts a column themselves. */
+    defaultSorting?: ReadonlyArray<{ prop: string; order: "asc" | "desc" }> | undefined;
     /**
      * Build merge ranges over the loaded rows, e.g. the logistics grouped
      * tables. Rebuilt only when the rows, filters or sorting actually change.
@@ -118,6 +125,7 @@ export function ReadonlyDictionarySection<Row extends ReadonlyDictionaryRow>({
     mergePlugins,
     treeConfig,
     defaultFilters,
+    defaultSorting,
     buildCellMerge,
     onSortingChange,
     onGridStatsChange,
@@ -130,6 +138,10 @@ export function ReadonlyDictionarySection<Row extends ReadonlyDictionaryRow>({
 }: ReadonlyDictionarySectionProps<Row>) {
     const gridRef = useRef<DataGridHandle>(null);
     const [sortingActive, setSortingActive] = useState(false);
+    const [sortingColumns, setSortingColumns] = useState<readonly RowSortLevel[]>([]);
+    const handleSortingColumnsChange = useCallback((columns: readonly RowSortLevel[]) => {
+        setSortingColumns(columns);
+    }, []);
     const { filters, setFilters, clearFilters } = useGridColumnFilters(
         projectKey,
         section,
@@ -151,9 +163,24 @@ export function ReadonlyDictionarySection<Row extends ReadonlyDictionaryRow>({
     });
 
     const rows = useMemo(() => data?.rows ?? [], [data]);
+    // The numbers must follow the order the operator sees, not the order the
+    // server happened to return. Sorting here (with the active levels reported
+    // by DataGrid) and walking the parent links gives every row its place in
+    // the tree; collapsed descendants simply leave a gap in the sequence.
+    const orderedRows = useMemo(
+        () => sortRowsBySorting(rows, sortingColumns),
+        [rows, sortingColumns],
+    );
+    const rowNumbers = useMemo(
+        () => buildTreeRowNumbers(orderedRows as Array<{ id: string; parentId?: string | null }>),
+        [orderedRows],
+    );
     const gridRows = useMemo(
-        () => rows.map((row, index) => decorateRow(row, index)),
-        [rows, decorateRow],
+        () =>
+            orderedRows.map((row, index) =>
+                decorateRow(row, (rowNumbers.get(row.id) ?? index + 1) - 1),
+            ),
+        [orderedRows, decorateRow, rowNumbers],
     );
     const cellMerge = useMemo(
         () => buildCellMerge?.({ rows, filters, sortingActive }) ?? NO_MERGES,
@@ -232,6 +259,8 @@ export function ReadonlyDictionarySection<Row extends ReadonlyDictionaryRow>({
                         }}
                         filters={filters}
                         onFiltersChange={setFilters}
+                        defaultSorting={defaultSorting}
+                        onSortingColumnsChange={handleSortingColumnsChange}
                         onSortingChange={handleSortingChange}
                     />
                 </GridErrorBoundary>

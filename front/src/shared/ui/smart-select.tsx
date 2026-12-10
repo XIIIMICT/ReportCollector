@@ -178,6 +178,14 @@ export type SmartSelectProps = {
     /** Extra class on the popover. */
     popoverClassName?: string;
     /**
+     * Extra class on option NAMES only (not on their description/metadata).
+     * Lets a caller emphasise a value such as «Рабочая версия» without
+     * changing every dropdown in the app.
+     */
+    optionNameClassName?: string;
+    /** Extra class on the selected option's name in the closed trigger. */
+    selectedNameClassName?: string;
+    /**
      * A minimum width for the popover, in px. react-aria sizes it from the
      * anchor; a caller whose footer re-measures itself (the column filter's
      * commit group) needs a floor so the panel does not jump.
@@ -268,6 +276,8 @@ export function SmartSelect({
     searchMode = "builtin",
     anchor,
     popoverClassName,
+    optionNameClassName,
+    selectedNameClassName,
     popoverMinWidth,
     defaultOpen = false,
     isOpen: controlledOpen,
@@ -591,13 +601,25 @@ export function SmartSelect({
                             {/* Wrapping labels: the panel's width is capped,
                                 so a long value continues on the next line
                                 instead of being clipped. */}
-                            <span className="wrap-anywhere">{option.name}</span>
+                            <span
+                                className={["wrap-anywhere", optionNameClassName]
+                                    .filter(Boolean)
+                                    .join(" ")}
+                            >
+                                {option.name}
+                            </span>
                             <span className="text-muted text-xs wrap-anywhere">
                                 {option.description}
                             </span>
                         </div>
                     ) : (
-                        <span className="min-w-0 flex-1 wrap-anywhere">{option.name}</span>
+                        <span
+                            className={["min-w-0 flex-1 wrap-anywhere", optionNameClassName]
+                                .filter(Boolean)
+                                .join(" ")}
+                        >
+                            {option.name}
+                        </span>
                     )}
                     <ListBox.ItemIndicator />
                 </ListBox.Item>
@@ -610,6 +632,7 @@ export function SmartSelect({
         nullOption?.count,
         nullOption?.label,
         nullOption?.present,
+        optionNameClassName,
         options,
     ]);
 
@@ -650,9 +673,13 @@ export function SmartSelect({
         if (!selected) return null;
         return selected.description ? (
             <span className="flex min-w-0 flex-col">
-                <span className="truncate">{selected.name}</span>
+                <span className={["truncate", selectedNameClassName].filter(Boolean).join(" ")}>
+                    {selected.name}
+                </span>
                 <span className="text-muted truncate text-xs">{selected.description}</span>
             </span>
+        ) : selectedNameClassName ? (
+            <span className={selectedNameClassName}>{selected.name}</span>
         ) : (
             selected.name
         );

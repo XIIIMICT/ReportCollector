@@ -17,7 +17,7 @@ from sqlalchemy.dialects.postgresql import aggregate_order_by
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from src.renovation.form_schema import RenovationFieldMeta, field_metas
+from src.renovation.form_schema import CHILD_COUNT_FIELD, ROW_TYPE_FIELD, RenovationFieldMeta, field_metas
 from src.renovation.models import RAsset
 from src.renovation.plan import RenovationPlan, RenovationPlanRow, RPlanState
 from src.renovation.plan_queries import _plan_by_state
@@ -103,7 +103,9 @@ def _aggregate_expressions() -> tuple[list[Any], dict[str, RenovationFieldMeta]]
     for meta in field_metas():
         if meta.db_name in _SKIP_FIELDS:
             continue
-        if meta.db_name in ("__row_type", _DURATION_FIELD):
+        # Virtual columns have no aggregate SQL expression: the row type is a
+        # constant and the child count is the GROUP BY's own `count(*)`.
+        if meta.db_name in (ROW_TYPE_FIELD, CHILD_COUNT_FIELD, _DURATION_FIELD):
             continue
         if meta.db_name == _ASSET_FIELD:
             asset_name = func.coalesce(RAsset.name, "")
@@ -136,9 +138,12 @@ def _rows_to_aggregates(
 
     result: list[RenovationAggregateRowRead] = []
     for row in rows:
-        # The row type carries the number of nested ordinary rows so the user
-        # can see the group's size without expanding it.
-        values: dict[str, str | float | bool] = {"__row_type": f"Агрегирующая ({row.group_count})"}
+        # The group size lives in its own column now; the row-type label stays
+        # a plain category so facets and the grid don't encode a count in text.
+        values: dict[str, str | float | bool] = {
+            ROW_TYPE_FIELD: "Агрегирующая",
+            CHILD_COUNT_FIELD: str(row.group_count),
+        }
         for db_name, meta in field_by_key.items():
             raw = getattr(row, db_name, None)
             if raw is None:
@@ -175,6 +180,7 @@ def _rows_to_aggregates(
                 id=f"aggregate:{plan_row_group_key(*[str(value) if value is not None else None for value in key_values])}",
                 groupKey=plan_row_group_key(*[str(value) if value is not None else None for value in key_values]),
                 count=int(row.group_count),
+                childCount=int(row.group_count),
                 values=values,
             )
         )
