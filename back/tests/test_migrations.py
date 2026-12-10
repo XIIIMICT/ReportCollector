@@ -131,6 +131,7 @@ def business_snapshot(connection) -> dict[str, list[str]]:
 
 
 @pytest.mark.migration_schema
+@pytest.mark.usefixtures("test_database")
 async def test_baseline_roundtrip(migration_engine) -> None:
     # Its own schema: this test goes all the way to `base`, which would make the
     # shared migration schema unusable for every test after it.
