@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, toast } from "@heroui/react";
+import { toast } from "@heroui/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { logisticsRateDescriptors } from "@/features/logistics/logistics-rates-descriptors";
@@ -843,12 +843,16 @@ export function LogisticsRatesSection({
                     vehicleTypeId: current.vehicleTypeId || null,
                     loadingTons: current.loadingTons ?? 0,
                     priceKind,
-                    freightRateRub: current.freightRateRub,
-                    freightRateUsd: current.freightRateUsd,
-                    pprRateRub: current.pprRateRub,
-                    pprRateUsd: current.pprRateUsd,
-                    deliveryRateRub: current.deliveryRateRub,
-                    deliveryRateUsd: current.deliveryRateUsd,
+                    freightRateRub:
+                        current.freightRateRub === null
+                            ? null
+                            : Number(current.freightRateRub.toFixed(2)),
+                    pprRateRub:
+                        current.pprRateRub === null ? null : Number(current.pprRateRub.toFixed(2)),
+                    deliveryRateRub:
+                        current.deliveryRateRub === null
+                            ? null
+                            : Number(current.deliveryRateRub.toFixed(2)),
                     note: current.note.trim(),
                 };
                 await createLogisticsRate(payload);
@@ -873,9 +877,21 @@ export function LogisticsRatesSection({
     const handlePlaceholderCommit = useCallback(
         async (patch: Record<string, unknown>) => {
             applyDraftPatch(patch);
+            const next = { ...draft, ...patch } as RateDraft;
+            if (
+                "transportTypeId" in patch &&
+                !(vehicleOptionsByType.get(String(next.transportTypeId)) ?? []).some(
+                    (option) => option.value === next.vehicleTypeId,
+                )
+            ) {
+                next.vehicleTypeId = "";
+            }
+            if (requiredIdsFilled(next) && next.loadingTons !== null) {
+                await createFromDraft(next);
+            }
             return true;
         },
-        [applyDraftPatch],
+        [applyDraftPatch, createFromDraft, draft, requiredIdsFilled, vehicleOptionsByType],
     );
 
     const handleSelectionChange = useCallback(
@@ -983,14 +999,6 @@ export function LogisticsRatesSection({
                 <ScopeStaleNotice>
                     Загружается выбранный период. Редактирование временно недоступно.
                 </ScopeStaleNotice>
-            ) : null}
-            {canEdit && requiredIdsFilled(draft) ? (
-                <Button
-                    isDisabled={isMutationPending || scopeStale}
-                    onPress={() => void createFromDraft(draft)}
-                >
-                    Сохранить ставку
-                </Button>
             ) : null}
             <GridErrorBoundary>
                 <DataGrid

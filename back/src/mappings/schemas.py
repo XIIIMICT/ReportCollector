@@ -69,6 +69,9 @@ class MappingsNomenclatureRowRead(NomenclatureRowRead):
     packaging: str | None = None
     packagingUom: str | None = None
     conversionCoeff: float | None = None
+    packagingCount: float | None = None
+    referenceQuantity: float | None = None
+    referenceUom: str | None = None
 
 
 class MappingsProductRowRead(DictServiceFields):

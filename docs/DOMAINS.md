@@ -81,7 +81,8 @@ The `dict` schema belongs to another project and is never created or touched.
 
 ## Data model (project «Логистика», key `logistics`)
 
-Route point grids and XLSX exports expose `street` and `building`. Transport
+Route point grids and XLSX exports expose `street` and `building`. Legacy
+external tables without either column return an empty value for it. Transport
 belongs to the delivery route. Organization cards read legacy `orgs.branch`
 or resolve `org_branch_id` through `org_branches` in the current contract.
 
@@ -186,8 +187,8 @@ them for migration `0035`/`0052`/`0054` (the rates table's foreign keys).
   with the real formula). «Пункт отправления (А)» and «Пункт назначения (Б)»
   are nullable `dict.routepoints` references; the read model resolves their
   «name (code)» labels and the two ends cannot be equal.
-- **Currency and creation:** enter the initial costs in the draft and select
-  «Сохранить ставку». The backend uses the creation month's USD rate to derive
+- **Currency and creation:** the draft is saved automatically once the
+  required route fields are complete. The backend uses the creation month's USD rate to derive
   the counterpart for each freight/PPR/delivery pair and stores both values.
   Net values sum the stored rates. The periods endpoint lists months with a
   USD rate. The saved row is read-only in every period.

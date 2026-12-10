@@ -554,6 +554,7 @@ async def test_unit_union_and_packaging_projection_keep_zero(client: AsyncClient
         text("UPDATE products SET uom_id = '00000000-0000-0000-0000-000000000603' WHERE code = '001-001'")
     )
     await db_session.exec(text("UPDATE uom SET conv_coeff = 0.125 WHERE shortname = 'м³'"))
+    await db_session.exec(text("UPDATE packaging SET count = 12 WHERE code = 'BAG'"))
 
     options = await client.get("/api/mappings/dictionaries/allowed-units", headers=ADMIN_HEADERS)
     assert options.status_code == 200
@@ -567,6 +568,9 @@ async def test_unit_union_and_packaging_projection_keep_zero(client: AsyncClient
     assert product["packaging"] == "Мешок"
     assert product["packagingUom"] == "кг"
     assert product["conversionCoeff"] == 0
+    assert product["packagingCount"] == 12
+    assert product["referenceQuantity"] == 0
+    assert product["referenceUom"] == "т"
     response = await client.post(
         "/api/mappings/export",
         headers=ADMIN_HEADERS,

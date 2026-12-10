@@ -312,6 +312,25 @@ async def test_routepoints_resolve_reference_labels(client: AsyncClient) -> None
     assert (minsk["street"], minsk["building"]) == ("Ленина", "1")
 
 
+async def test_routepoints_without_street_and_building(client: AsyncClient, db_session, monkeypatch) -> None:
+    schema = _use_absent_schema(monkeypatch)
+    await _create_schema(db_session, schema)
+    await db_session.execute(
+        text(
+            f'CREATE TABLE "{schema}".routepoints (id uuid PRIMARY KEY, name text NOT NULL, code text, '
+            "routepoint_type_id uuid, country_id uuid, region_id uuid, city text, city_district text, "
+            "settlement text, station text, port text, address text, deleted_at timestamptz)"
+        )
+    )
+    await db_session.execute(
+        text(f"INSERT INTO \"{schema}\".routepoints (id, name) VALUES ('00000000-0000-0000-0000-000000000001', 'Test')")
+    )
+    response = await client.get("/api/logistics/dictionaries/routepoints", headers=ADMIN_HEADERS)
+    assert response.status_code == 200, response.text
+    assert response.json()["rows"][0]["street"] == ""
+    assert response.json()["rows"][0]["building"] == ""
+
+
 async def test_an_empty_external_table_is_not_replaced_by_the_fallback(
     client: AsyncClient, db_session, monkeypatch
 ) -> None:

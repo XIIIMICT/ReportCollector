@@ -449,7 +449,6 @@ async def read_routepoints(session: AsyncSession) -> LogisticsDictionaryRead[Log
                     name,
                     code,
                     routepoint_type,
-                    _transport_type,
                     country,
                     region,
                     city,
@@ -465,11 +464,26 @@ async def read_routepoints(session: AsyncSession) -> LogisticsDictionaryRead[Log
     types = await _reference_labels(session, "routepoint_types", "name")
     countries = await _reference_labels(session, "countries", "shortname")
     regions = await _reference_labels(session, "regions", "shortname")
+    columns = set(
+        (
+            await session.exec(  # ty: ignore[no-matching-overload]
+                text(
+                    "SELECT column_name FROM information_schema.columns "
+                    "WHERE table_schema = :schema AND table_name = 'routepoints'"
+                ),
+                params={"schema": LOGISTICS_SOURCE_SCHEMA},
+            )
+        )
+        .scalars()
+        .all()
+    )
+    street = "street" if "street" in columns else "NULL AS street"
+    building = "building" if "building" in columns else "NULL AS building"
     rows = (
         await session.exec(  # ty: ignore[no-matching-overload]
             text(
                 f"SELECT id, name, btrim(code) AS code, routepoint_type_id, "  # noqa: S608 — whitelisted identifiers
-                f"country_id, region_id, city, city_district, settlement, station, port, street, building, address "
+                f"country_id, region_id, city, city_district, settlement, station, port, {street}, {building}, address "
                 f"FROM {_qualified(LOGISTICS_SOURCE_SCHEMA, 'routepoints')} "
                 "WHERE deleted_at IS NULL ORDER BY name"
             )

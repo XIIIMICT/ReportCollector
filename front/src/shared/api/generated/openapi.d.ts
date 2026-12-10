@@ -1697,10 +1697,16 @@ export interface MappingsNomenclatureRowRead {
     name: string;
     /** Packaging */
     packaging?: string | null;
+    /** Packagingcount */
+    packagingCount?: number | null;
     /** Packaginguom */
     packagingUom?: string | null;
     /** Parentid */
     parentId?: string | null;
+    /** Referencequantity */
+    referenceQuantity?: number | null;
+    /** Referenceuom */
+    referenceUom?: string | null;
     /**
      * Tariffnomenclature
      * @default ""

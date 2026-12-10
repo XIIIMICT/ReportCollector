@@ -251,6 +251,8 @@ async def read_nomenclature(
         package_label = "NULL"
         package_unit = "NULL"
         coefficient = "NULL"
+        count = "NULL"
+        reference_uom = "NULL"
         has_units = include_units and await _schema_relation_exists(session, schema, "uom")
         has_packaging = include_units and await _schema_relation_exists(session, schema, "packaging")
         if has_units:
@@ -262,13 +264,23 @@ async def read_nomenclature(
             packaging = _qualified(schema, "packaging")
             uom_join += f" LEFT JOIN {packaging} pk ON pk.id = p.packaging_id"
             package_label = "pk.name"
+            count = "pk.count"
             if has_units:
                 uom_join += f" LEFT JOIN {units} pu ON pu.id = pk.uom_id AND pu.deleted_at IS NULL"
                 package_unit = "pu.shortname"
                 coefficient = "COALESCE(pu.conv_coeff, u.conv_coeff)"
+        if has_units:
+            uom_join += (
+                f" LEFT JOIN {units} ref ON ref.id = CASE WHEN pu.id IS NOT NULL THEN pu.parent_id ELSE u.parent_id END AND ref.deleted_at IS NULL"
+                if has_packaging
+                else f" LEFT JOIN {units} ref ON ref.id = u.parent_id AND ref.deleted_at IS NULL"
+            )
+            reference_uom = "ref.shortname"
         projection = (
             f"{unit_label} AS shortname, {package_label} AS packaging, "
-            f"{package_unit} AS packaging_uom, {coefficient} AS conversion_coeff"
+            f"{package_unit} AS packaging_uom, {coefficient} AS conversion_coeff, "
+            f"{count} AS packaging_count, CAST({count} AS numeric) * CAST({coefficient} AS numeric) AS reference_quantity, "
+            f"{reference_uom} AS reference_uom"
         )
         query = (
             f"SELECT p.id, p.code, p.fullname, p.product_group_id, {projection}, "  # noqa: S608 — whitelisted identifiers
@@ -293,6 +305,9 @@ async def read_nomenclature(
                 packaging=row.packaging,
                 packagingUom=row.packaging_uom,
                 conversionCoeff=float(row.conversion_coeff) if row.conversion_coeff is not None else None,
+                packagingCount=float(row.packaging_count) if row.packaging_count is not None else None,
+                referenceQuantity=float(row.reference_quantity) if row.reference_quantity is not None else None,
+                referenceUom=row.reference_uom,
                 createdAt=row.created_at,
                 updatedAt=row.updated_at,
             )

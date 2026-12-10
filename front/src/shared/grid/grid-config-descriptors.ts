@@ -309,15 +309,25 @@ export const DESCRIPTORS: Partial<Record<SectionId, ColumnDescriptor[]>> = {
         { ...fixed("childCount", "Число вложенных записей", 190), kind: "number" },
         { ...fixed("code", "Код", 110), tree: true },
         { ...fixed("name", "Наименование", 420), tree: true },
-        fixed("uom", "Единица измерения", 180),
+        fixed("uom", "ЕИ продукта", 180),
         fixed("packaging", "Упаковка", 180),
-        fixed("packagingUom", "Единица измерения упаковки", 220),
+        fixed("packagingUom", "ЕИ упаковки", 220),
         {
-            ...fixed("conversionCoeff", "Коэффициент перевода в родительскую ЕИ", 280),
+            ...fixed("packagingCount", "Количество ЕИ в упаковке", 220),
+            kind: "number",
+            decimals: 6,
+        },
+        {
+            ...fixed("conversionCoeff", "Коэффициент перевода в эталонную ЕИ", 280),
             kind: "number",
             decimals: 9,
         },
-        fixed("uom", "Единица измерения", 180),
+        {
+            ...fixed("referenceQuantity", "Количество эталонной ЕИ в упаковке", 280),
+            kind: "number",
+            decimals: 9,
+        },
+        fixed("referenceUom", "Эталонная ЕИ", 180),
     ],
     mappingsUom: [
         // «Тип» replaces a numeric nesting level: only two values, derived from
