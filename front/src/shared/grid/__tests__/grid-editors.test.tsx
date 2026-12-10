@@ -403,6 +403,7 @@ test("scrolling the picker loads the next page instead of capping at 20 users", 
     expect(document.querySelectorAll(".list-box-item").length).toBe(20);
     const popover = document.querySelector(".grid-user-editor__popover") as HTMLElement;
     expect(popover).toBeTruthy();
+    expect(popover.closest("[data-grid-selection-keep]")).toBe(popover);
     Object.defineProperty(popover, "scrollHeight", { value: 1000, configurable: true });
     Object.defineProperty(popover, "clientHeight", { value: 100, configurable: true });
     popover.scrollTop = 900;

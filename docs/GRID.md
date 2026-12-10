@@ -739,3 +739,6 @@ Frontend wiring: `front/src/shared/api/mappings.ts`, proxy route
 `front/src/app/api/mappings/[...path]/route.ts`, `projects.ts` (slug/name),
 `report-workspace.tsx` (a `dynamic(...)` entry), the shared `SectionId`/
 section-policy labels and the `ws-client.ts` path map.
+
+The in-cell user ComboBox marks its portaled suggestions as selection-preserving.
+The grid's document pointer handler must leave the editor mounted until the option is selected.

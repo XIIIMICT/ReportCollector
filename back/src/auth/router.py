@@ -166,8 +166,7 @@ async def suggest_users(
     """
     Existing app users a project admin may add, sorted by full name then email.
 
-    Active members of THIS project are excluded; an inactive link is offered so
-    the admin can reactivate it. Typed text searches both the name and email.
+    Exclude every membership in the selected project, including inactive links. Typed text searches both the name and email.
     `offset` pages the picker; the client appends pages while scrolling.
     """
     admin = await upsert_current_user(session, identity, create=False)
@@ -188,14 +187,14 @@ async def suggest_users(
     if is_admin is None:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Нет прав администратора проекта.")
 
-    active_members = (
+    project_members = (
         select(col(UserRole.user_id))
         .join(Project, col(Project.id) == col(UserRole.project_id))
-        .where(col(Project.key) == project, col(UserRole.is_active).is_(True))
+        .where(col(Project.key) == project)
     )
     query = select(User).where(
         col(User.is_deleted).is_(False),
-        col(User.id).not_in(active_members),
+        col(User.id).not_in(project_members),
     )
     needle = q.strip().lower()
     if needle:
