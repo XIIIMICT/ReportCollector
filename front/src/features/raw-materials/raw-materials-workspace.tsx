@@ -1635,6 +1635,11 @@ export function RawMaterialsWorkspace({
                 onOpenChange={setToolbarControlOpen}
                 items={versionItems}
                 selectedKey={archiveState.selectedKey ?? WORKING_VERSION_ID}
+                // The version NAME is a header; the description below it
+                // («Доступна для редактирования», author + timestamp) stays
+                // regular and muted. Scoped to this picker, not every select.
+                optionNameClassName="font-semibold"
+                selectedNameClassName="font-semibold"
                 onSelectionChange={(key) => {
                     if (key === null) return;
                     archiveState.onSelect(key === WORKING_VERSION_ID ? null : key);

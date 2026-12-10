@@ -38,7 +38,14 @@ from src.common.export import (
     validate_export_shape,
 )
 from src.common.xlsx_table import TableWorkbookWriter
-from src.renovation.form_schema import RenovationFieldMeta, catalog_labels, field_metas, header_rows
+from src.renovation.form_schema import (
+    CHILD_COUNT_FIELD,
+    ROW_TYPE_FIELD,
+    RenovationFieldMeta,
+    catalog_labels,
+    field_metas,
+    header_rows,
+)
 from src.renovation.plan import RPlanState
 
 if TYPE_CHECKING:
@@ -104,7 +111,7 @@ class _QueueWriter:
         pass
 
 
-_ALWAYS_VISIBLE_FIELDS = frozenset({"work_or_repair_code", "note"})
+_ALWAYS_VISIBLE_FIELDS = frozenset({"work_or_repair_code", "note", CHILD_COUNT_FIELD})
 _ASSET_FIELD = "col_002"
 
 # May surface to the user through the export job's status - hence Russian.
@@ -543,7 +550,7 @@ def _header_matrix(
             matrix[start_row - 1][first_column - 1] = cell.text
     # Synthetic columns have no workbook header cell: label them directly.
     for meta in fields:
-        if meta.db_name == "__row_type":
+        if meta.db_name in (ROW_TYPE_FIELD, CHILD_COUNT_FIELD):
             matrix[0][column_by_field[meta.db_name] - 1] = meta.label
     return matrix
 

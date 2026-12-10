@@ -22,6 +22,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from src.auth.models import User
 from src.raw_materials.service import CellValidationError
 from src.renovation.form_schema import (
+    CHILD_COUNT_FIELD,
     RenovationFieldMeta,
     field_meta,
 )
@@ -493,12 +494,31 @@ def _plan_sort_expression(
     return raw
 
 
+def _child_count_sort_direction(
+    sorting: list[RenovationSortColumn] | None,
+) -> str | None:
+    """
+    Direction of the virtual child-count sort level when it is the FIRST level.
+
+    The count orders tree ROOTS (aggregate groups), which are built by a
+    separate GROUP BY; detail rows all have the same count and keep their
+    position order. A client that puts another column first uses ordinary
+    column ordering instead — sorting is never a permanent forced level.
+    """
+    first = sorting[0] if sorting else None
+    return first.order if first is not None and first.column == CHILD_COUNT_FIELD else None
+
+
 def _plan_order_by(
     sorting: list[RenovationSortColumn] | None,
 ) -> list[ColumnElement[object]]:
     """Build stable SQL ordering for the remote plan window."""
     order: list[ColumnElement[object]] = []
     for item in sorting or []:
+        # The virtual count has no row column; it orders ROOTS only (see
+        # `_child_count_sort_direction`) and is a no-op for detail windows.
+        if item.column == CHILD_COUNT_FIELD:
+            continue
         expression = _plan_sort_expression(item.column)
         meta = field_meta(item.column)
         is_text = item.column in {_ASSET_COLUMN_PROP, "updatedBy"} or (

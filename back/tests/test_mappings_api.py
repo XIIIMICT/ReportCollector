@@ -1,7 +1,11 @@
 """The «Мэппинги» main table: references, period rule, undo and read-only dictionaries."""
 
+from io import BytesIO
+from uuid import uuid4
+
 from conftest import signed_identity_headers
 from httpx2 import AsyncClient
+from openpyxl import load_workbook
 
 ADMIN_HEADERS = signed_identity_headers(email="admin@example.ru", name="Admin User")
 VIEWER_HEADERS = signed_identity_headers(email="viewer@example.ru", name="Viewer User")
@@ -70,6 +74,10 @@ async def test_dictionaries_are_admin_only_and_external(client: AsyncClient) -> 
     assert uom_by_shortname["т"]["parentId"] is None
     assert uom_by_shortname["т"]["itemType"] == "Эталонная"
     assert uom_by_shortname["т"]["convCoeff"] is None
+    # Direct children only: т owns м³; the deleted unit is not counted at all.
+    assert [row["childCount"] for row in uom.json()["rows"]] == [0, 1, 0]
+    assert uom_by_shortname["т"]["childCount"] == 1
+    assert uom_by_shortname["м³"]["childCount"] == 0
     orgs = await client.get("/api/mappings/dictionaries/orgs", headers=ADMIN_HEADERS)
     by_prefix = {row["prefixRu"]: row for row in orgs.json()["rows"]}
     assert by_prefix["БСК"]["inn"] == "0000000000"
@@ -105,6 +113,44 @@ async def test_nomenclature_mixes_groups_and_products_in_tree_order(client: Asyn
     assert by_name["Аммиак, шт"]["uom"] == "шт"
     assert by_name["Сода кальцинированная"]["parentId"] is None
     assert by_name["Сода кальцинированная"]["uom"] is None
+    # Direct children only: Аммиак has two products plus the nested Карбамид
+    # group (= 3), not the grandchild product under that group. Leaves are 0.
+    assert {row["name"]: row["childCount"] for row in rows} == {
+        "Аммиак": 3,
+        "Аммиак, т": 0,
+        "Аммиак, шт": 0,
+        "Карбамид": 1,
+        "Карбамид, т": 0,
+        "Сода кальцинированная": 1,
+        "Сода кальцинированная, т": 0,
+    }
+
+
+async def test_fallback_dictionaries_derive_direct_child_counts(client: AsyncClient, monkeypatch) -> None:
+    """The demo tree stores no counts: they are computed from parentId on read."""
+    monkeypatch.setattr("src.mappings.dictionaries.MAPPINGS_SOURCE_SCHEMA", f"rc_test_dict_{uuid4().hex[:10]}")
+
+    nomenclature = await client.get("/api/mappings/dictionaries/nomenclature", headers=ADMIN_HEADERS)
+    assert nomenclature.status_code == 200, nomenclature.text
+    body = nomenclature.json()
+    assert body["source"] == "fallback"
+    assert {row["name"]: row["childCount"] for row in body["rows"]} == {
+        "Аммиак": 3,  # two products + the nested Аммиачная селитра group
+        "Аммиак, т": 0,
+        "Аммиак, шт": 0,
+        "Аммиачная селитра": 1,
+        "Аммиачная селитра, т": 0,
+        "Карбамид": 1,
+        "Карбамид, т": 0,
+        "Фосфорные удобрения": 0,
+        "Сода кальцинированная": 1,
+        "Сода кальцинированная, т": 0,
+    }
+
+    uom = await client.get("/api/mappings/dictionaries/uom", headers=ADMIN_HEADERS)
+    assert uom.status_code == 200, uom.text
+    assert uom.json()["source"] == "fallback"
+    assert [row["childCount"] for row in uom.json()["rows"]] == [0, 0, 0, 0, 0]
 
 
 async def test_create_reads_dictionary_labels(client: AsyncClient) -> None:
@@ -429,9 +475,9 @@ async def test_export_accepts_reference_keys_and_dict_sections(client: AsyncClie
         ),
         (
             "mappingsProductGroups",
-            ["level", "itemType", "code", "name", "uom"],
+            ["level", "itemType", "code", "name", "uom", "childCount"],
         ),
-        ("mappingsUom", ["itemType", "code", "shortname", "fullname", "convCoeff"]),
+        ("mappingsUom", ["itemType", "code", "shortname", "fullname", "convCoeff", "childCount"]),
         ("mappingsOrgs", ["prefixRu", "fullname", "inn", "createdAt"]),
     )
     for section, keys in cases:
@@ -444,3 +490,26 @@ async def test_export_accepts_reference_keys_and_dict_sections(client: AsyncClie
         response = await client.post("/api/mappings/export", headers=ADMIN_HEADERS, json=request)
         assert response.status_code == 200, (section, response.text)
         assert response.content[:2] == b"PK"
+
+
+async def test_export_writes_the_nomenclature_child_count(client: AsyncClient) -> None:
+    """The new column needs no value mapping: the writer reads it by DTO key."""
+    response = await client.post(
+        "/api/mappings/export",
+        headers=ADMIN_HEADERS,
+        json={
+            "section": "mappingsProductGroups",
+            "headerPinned": True,
+            "columns": [
+                {"key": "name", "headerPath": ["Наименование"], "width": 30},
+                {"key": "childCount", "headerPath": ["Число вложенных записей"], "width": 20},
+            ],
+            "fileName": "nomenclature.xlsx",
+        },
+    )
+    assert response.status_code == 200, response.text
+    sheet = load_workbook(BytesIO(response.content)).active
+    values = {row[0].value: row[1].value for row in sheet.iter_rows(min_row=2)}
+    assert values["Аммиак"] == 3
+    assert values["Карбамид"] == 1
+    assert values["Карбамид, т"] == 0

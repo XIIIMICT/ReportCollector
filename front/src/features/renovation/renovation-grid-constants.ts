@@ -38,6 +38,11 @@ export const ASSET_COLUMN_WIDTH = 220;
 /** The form field the synthetic asset column replaces (its ordinal numbers the column). */
 export const ASSET_FIELD_DB_NAME = "col_002";
 
+/** Synthetic read-only columns prepended by the server's form metadata. */
+export const ROW_TYPE_PROP = "__row_type";
+/** Direct-child count of an aggregate (0 on detail rows); also the default sort. */
+export const CHILD_COUNT_PROP = "__child_count";
+
 /** Placeholder a missing renovation-id component is replaced with (backend renovation_id.py). */
 export const MISSING_COMPONENT = "<NULL>";
 

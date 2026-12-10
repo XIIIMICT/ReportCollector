@@ -22,6 +22,8 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from src.common.export import INLINE_EXPORT_MAX_ROWS
 from src.renovation.form_schema import (
+    CHILD_COUNT_FIELD,
+    ROW_TYPE_FIELD,
     field_metas,
     formula_engine,
 )
@@ -351,7 +353,8 @@ async def iter_plan_export_rows(
         prepared = _prepare(values, repair_code)
         # Materialization drops every calculated field; re-add the synthetic
         # column afterwards so it survives into the workbook.
-        prepared["__row_type"] = "Обычная"
+        prepared[ROW_TYPE_FIELD] = "Обычная"
+        prepared[CHILD_COUNT_FIELD] = 0
         return (position, asset_name, repair_code, prepared)
 
     def _prepare_partition(

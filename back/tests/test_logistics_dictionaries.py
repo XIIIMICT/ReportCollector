@@ -258,7 +258,17 @@ async def test_logistics_nomenclature_matches_mappings(client: AsyncClient) -> N
     assert response.status_code == 200
     body = response.json()
     assert body.keys() >= {"source", "rows"}
-    assert all({"id", "itemType", "code", "name", "parentId"} <= row.keys() for row in body["rows"])
+    assert all({"id", "itemType", "code", "name", "parentId", "childCount"} <= row.keys() for row in body["rows"])
+    # Direct children only: the nested group counts, its product does not.
+    assert {row["name"]: row["childCount"] for row in body["rows"]} == {
+        "Аммиак": 3,
+        "Аммиак, т": 0,
+        "Аммиак, шт": 0,
+        "Карбамид": 1,
+        "Карбамид, т": 0,
+        "Сода кальцинированная": 1,
+        "Сода кальцинированная, т": 0,
+    }
     soda = next(row for row in body["rows"] if row["name"] == "Сода кальцинированная")
     assert (soda["itemType"], soda["isHazardous"], soda["tariffNomenclature"]) == ("Группа", True, "2113")
     # «Опасный» belongs to the group and is projected onto its products;

@@ -13,6 +13,7 @@ exactly the matching details. Aggregate VALUES stay whole-plan, as they were
 before the tree migration.
 """
 
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy import func
@@ -27,7 +28,11 @@ from src.renovation.plan_aggregates import (
     _plan_for_aggregates,
     read_plan_aggregates,
 )
-from src.renovation.plan_query_filters import _plan_order_by, _plan_row_condition
+from src.renovation.plan_query_filters import (
+    _child_count_sort_direction,
+    _plan_order_by,
+    _plan_row_condition,
+)
 from src.renovation.schemas import (
     RenovationAggregateRowRead,
     RenovationColumnFilter,
@@ -58,6 +63,7 @@ async def read_tree_roots(
     limit: int = 100,
     asset_name: str | None = None,
     filters: list[RenovationColumnFilter] | None = None,
+    sorting: list[RenovationSortColumn] | None = None,
     time_zone: str | None = None,
 ) -> tuple[list[RenovationAggregateRowRead], int]:
     """One page of groups that have a matching detail, plus the group count."""
@@ -76,10 +82,24 @@ async def read_tree_roots(
         time_zone=time_zone,
     )
     group_columns = [getattr(RenovationPlanRow, name) for name in _GROUP_FIELDS]
-    groups = select(*group_columns).where(condition).group_by(*group_columns).subquery()
+    groups = (
+        select(*group_columns, func.count().label("group_count")).where(condition).group_by(*group_columns).subquery()
+    )
     total = int((await session.exec(select(func.count()).select_from(groups))).one())
     ordered = [col(groups.c[name]) for name in _GROUP_FIELDS]
-    page = (await session.exec(select(*ordered).order_by(*ordered).offset(offset).limit(limit))).all()
+    # The default plan sorting is by DIRECT-child count ascending. It orders
+    # roots here; details keep their position order (`_plan_order_by` ignores
+    # the virtual level). Keeping the group columns as a tie-break makes the
+    # pages deterministic and `locate` able to reproduce the same root index.
+    count_order = _child_count_sort_direction(sorting)
+    root_order: list[Any] = [col(groups.c["group_count"])]
+    if count_order == "asc":
+        root_order[0] = col(groups.c["group_count"]).asc()
+    elif count_order == "desc":
+        root_order[0] = col(groups.c["group_count"]).desc()
+    else:
+        root_order = []
+    page = (await session.exec(select(*ordered).order_by(*root_order, *ordered).offset(offset).limit(limit))).all()
     keys = [_group_key_from_row(row) for row in page]
     aggregates = await read_plan_aggregates(session, assets, plan_id=plan.id, state=state, keys=keys)
     by_key = {item.groupKey: item for item in aggregates}
@@ -184,9 +204,19 @@ async def locate_tree_position(
         *[str(getattr(target, name)) if getattr(target, name) is not None else None for name in _GROUP_FIELDS]
     )
     group_columns = [getattr(RenovationPlanRow, name) for name in _GROUP_FIELDS]
-    group_rows = (
-        await session.exec(select(*group_columns).where(condition).group_by(*group_columns).order_by(*group_columns))
-    ).all()
+    groups = (
+        select(*group_columns, func.count().label("group_count")).where(condition).group_by(*group_columns).subquery()
+    )
+    ordered = [col(groups.c[name]) for name in _GROUP_FIELDS]
+    count_order = _child_count_sort_direction(sorting)
+    root_order: list[Any] = [col(groups.c["group_count"])]
+    if count_order == "asc":
+        root_order[0] = col(groups.c["group_count"]).asc()
+    elif count_order == "desc":
+        root_order[0] = col(groups.c["group_count"]).desc()
+    else:
+        root_order = []
+    group_rows = (await session.exec(select(*ordered).order_by(*root_order, *ordered))).all()
     keys = [_group_key_from_row(row) for row in group_rows]
     root_index = keys.index(group_key) if group_key in keys else 0
     child_ids = (

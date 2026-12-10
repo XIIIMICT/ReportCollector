@@ -68,6 +68,9 @@ const DICTIONARY_TREE_CONFIG: TreeConfig = {
 };
 // Stable identity: RevoGrid re-registers plugins when this array changes.
 const DICTIONARY_PLUGINS = [TreeDataPlugin];
+// The dictionaries open on the computed direct-child count. Stable identity:
+// a fresh array would rebuild DataGrid's default-sorting memo on every render.
+const CHILD_COUNT_SORTING = [{ prop: "childCount", order: "asc" }] as const;
 const isTreeSection = (section: DictionarySection) =>
     section === "mappingsProductGroups" || section === "mappingsUom";
 // The tree plugin trims collapsed descendants; RevoGrid would then renumber
@@ -536,6 +539,7 @@ function MappingsDictionarySection({
             toGridRow={withSourceRowNumber}
             plugins={isTreeSection(section) ? DICTIONARY_PLUGINS : undefined}
             treeConfig={isTreeSection(section) ? DICTIONARY_TREE_CONFIG : undefined}
+            defaultSorting={isTreeSection(section) ? CHILD_COUNT_SORTING : undefined}
             onGridStatsChange={onGridStatsChange}
             onSelectionLabelChange={onSelectionLabelChange}
             onSelectionDetailChange={onSelectionDetailChange}

@@ -186,6 +186,8 @@ export const DESCRIPTORS: Partial<Record<SectionId, ColumnDescriptor[]>> = {
     logisticsProductGroups: [
         { ...fixed("level", "Уровень", 90), kind: "number" },
         { ...fixed("itemType", "Тип", 110), tree: true },
+        // Server-computed direct-child count; read-only, sortable and exported.
+        { ...fixed("childCount", "Число вложенных записей", 190), kind: "number" },
         { ...fixed("code", "Код", 110), tree: true },
         { ...fixed("name", "Наименование", 420), tree: true },
         // Group-only flags. A product row carries null for «Опасный»: the
@@ -302,6 +304,8 @@ export const DESCRIPTORS: Partial<Record<SectionId, ColumnDescriptor[]>> = {
         // `itemType` already carries the Russian label from the server so
         // copying cells to Excel matches what is on screen.
         { ...fixed("itemType", "Тип", 110), tree: true },
+        // Server-computed direct-child count; read-only, sortable and exported.
+        { ...fixed("childCount", "Число вложенных записей", 190), kind: "number" },
         { ...fixed("code", "Код", 110), tree: true },
         { ...fixed("name", "Наименование", 420), tree: true },
         fixed("uom", "Единица измерения", 180),
@@ -312,6 +316,8 @@ export const DESCRIPTORS: Partial<Record<SectionId, ColumnDescriptor[]>> = {
         // text search (the popover's short-list rule). It also hosts the tree
         // expand/collapse control, like «Тип» in «Номенклатура».
         { ...fixed("itemType", "Тип", 110), tree: true },
+        // Server-computed direct-child count; read-only, sortable and exported.
+        { ...fixed("childCount", "Число вложенных записей", 190), kind: "number" },
         { ...fixed("code", "Код", 90), tree: true },
         { ...fixed("shortname", "Краткое наименование", 260), tree: true },
         fixed("fullname", "Полное наименование", 340),

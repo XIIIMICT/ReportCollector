@@ -19,6 +19,12 @@ from src.renovation.calculations import FormulaDefinition, FormulaEngine
 
 FORM_DATA_PATH = Path(__file__).parent / "form_data" / "renovation-form.json"
 
+# Synthetic read-only columns of the virtual tree rows. Neither has a physical
+# `r_plan_rows` column; both are appended to the form metadata after the JSON fields.
+ROW_TYPE_FIELD = "__row_type"
+CHILD_COUNT_FIELD = "__child_count"
+CHILD_COUNT_LABEL = "Число вложенных записей"
+
 # No hidden fields anymore. The retired «Корректировка» (the old estimate_number,
 # position 23) is gone from the JSON; its db name now belongs to the new
 # «Номер сметы» field — the first column of the «Дирекция КСиР» block. With the
@@ -122,11 +128,11 @@ def field_metas() -> tuple[RenovationFieldMeta, ...]:
         for field in _load_form()["fields"]
         if field["dbName"] not in HIDDEN_FIELDS
     ]
-    # A synthetic first column: virtual aggregate rows are marked here. It has
+    # Synthetic first column: virtual aggregate rows are marked here. It has
     # no physical DB column — like col_002 (Предприятие) — and stays read-only.
     metas.append(
         RenovationFieldMeta(
-            db_name="__row_type",
+            db_name=ROW_TYPE_FIELD,
             label="Тип строки",
             cell_type="text",
             catalog=None,
@@ -135,6 +141,29 @@ def field_metas() -> tuple[RenovationFieldMeta, ...]:
             decimals=None,
             position=0,
             ordinal=1,  # columnNumber() = ordinal − 1 → «Тип строки» is 0
+            responsibility_block=None,
+            formula=None,
+            excel_formula=None,
+            rules=(),
+            allow_null=True,
+        )
+    )
+    # Second synthetic column: the direct-child count of a virtual aggregate
+    # (0 on detail rows). Text cell type keeps it out of the additive numeric
+    # totals and formula paths; the server orders tree ROOTS by the real group
+    # count, not by this display value. `ordinal=2` gives it its own export
+    # column between «Тип строки» and «Предприятие».
+    metas.append(
+        RenovationFieldMeta(
+            db_name=CHILD_COUNT_FIELD,
+            label=CHILD_COUNT_LABEL,
+            cell_type="text",
+            catalog=None,
+            is_calculated=True,
+            is_read_only=True,
+            decimals=None,
+            position=0,
+            ordinal=2,
             responsibility_block=None,
             formula=None,
             excel_formula=None,
@@ -238,8 +267,11 @@ def field_header_paths() -> dict[str, str]:
         if field.db_name == "col_002":
             result[field.db_name] = "Предприятие"
             continue
-        if field.db_name == "__row_type":
+        if field.db_name == ROW_TYPE_FIELD:
             result[field.db_name] = "Тип строки"
+            continue
+        if field.db_name == CHILD_COUNT_FIELD:
+            result[field.db_name] = CHILD_COUNT_LABEL
             continue
         applicable = [
             cell

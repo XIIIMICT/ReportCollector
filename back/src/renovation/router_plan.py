@@ -297,6 +297,7 @@ async def post_renovation_tree_roots(
         limit=payload.limit,
         asset_name=asset,
         filters=payload.filters,
+        sorting=payload.sorting,
         time_zone=payload.tz,
     )
     return RenovationTreeRootsRead(rows=rows, total=total)

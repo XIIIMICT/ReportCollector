@@ -1657,6 +1657,11 @@ export interface MappingsExportViewRequest {
  * its `product_group_id`); roots carry `null`.
  */
 export interface MappingsNomenclatureRowRead {
+    /**
+     * Childcount
+     * @default 0
+     */
+    childCount?: number;
     /** Code */
     code: string;
     /** Createdat */
@@ -1806,6 +1811,11 @@ export interface MappingsProductRowRead {
  * One immutable `dict.uom` option (a hierarchical unit).
  */
 export interface MappingsUomRowRead {
+    /**
+     * Childcount
+     * @default 0
+     */
+    childCount?: number;
     /**
      * Code
      * @default ""
@@ -2434,6 +2444,11 @@ export interface RenovationAggregateKeysRead {
  * One read-only virtual row aggregating a whole plan group.
  */
 export interface RenovationAggregateRowRead {
+    /**
+     * Childcount
+     * @default 0
+     */
+    childCount?: number;
     /** Count */
     count: number;
     /** Groupkey */

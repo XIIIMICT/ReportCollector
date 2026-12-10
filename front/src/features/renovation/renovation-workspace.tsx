@@ -150,6 +150,7 @@ import {
     ASSET_COLUMN_PROP,
     ASSET_FIELD_DB_NAME,
     AUDIT_COLUMNS,
+    CHILD_COUNT_PROP,
     RENOVATION_PLAN_ROWS_TABLE,
 } from "./renovation-grid-constants";
 import {
@@ -190,6 +191,9 @@ export type RenovationWorkspaceProps = {
 };
 
 const WORKING_VERSION_ID = "__working";
+
+/** The plan's starting sort level — never persisted as a user choice. */
+const DEFAULT_PLAN_SORTING: StoredSortColumn[] = [{ prop: CHILD_COUNT_PROP, order: "asc" }];
 
 /** Virtual aggregate read model → a read-only tree-parent grid row. */
 function aggregateGridRow(aggregate: RenovationAggregateRow): RenovationGridRow {
@@ -352,14 +356,22 @@ export function RenovationWorkspace({
         getRenovationPlans,
         [metaReloadKey],
     );
-    const [columnSorting, setColumnSorting] = useState<StoredSortColumn[]>(() =>
-        readStoredSorting("renovation", "plan").map((entry) => ({
+    // The plan opens on direct-child count ascending. This is a STARTING order,
+    // not a forced level: a stored user order wins and a header click replaces
+    // it. It is never written to the sort storage, so a reset returns to it.
+    const [columnSorting, setColumnSorting] = useState<StoredSortColumn[]>(() => {
+        const stored = readStoredSorting("renovation", "plan").map((entry) => ({
             ...entry,
             prop: decodeLegacyFieldName(entry.prop),
-        })),
-    );
+        }));
+        return stored.length > 0 ? stored : DEFAULT_PLAN_SORTING;
+    });
     const sortablePlanColumns = useMemo(() => {
-        const columns = new Set<string>([ASSET_COLUMN_PROP, ...Object.keys(AUDIT_COLUMNS)]);
+        const columns = new Set<string>([
+            ASSET_COLUMN_PROP,
+            CHILD_COUNT_PROP,
+            ...Object.keys(AUDIT_COLUMNS),
+        ]);
         for (const field of meta?.fields ?? []) {
             if (field.dbName !== ASSET_FIELD_DB_NAME) columns.add(field.dbName);
         }
@@ -1419,7 +1431,9 @@ export function RenovationWorkspace({
                     clearFilterDrafts("renovation", "plan");
                     writeStoredFilters("renovation", "plan", {});
                     setColumnFilters({});
-                    setColumnSorting([]);
+                    // Clearing the remembered order restores the form default;
+                    // storage stays empty so a reload keeps that same default.
+                    setColumnSorting(DEFAULT_PLAN_SORTING);
                     writeStoredSorting("renovation", "plan", []);
                 }
                 return;

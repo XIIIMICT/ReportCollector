@@ -197,7 +197,10 @@ class RenovationAggregateRowRead(BaseModel):
 
     id: str
     groupKey: str
+    # `count` is the tree plugin's expandable-child marker; `childCount` is the
+    # explicit public name for the same direct-child number (the new grid column).
     count: int
+    childCount: int = 0
     values: dict[str, str | float | bool]
 
 
