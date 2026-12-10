@@ -291,6 +291,81 @@ test("picking a user fills the bare email and never patches the display label", 
     expect(input.value).toBe("ivanov@test.local");
 });
 
+test("picking a user after typing applies the suggestion, not the typed text", async () => {
+    const patches: Record<string, unknown>[] = [];
+    render(
+        <UserEmailEditor
+            column={
+                {
+                    prop: "email",
+                    model: { email: "" },
+                    column: {
+                        name: "Email",
+                        projectKey: "raw",
+                        onUserPicked: (patch: Record<string, unknown>) => patches.push(patch),
+                    },
+                } as unknown as EditorType["column"]
+            }
+            save={() => {}}
+            close={() => {}}
+        />,
+    );
+    const input = (await screen.findByPlaceholderText("Email или ФИО")) as HTMLInputElement;
+    // The reported case: the operator typed part of a name/address first.
+    fireEvent.change(input, { target: { value: "Иван" } });
+    const suggestion = await screen.findByRole("option", {
+        name: "Иванов Иван (ivanov@test.local)",
+    });
+    fireEvent.pointerDown(suggestion);
+    fireEvent.pointerUp(suggestion);
+    fireEvent.click(suggestion);
+    // react-aria can still emit a change with the pre-pick query while the
+    // selection commits. That is not typing and must not win over the pick.
+    fireEvent.change(input, { target: { value: "Иван" } });
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    expect(patches).toEqual([
+        {
+            email: "Иван",
+            fullname: "",
+            fullnameLocked: false,
+            emailCustom: true,
+        },
+        {
+            email: "ivanov@test.local",
+            fullname: "Иванов Иван",
+            fullnameLocked: true,
+            emailCustom: false,
+        },
+    ]);
+    expect(input.value).toBe("ivanov@test.local");
+});
+
+test("picking a user still saves the address when no draft callback is wired", async () => {
+    const saved: unknown[] = [];
+    render(
+        <UserEmailEditor
+            column={
+                {
+                    prop: "email",
+                    model: { email: "" },
+                    column: { name: "Email", projectKey: "raw" },
+                } as unknown as EditorType["column"]
+            }
+            save={(value) => saved.push(value)}
+            close={() => {}}
+        />,
+    );
+    await screen.findByPlaceholderText("Email или ФИО");
+    const suggestion = await screen.findByRole("option", {
+        name: "Иванов Иван (ivanov@test.local)",
+    });
+    fireEvent.pointerDown(suggestion);
+    fireEvent.pointerUp(suggestion);
+    fireEvent.click(suggestion);
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    expect(saved).toEqual(["ivanov@test.local"]);
+});
+
 test("user editor keeps the popover open while the async option list is empty", async () => {
     render(
         <UserEmailEditor

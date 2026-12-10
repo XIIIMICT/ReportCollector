@@ -146,6 +146,10 @@ export function UserEmailEditor({ column, save, close }: EditorType) {
     const loadingMoreRef = useRef(false);
     const chosenEmailRef = useRef<string | null>(null);
     const chosenLabelRef = useRef<string | null>(null);
+    // A pick closes the editor. react-aria may still emit an `onInputChange`
+    // with its stale pre-pick query before the unmount; that value is NOT new
+    // typing and must never re-patch the draft with the operator's text.
+    const pickedRef = useRef(false);
 
     useEffect(() => {
         if (!projectKey) return;
@@ -231,8 +235,13 @@ export function UserEmailEditor({ column, save, close }: EditorType) {
                 selectedKey={selectedKey}
                 onInputChange={(next) => {
                     // Defensive: even with a controlled selection, a library
-                    // reset to the option's label is not typing.
-                    if (next === chosenEmailRef.current || next === chosenLabelRef.current) {
+                    // reset to the option's label (or to the stale query typed
+                    // before the pick) is not typing.
+                    if (
+                        pickedRef.current ||
+                        next === chosenEmailRef.current ||
+                        next === chosenLabelRef.current
+                    ) {
                         return;
                     }
                     setInputValue(next);
@@ -251,18 +260,24 @@ export function UserEmailEditor({ column, save, close }: EditorType) {
                     const picked = options.find((option) => option.email === String(key));
                     if (!picked) return;
                     const fullname = picked.fullname.trim();
+                    // Set BEFORE the patch: any input change that react-aria
+                    // emits while committing the selection belongs to the pick,
+                    // not to the operator.
+                    pickedRef.current = true;
                     chosenEmailRef.current = picked.email;
                     chosenLabelRef.current = optionLabel(picked);
                     setSelectedKey(picked.email);
                     setInputValue(picked.email);
-                    onUserPicked?.({
+                    const patch = {
                         email: picked.email,
                         fullname,
                         // A suggestion without a name is still selectable: treat
                         // it as a custom address so validation does not drop it.
                         fullnameLocked: fullname !== "",
                         emailCustom: fullname === "",
-                    });
+                    };
+                    if (onUserPicked) onUserPicked(patch);
+                    else save(picked.email);
                     // A pick has committed: close the editor (the create follows
                     // in the section's placeholder commit).
                     close();
