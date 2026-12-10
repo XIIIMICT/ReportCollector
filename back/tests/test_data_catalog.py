@@ -43,7 +43,8 @@ def test_catalog_covers_every_application_table_and_column() -> None:
     # 0044 adds the three stored dollar rates of l_rates.
     # 0052 replaces l_rates.product + hazard_class_value with product_group_id
     # and drops the two-column hazard-class dictionary.
-    assert sum(len(table.c) for table in SQLModel.metadata.tables.values()) == 580
+    # 0058 derives route countries from the selected points instead of storing them.
+    assert sum(len(table.c) for table in SQLModel.metadata.tables.values()) == 578
     assert set(TABLE_COMMENTS) == set(SQLModel.metadata.tables)
     for table in SQLModel.metadata.tables.values():
         assert table.comment == TABLE_COMMENTS[table.name].rstrip(".")
