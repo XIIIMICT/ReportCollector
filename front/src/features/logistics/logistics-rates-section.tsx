@@ -75,6 +75,7 @@ import { GridLoadError } from "@/shared/ui/workspace-feedback";
 
 const gridWarnings = gridWarningHandlers({ lockedVerb: "редактирует" });
 const NO_REFERENCES: ReferenceOption[] = [];
+const NO_GRID_ROWS: GridRow[] = [];
 const NEW_RATE_ID = "new-rate";
 const DEFAULT_USD_RATE = 83.9;
 /** Each pair stores both currencies; the typed one decides the derivation. */
@@ -421,9 +422,9 @@ export function LogisticsRatesSection({
     useEffect(() => {
         // The toolbar prints the rate the SERVER returned; nothing is shown
         // while the period loads (the constant default would be a guess).
-        onUsdRateChange(data?.usdRate ?? null);
+        onUsdRateChange(loadedScope === periodDate ? (data?.usdRate ?? null) : null);
         return () => onUsdRateChange(null);
-    }, [data, onUsdRateChange]);
+    }, [data, loadedScope, onUsdRateChange, periodDate]);
     const { data: orgs } = useAsyncData(() => getLogisticsOrgs(), []);
     const { data: assetGrants } = useAsyncData(() => getLogisticsAssetGrants(), []);
     const { data: countries } = useAsyncData(() => getLogisticsCountries(), []);
@@ -580,6 +581,8 @@ export function LogisticsRatesSection({
 
     useEffect(() => {
         setRemoteCellValues(new Map());
+        setSelectedRowIds([]);
+        setDeleteTarget(null);
         if (remoteRefreshTimerRef.current !== null) clearTimeout(remoteRefreshTimerRef.current);
         remoteRefreshTimerRef.current = null;
         return () => {
@@ -644,12 +647,12 @@ export function LogisticsRatesSection({
 
     useEffect(() => {
         onUndoStateChange({
-            canUndo: undoState.canUndo,
-            canRedo: undoState.canRedo,
+            canUndo: !scopeStale && undoState.canUndo,
+            canRedo: !scopeStale && undoState.canRedo,
             onUndo: () => void runUndo(),
             onRedo: () => void runRedo(),
         });
-    }, [onUndoStateChange, runRedo, runUndo, undoState.canRedo, undoState.canUndo]);
+    }, [onUndoStateChange, runRedo, runUndo, scopeStale, undoState.canRedo, undoState.canUndo]);
 
     const existingRows = useMemo(() => {
         const rows = data?.rows ?? [];
@@ -932,6 +935,7 @@ export function LogisticsRatesSection({
 
     const handlePlaceholderCommit = useCallback(
         async (patch: Record<string, unknown>) => {
+            if (scopeStale) return false;
             applyDraftPatch(patch);
             const next = { ...draft, ...patch } as RateDraft;
             if (
@@ -947,7 +951,14 @@ export function LogisticsRatesSection({
             }
             return true;
         },
-        [applyDraftPatch, createFromDraft, draft, requiredIdsFilled, vehicleOptionsByType],
+        [
+            applyDraftPatch,
+            createFromDraft,
+            draft,
+            requiredIdsFilled,
+            scopeStale,
+            vehicleOptionsByType,
+        ],
     );
 
     const handleSelectionChange = useCallback(
@@ -982,7 +993,7 @@ export function LogisticsRatesSection({
 
     const deleteSelected = useCallback(() => {
         const row = deleteTarget;
-        if (!row || isMutationPending) return;
+        if (!row || isMutationPending || scopeStale) return;
         setIsMutationPending(true);
         void (async () => {
             try {
@@ -998,11 +1009,12 @@ export function LogisticsRatesSection({
                 void refreshUndoState();
             }
         })();
-    }, [deleteTarget, isMutationPending, refresh, refreshUndoState]);
+    }, [deleteTarget, isMutationPending, refresh, refreshUndoState, scopeStale]);
 
     useEffect(() => {
         onDeleteState({
-            canDelete: selectedRowIds.length === 1 && !isMutationPending && isAdminRole,
+            canDelete:
+                !scopeStale && selectedRowIds.length === 1 && !isMutationPending && isAdminRole,
             blockedReason:
                 selectedRowIds.length === 1
                     ? isAdminRole
@@ -1011,7 +1023,14 @@ export function LogisticsRatesSection({
                     : NO_ROW_SELECTED_REASON,
             onDelete: () => setDeleteTarget(selectedRow ?? null),
         });
-    }, [isAdminRole, isMutationPending, onDeleteState, selectedRow, selectedRowIds.length]);
+    }, [
+        isAdminRole,
+        isMutationPending,
+        onDeleteState,
+        scopeStale,
+        selectedRow,
+        selectedRowIds.length,
+    ]);
 
     const handleClipboardState = useGridClipboardActions(gridRef, onClipboardStateChange);
 
@@ -1036,16 +1055,16 @@ export function LogisticsRatesSection({
     useEffect(() => {
         onExportState({
             pending: exportPending,
-            rowCount: data?.rows.length ?? 0,
+            rowCount: scopeStale ? 0 : (data?.rows.length ?? 0),
             onExport: exportTable,
             cancel: cancelExport,
         });
-    }, [data, exportPending, exportTable, cancelExport, onExportState]);
+    }, [data, exportPending, exportTable, cancelExport, onExportState, scopeStale]);
 
     if (error) {
         return <GridLoadError error={error} />;
     }
-    if (data === null || scopeStale) {
+    if (data === null) {
         return <GridLoadingSkeleton />;
     }
 
@@ -1055,10 +1074,10 @@ export function LogisticsRatesSection({
                 <DataGrid
                     ref={gridRef}
                     section="logisticsRates"
-                    rows={gridRows}
+                    rows={scopeStale ? NO_GRID_ROWS : gridRows}
                     isAdmin={canEdit}
                     showAssetColumn={false}
-                    readOnly={!canEdit || isMutationPending || scopeStale}
+                    readOnly={!canEdit || isMutationPending}
                     hasBaseline={false}
                     headerPinned={headerPinned}
                     showServiceColumns={showServiceColumns}
@@ -1069,6 +1088,7 @@ export function LogisticsRatesSection({
                     assets={NO_REFERENCES}
                     deliveryBases={NO_REFERENCES}
                     onCommit={async (updates) => {
+                        if (scopeStale) return false;
                         const update = updates[0];
                         if (!update) return false;
                         const pending = (async () => {

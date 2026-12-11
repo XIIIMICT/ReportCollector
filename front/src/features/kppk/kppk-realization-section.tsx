@@ -33,7 +33,12 @@ import { useCollabRoom, type CollabRoom } from "@/shared/collab/use-collab-room"
 import { useRemoteCellMaps } from "@/shared/collab/use-remote-cell-maps";
 import type { CollabCellChanged } from "@/shared/collab/ws-client";
 import { DataGrid, type DataGridHandle } from "@/shared/grid/data-grid";
-import { exportFileName, type ColumnDescriptor, type GridRow } from "@/shared/grid/grid-config";
+import {
+    exportFileName,
+    type ColumnDescriptor,
+    type GridRow,
+    type ReferenceOption,
+} from "@/shared/grid/grid-config";
 import { buildGridResetState } from "@/shared/grid/grid-reset-state";
 import type { GridViewStats } from "@/shared/grid/grid-types";
 import { ScopedMutationQueue } from "@/shared/grid/mutation-queue";
@@ -71,6 +76,11 @@ const gridWarnings = gridWarningHandlers({ lockedVerb: "редактирует" 
  */
 
 const KPPK_PROJECT_KEY = "kppk";
+const EMPTY_GRID_ROWS: GridRow[] = [];
+const EMPTY_REFERENCES: ReferenceOption[] = [];
+const EMPTY_MERGES: MergeData[] = [];
+const EMPTY_PLUGINS: never[] = [];
+const REALIZATION_PLUGINS = [CellMergePlugin];
 
 const KPPK_REALIZATION_SLICES: { id: KppkRealizationSlice; label: string }[] = [
     { id: "bp", label: "Бизнес-план" },
@@ -727,22 +737,22 @@ export function KppkRealizationSection({
     const onExport = useCallback(
         (scope: "all" | "visible", valuesOnly = true) => {
             // No ДЗО selected → there is no view to export.
-            if (orgId === null) return;
+            if (orgId === null || scopeStale) return;
             exportTable(scope, valuesOnly);
         },
-        [exportTable, orgId],
+        [exportTable, orgId, scopeStale],
     );
     useEffect(() => {
         onExportState({
             pending: exportPending,
-            rowCount: viewStats?.filteredRows ?? 0,
+            rowCount: scopeStale ? 0 : (viewStats?.filteredRows ?? 0),
             onExport,
             cancel: cancelExport,
         });
-    }, [exportPending, cancelExport, onExport, onExportState, viewStats]);
+    }, [exportPending, cancelExport, onExport, onExportState, scopeStale, viewStats]);
     useEffect(() => {
         onUndoStateChange(
-            undoCounts.canUndo || undoCounts.canRedo
+            !scopeStale && (undoCounts.canUndo || undoCounts.canRedo)
                 ? {
                       canUndo: undoCounts.canUndo,
                       canRedo: undoCounts.canRedo,
@@ -751,7 +761,7 @@ export function KppkRealizationSection({
                   }
                 : EMPTY_UNDO_ACTIONS,
         );
-    }, [onUndoStateChange, runRedo, runUndo, undoCounts]);
+    }, [onUndoStateChange, runRedo, runUndo, scopeStale, undoCounts]);
     useEffect(() => {
         onDeleteState({ canDelete: false, onDelete: () => {} });
     }, [onDeleteState]);
@@ -807,7 +817,7 @@ export function KppkRealizationSection({
         );
     }
 
-    if (isPending || loadedScope !== queryScope) {
+    if (isPending) {
         return <GridLoadingSkeleton />;
     }
 
@@ -816,10 +826,10 @@ export function KppkRealizationSection({
             <DataGrid
                 ref={gridRef}
                 section={roomSection}
-                rows={gridRows}
+                rows={loadedScope !== queryScope ? EMPTY_GRID_ROWS : gridRows}
                 isAdmin={isAdmin}
                 showAssetColumn={false}
-                readOnly={!isAdmin || scopeStale || isMutationPending}
+                readOnly={!isAdmin || isMutationPending}
                 hasBaseline={false}
                 headerPinned={headerPinned}
                 showServiceColumns={showServiceColumns}
@@ -831,10 +841,10 @@ export function KppkRealizationSection({
                 // Merge only in the original product/market order. Keep the
                 // plugin mounted: replacing it would rebuild sorting too.
                 sortable
-                plugins={isCost ? [] : [CellMergePlugin]}
-                cellMerge={cellMerge}
-                assets={[]}
-                deliveryBases={[]}
+                plugins={isCost ? EMPTY_PLUGINS : REALIZATION_PLUGINS}
+                cellMerge={loadedScope !== queryScope ? EMPTY_MERGES : cellMerge}
+                assets={EMPTY_REFERENCES}
+                deliveryBases={EMPTY_REFERENCES}
                 onCommit={stableCommit}
                 onPlaceholderCommit={stablePlaceholderCommit}
                 onCommitFailed={refresh}

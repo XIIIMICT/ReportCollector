@@ -242,7 +242,7 @@ export function ActionBar({
             {groupActionItems(items).map((chunk) => {
                 const firstAction = chunk[0];
                 if (!firstAction) return null;
-                return chunk.length > 1 ? (
+                return chunk.length > 1 || firstAction.group === "clipboard" ? (
                     // ExpandableButton forwards HeroUI's injected group props
                     // to its Button, with no intervening DOM wrapper.
                     <ButtonGroup key={`group-${firstAction.id}`}>
