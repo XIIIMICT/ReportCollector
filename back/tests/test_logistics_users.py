@@ -310,6 +310,66 @@ async def test_an_asset_worker_without_grants_is_blocked(client: AsyncClient) ->
     assert request.json()["hasAccess"] is False
 
 
+async def test_collaboration_rate_events_follow_worker_and_reviewer_access(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    from src.auth.service import verify_signed_identity
+    from src.collab.access import RoomAccess
+    from src.collab.ws import _resolve_logistics_access
+
+    own = await _create_rate(client, asset=ORG_BSK)
+    foreign = await _create_rate(client, asset=ORG_SODA)
+    await _add_user(client, "worker@example.ru", "asset_worker", [ORG_BSK])
+    await _add_user(client, "reviewer@example.ru", "reviewer")
+    keys = [f"l_delivery_routes/{row['id']}/note" for row in (own, foreign)]
+    for headers, readable, writable in ((WORKER_HEADERS, {keys[0]}, {keys[0]}), (REVIEWER_HEADERS, set(keys), set())):
+        policy = RoomAccess(
+            lambda: AsyncSession(db_session.bind, expire_on_commit=False),
+            verify_signed_identity(headers),
+            _resolve_logistics_access,
+            "logistics",
+            "logisticsRates",
+            PERIOD,
+        )
+        async with policy.session_factory() as session:
+            access = await policy.resolve(session)
+            assert await policy.cells(session, access, keys, write=False) == readable
+            assert await policy.cells(session, access, keys, write=True) == writable
+        events = [
+            {"type": "cell:changed", "rowId": row["id"], "field": "note", "value": "тест", "revision": 0}
+            for row in (own, foreign)
+        ]
+        filtered = await policy.filter_messages(events)
+        assert {f"l_delivery_routes/{event['rowId']}/note" for event in filtered} == readable
+
+
+async def test_worker_and_reviewer_can_join_rate_websocket(
+    client: AsyncClient, db_session: AsyncSession, store
+) -> None:
+    import asyncio
+    from typing import cast
+
+    from fastapi import WebSocket
+    from starlette.datastructures import Headers
+    from test_collab import FakeWebSocket, _wait_until
+
+    from src.collab.ws import logistics_ws
+
+    await _add_user(client, "worker@example.ru", "asset_worker", [ORG_BSK])
+    await _add_user(client, "reviewer@example.ru", "reviewer")
+    for headers in (WORKER_HEADERS, REVIEWER_HEADERS):
+        socket = FakeWebSocket(project="logistics")
+        socket.headers = Headers(headers)
+        socket.query_params.update({"section": "logisticsRates", "reportMonth": PERIOD})
+        task = asyncio.create_task(logistics_ws(cast("WebSocket", socket), db_session))
+        try:
+            await _wait_until(lambda socket=socket, task=task: socket.accepted or task.done())
+            assert socket.accepted, f"socket failed: {task.exception() if task.done() else socket.closed_code}"
+        finally:
+            socket.disconnect = True
+            await asyncio.wait_for(task, timeout=5)
+
+
 async def test_worker_with_multiple_grants_must_choose_asset(client: AsyncClient) -> None:
     await _add_user(client, "worker@example.ru", "asset_worker", [ORG_BSK, ORG_SODA])
     payload = {

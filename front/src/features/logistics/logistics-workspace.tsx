@@ -350,9 +350,13 @@ export function LogisticsWorkspace({
           : activeProject?.roles.includes("asset_worker")
             ? "asset_worker"
             : "blocked";
-    const visibleTabs = isAdmin
-        ? LOGISTICS_TABS
-        : LOGISTICS_TABS.filter((tab) => tab.section !== "logisticsUsers");
+    const visibleTabs = useMemo(
+        () =>
+            isAdmin
+                ? LOGISTICS_TABS
+                : LOGISTICS_TABS.filter((tab) => tab.section !== "logisticsUsers"),
+        [isAdmin],
+    );
 
     const handleProjectChange = useCallback(
         (key: string) => {

@@ -24,6 +24,7 @@ from collections.abc import Awaitable, Callable
 from contextlib import suppress
 from functools import lru_cache
 from typing import Annotated, Any, Literal
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, ValidationError
@@ -583,7 +584,7 @@ async def _serve_room(
         "email": user.email or "",
         "sessionId": session_id,
         "clientId": client_id,
-        "assets": [asset.name for asset in assets],
+        "assets": [str(asset) if isinstance(asset, UUID) else asset.name for asset in assets],
         # Raw role value («admin»/«asset_worker»/...): the client decides
         # whether to show the role or the asset list.
         "role": roles[0].value if roles else "",

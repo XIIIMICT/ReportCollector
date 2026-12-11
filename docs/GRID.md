@@ -710,6 +710,8 @@ project's users tab it exposes the read-only «Время последнего �
   `expandAll: true`) to the grid element. All tree nodes start expanded; the view menu expands/collapses every node and
   each table persists its own expanded node IDs across visits. Row density is
   global across projects, with 18px as the default and 36px as the wide option.
+  Same-scope refreshes retain the grid and its column definitions; a scope change
+  still marks the old rows stale until the new data arrives.
   The reader flattens groups and products in product-first-then-group order per parent (see `docs/DOMAINS.md`);
   only the leaf descriptors «Тип», «Код» and «Наименование» carry `tree: true`,
   so the expand control appears in all three. The plugin always renders `›`, so

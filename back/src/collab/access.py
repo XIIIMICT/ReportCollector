@@ -198,8 +198,12 @@ class RoomAccess:
     async def cells(self, session: AsyncSession, access: tuple, keys: list[str], *, write: bool) -> set[str]:
         _, roles, assets, block = access
         role_names = {role.value for role in roles}
+        if write and self.project == LOGISTICS_PROJECT_KEY and "reviewer" in role_names:
+            return set()
         admin = "admin" in role_names
-        central = bool(role_names & {"admin", "approver", "block_owner"})
+        central = bool(role_names & {"admin", "approver", "block_owner"}) or (
+            self.project == LOGISTICS_PROJECT_KEY and "reviewer" in role_names
+        )
         parsed: dict[str, tuple[UUID, str]] = {}
         for key in keys:
             try:
@@ -273,7 +277,7 @@ class RoomAccess:
             # A route started in any earlier period is visible in this one; the
             # editable cells in this room are only the cost half of the row.
             query = query.where(col(LogisticsRate.period_date) <= date.fromisoformat(self.report_month or ""))
-            if not admin:
+            if not central:
                 # A worker may only lease/presence their own assets' cells.
                 query = query.where(col(LogisticsRate.org_id).in_([asset for asset in assets]))
         elif model is RenovationReferenceValue:
@@ -345,8 +349,10 @@ class RoomAccess:
                 else {}
             )
             _, roles, assets, _ = access
-            central = any(role.value in {"admin", "approver", "block_owner"} for role in roles)
-            names = {asset.name for asset in assets}
+            central = any(role.value in {"admin", "approver", "block_owner"} for role in roles) or (
+                self.project == LOGISTICS_PROJECT_KEY and any(role.value == "reviewer" for role in roles)
+            )
+            names = {str(asset) if isinstance(asset, UUID) else asset.name for asset in assets}
         result = []
         for message in messages:
             kind = message.get("type")

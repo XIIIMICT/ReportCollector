@@ -412,7 +412,7 @@ export function LogisticsRatesSection({
         readStartedAtRef.current = Date.now();
         return getLogisticsRates(month, year);
     }, [month, year]);
-    const { data, error, loading, loadedScope } = useScopedAsyncData(periodDate, loader, [
+    const { data, error, loadedScope } = useScopedAsyncData(periodDate, loader, [
         loader,
         periodDate,
         reloadKey,
@@ -437,7 +437,7 @@ export function LogisticsRatesSection({
     const productGroupRows = productGroups?.rows ?? [];
     const routePointRows = routePoints?.rows ?? [];
     const usdRate = data?.usdRate ?? DEFAULT_USD_RATE;
-    const scopeStale = loading || loadedScope !== periodDate;
+    const scopeStale = loadedScope !== periodDate;
 
     const orgOptions = useMemo<SelectOption[]>(
         () => orgRows.map((row: LogisticsOrgRow) => ({ value: row.id, label: row.prefixRu })),
@@ -456,11 +456,15 @@ export function LogisticsRatesSection({
             : undefined;
     useEffect(() => {
         if (singleAsset)
-            setDraft((current) => ({
-                ...current,
-                assetId: singleAsset.value,
-                assetName: singleAsset.label,
-            }));
+            setDraft((current) =>
+                current.assetId === singleAsset.value && current.assetName === singleAsset.label
+                    ? current
+                    : {
+                          ...current,
+                          assetId: singleAsset.value,
+                          assetName: singleAsset.label,
+                      },
+            );
     }, [singleAsset, setDraft]);
     const countryOptions = useMemo<SelectOption[]>(
         () =>

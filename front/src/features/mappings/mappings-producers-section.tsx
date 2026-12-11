@@ -170,12 +170,9 @@ export function MappingsProducersSection({
         readStartedAtRef.current = Date.now();
         return getProducerMappingRows();
     }, []);
-    const { data, error, loading, loadedScope } = useScopedAsyncData(SECTION, loader, [
-        loader,
-        reloadKey,
-    ]);
+    const { data, error, loadedScope } = useScopedAsyncData(SECTION, loader, [loader, reloadKey]);
     const refresh = useCallback(() => setReloadKey((key) => key + 1), []);
-    const scopeStale = loading || loadedScope !== SECTION;
+    const scopeStale = loadedScope !== SECTION;
 
     const { data: products } = useAsyncData(() => getMappingsProducts(), []);
     const { data: orgs } = useAsyncData(() => getMappingsOrgs(), []);

@@ -149,10 +149,7 @@ export function ReadonlyDictionarySection<Row extends ReadonlyDictionaryRow>({
         section,
         defaultFilters,
     );
-    const { data, error, loading, loadedScope } = useScopedAsyncData(section, load, [
-        load,
-        section,
-    ]);
+    const { data, error, loadedScope } = useScopedAsyncData(section, load, [load, section]);
     const handleClipboardState = useGridClipboardActions(gridRef, onClipboardStateChange);
     const {
         pending: exportPending,
@@ -196,7 +193,7 @@ export function ReadonlyDictionarySection<Row extends ReadonlyDictionaryRow>({
         [onSortingChange],
     );
     const source = data?.source ?? "external";
-    const scopeStale = loading || loadedScope !== section;
+    const scopeStale = loadedScope !== section;
 
     useEffect(() => {
         onExportState({

@@ -1117,6 +1117,8 @@ function DataGridInner(
         [],
     );
 
+    const commitCallbacksRef = useRef({ onCommit, onPlaceholderCommit });
+    commitCallbacksRef.current = { onCommit, onPlaceholderCommit };
     const columns = useMemo(() => {
         // Referenced on purpose: `restoreColumnWidths` below reads the widths
         // through a ref (not reactive), so this counter is the only signal that
@@ -1141,10 +1143,11 @@ function DataGridInner(
             pinnedKeys,
             ...(columnDescriptors && { descriptors: columnDescriptors }),
             onBooleanChange: (row, field, value) => {
-                if (row.isPlaceholder) void onPlaceholderCommit({ [field]: value });
-                else void onCommit([{ rowId: row.id, field, value }]);
+                if (row.isPlaceholder)
+                    void commitCallbacksRef.current.onPlaceholderCommit({ [field]: value });
+                else void commitCallbacksRef.current.onCommit([{ rowId: row.id, field, value }]);
             },
-            onPlaceholderCommit,
+            onPlaceholderCommit: (patch) => commitCallbacksRef.current.onPlaceholderCommit(patch),
         });
         // The SUMMARY row, never a pinned copy: a grid without a summary must
         // not merge its header over the first pinned copy.
@@ -1270,8 +1273,6 @@ function DataGridInner(
         isAdmin,
         keycloakEnabled,
         showAssetColumn,
-        onCommit,
-        onPlaceholderCommit,
         pinnedTopSource,
         readOnly,
         remoteCellInfo,
