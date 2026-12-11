@@ -260,7 +260,7 @@ class LogisticsRateBatchCell(BaseModel):
 
 class LogisticsRateBatchUpdate(BaseModel):
     periodDate: date
-    updates: list[LogisticsRateBatchCell] = Field(min_length=1, max_length=500)
+    updates: list[LogisticsRateBatchCell] = Field(min_length=1)
 
 
 class LogisticsRateViewRead(BaseModel):

@@ -1188,7 +1188,6 @@ export interface LogisticsRateBatchUpdate {
     periodDate: string;
     /**
      * Updates
-     * @maxItems 500
      * @minItems 1
      */
     updates: LogisticsRateBatchCell[];
