@@ -45,4 +45,7 @@ test("switching calendar month does not change the date field", () => {
     fireEvent.click(screen.getByRole("button", { name: "Выбрать месяц" }));
     fireEvent.click(screen.getByRole("button", { name: "февраль" }));
     expect(changes).toBe(0);
+    fireEvent.click(screen.getByRole("button", { name: "Выбрать год" }));
+    fireEvent.click(screen.getByRole("button", { name: "2025" }));
+    expect(changes).toBe(0);
 });
