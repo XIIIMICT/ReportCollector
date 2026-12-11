@@ -65,3 +65,26 @@ test("a running download turns the button into an enabled Cancel", () => {
 
 void createElement;
 void Download;
+
+test("the copy button stays mounted when paste becomes unavailable", () => {
+    const copy: ActionItem = {
+        id: "copy",
+        label: "Copy",
+        icon: null,
+        onPress: () => {},
+        group: "clipboard",
+    };
+    const paste: ActionItem = {
+        id: "paste",
+        label: "Paste",
+        icon: null,
+        onPress: () => {},
+        group: "clipboard",
+    };
+    const view = render(<ActionBar items={[copy, paste]} />);
+    const button = screen.getByRole("button", { name: "Copy" });
+    button.focus();
+    view.rerender(<ActionBar items={[copy]} />);
+    expect(screen.getByRole("button", { name: "Copy" })).toBe(button);
+    expect(document.activeElement).toBe(button);
+});

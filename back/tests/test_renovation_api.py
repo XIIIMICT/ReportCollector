@@ -106,9 +106,7 @@ async def _grant_role(
     )
     for code in asset_codes:
         asset = (await session.exec(select(RAsset).where(col(RAsset.code) == code))).one()
-        session.add(
-            RUserAsset(user_id=user.id, project_id=project.id, asset_id=asset.id, created_at=now, updated_at=now)
-        )
+        session.add(RUserAsset(user_id=user.id, project_id=project.id, asset_id=asset.id, created_at=now))
     await session.commit()
     return str(user.id)
 
