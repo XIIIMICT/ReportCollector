@@ -542,6 +542,7 @@ export function LogisticsRatesSection({
     );
 
     const selfCellHandlerRef = useRef<(event: CollabCellChanged) => void>(() => {});
+    const remoteRefreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const room = useCollabRoom({
         projectKey: "logistics",
         section: "logisticsRates",
@@ -560,7 +561,11 @@ export function LogisticsRatesSection({
         setRemoteCellValues((current) =>
             applyRevisionedRemoteCell(current, key, event, readStartedAtRef.current),
         );
-        refresh();
+        if (remoteRefreshTimerRef.current !== null) clearTimeout(remoteRefreshTimerRef.current);
+        remoteRefreshTimerRef.current = setTimeout(() => {
+            remoteRefreshTimerRef.current = null;
+            refresh();
+        }, 100);
     };
     const { remoteLocks, remotePresence, remoteCellInfo } = useRemoteCellMaps(room);
 
@@ -571,6 +576,11 @@ export function LogisticsRatesSection({
 
     useEffect(() => {
         setRemoteCellValues(new Map());
+        if (remoteRefreshTimerRef.current !== null) clearTimeout(remoteRefreshTimerRef.current);
+        remoteRefreshTimerRef.current = null;
+        return () => {
+            if (remoteRefreshTimerRef.current !== null) clearTimeout(remoteRefreshTimerRef.current);
+        };
     }, [periodDate]);
 
     useEffect(() => {
