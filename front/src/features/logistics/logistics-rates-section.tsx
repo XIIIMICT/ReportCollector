@@ -71,7 +71,7 @@ import {
 import { useGridClipboardActions } from "@/shared/ui/use-grid-clipboard-actions";
 import { useTableExport, type ExportMode } from "@/shared/ui/use-table-export";
 import type { FillDirection } from "@/shared/ui/use-view-state";
-import { GridLoadError, ScopeStaleNotice } from "@/shared/ui/workspace-feedback";
+import { GridLoadError } from "@/shared/ui/workspace-feedback";
 
 const gridWarnings = gridWarningHandlers({ lockedVerb: "редактирует" });
 const NO_REFERENCES: ReferenceOption[] = [];
@@ -1045,17 +1045,12 @@ export function LogisticsRatesSection({
     if (error) {
         return <GridLoadError error={error} />;
     }
-    if (data === null) {
+    if (data === null || scopeStale) {
         return <GridLoadingSkeleton />;
     }
 
     return (
         <div className="grid-viewport" aria-busy={isMutationPending || scopeStale}>
-            {scopeStale ? (
-                <ScopeStaleNotice>
-                    Загружается выбранный период. Редактирование временно недоступно.
-                </ScopeStaleNotice>
-            ) : null}
             <GridErrorBoundary>
                 <DataGrid
                     ref={gridRef}
