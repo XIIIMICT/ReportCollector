@@ -263,6 +263,15 @@ class LogisticsRateBatchUpdate(BaseModel):
     updates: list[LogisticsRateBatchCell] = Field(min_length=1)
 
 
+class LogisticsRateReportPeriodRead(BaseModel):
+    periodDate: date
+    rows: list[LogisticsRateRowRead]
+
+
+class LogisticsRateReportRead(BaseModel):
+    periods: list[LogisticsRateReportPeriodRead]
+
+
 class LogisticsRateViewRead(BaseModel):
     """The period view: its rows plus the FX rate used for the dollar columns."""
 
@@ -293,6 +302,8 @@ class LogisticsExportViewRequest(BaseModel):
     # «Ставки» are period-scoped: the grid shows one month/year.
     month: int | None = Field(default=None, ge=1, le=12)
     year: int | None = Field(default=None, ge=2000, le=2100)
+    start: date | None = None
+    end: date | None = None
     # Formula mode writes live deviation formulas with the previous net rate as
     # a constant operand; the default writes stored values.
     valuesOnly: bool = True

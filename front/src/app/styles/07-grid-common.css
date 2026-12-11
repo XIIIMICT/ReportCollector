@@ -403,6 +403,11 @@
     z-index: 2;
 }
 
+.data-grid--three-level-header revogr-header .rgHeaderCell.report-header-cell--rowspan {
+    top: calc(-2 * var(--revo-grid-header-height));
+    height: 300%;
+}
+
 .data-grid revogr-data .rgCell {
     border: 0 !important;
     box-shadow:
@@ -1072,4 +1077,9 @@ revogr-data .rgCell.report-cell--number {
     top: calc(-1 * var(--revo-grid-header-height));
     height: 200%;
     z-index: 2;
+}
+
+.data-grid.data-grid--three-level-header revogr-header .rgHeaderCell.report-row-header--heading {
+    top: calc(-2 * var(--revo-grid-header-height));
+    height: 300%;
 }

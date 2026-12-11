@@ -198,6 +198,22 @@ them for migration `0035`/`0052`/`0054` (the rates table's foreign keys).
   Once all pairs are filled, the cost cells lock. Undo can restore an empty
   value and reopen the period, provided the session's undo history contains the
   edit; a later month starts with empty, editable costs.
+  `GET /api/logistics/rates/report?start=YYYY-MM-01&end=YYYY-MM-01`
+  returns `{"periods":[{"periodDate":"YYYY-MM-DD","rows":[...]}]}`
+  for every inclusive month in order. Dates must be valid first-of-month ISO
+  dates and start must not exceed end (invalid input returns 422). Rows use the
+  ordinary rate read model and membership/asset scope. It includes only routes
+  visible in the last month with at least one cost record in the selected range;
+  no exchange rate is required. The endpoint is read-only.
+  The report shows one route per row with monthly cost groups, disallows edits,
+  and listens to the rates room for each selected month so cost and route
+  changes refresh the report. Its filters and column layout have a separate
+  storage scope from the editable rates table.
+  To export the range, post to `/api/logistics/export` with section
+  `logisticsRates`, `start` and `end` instead of `month` and `year`.
+  Dynamic `report_YYYY_MM_<field>` columns reproduce the grouped month view;
+  `rowIds`, when supplied, selects route IDs. The usual export column
+  validation and asset scope apply.
   Multi-cell paste uses `PATCH /rates/batch`: the complete batch is validated,
   committed atomically, and recorded as one undo/redo action.
 - **Validation** (`rates.py`): the four rub fields and «Загрузка в ТС, т» are
