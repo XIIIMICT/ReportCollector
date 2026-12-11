@@ -8,6 +8,43 @@ import { PickerCalendar } from "../picker-calendar";
 
 afterEach(cleanup);
 
+test("header shows only the year and shares HeroUI trigger styling across picker states", () => {
+    render(
+        <I18nProvider locale="ru-RU">
+            <DateTimePicker
+                ariaLabel="Дата"
+                kind="date"
+                value={Date.UTC(2026, 4, 15, 12)}
+                onChange={() => {}}
+            />
+        </I18nProvider>,
+    );
+    fireEvent.click(document.querySelector('[data-slot="date-picker-trigger"]')!);
+
+    const month = screen.getByRole("button", { name: "Выбрать месяц" });
+    const year = screen.getByRole("button", { name: "Выбрать год" });
+    expect(year.textContent).toBe("2026");
+    expect(month.classList.contains("calendar-year-picker__trigger")).toBe(true);
+    expect(month.querySelector(".calendar-year-picker__trigger-heading")).toBeTruthy();
+    expect(month.querySelector(".calendar-year-picker__trigger-indicator svg")?.outerHTML).toBe(
+        year.querySelector(".calendar-year-picker__trigger-indicator svg")?.outerHTML,
+    );
+    expect(month.getAttribute("data-open")).toBeNull();
+    const months = document.querySelector(".picker-calendar__months");
+    expect(months?.getAttribute("aria-hidden")).toBe("true");
+    expect(months?.hasAttribute("inert")).toBe(true);
+    fireEvent.click(month);
+    expect(month.getAttribute("aria-expanded")).toBe("true");
+    expect(month.getAttribute("data-open")).toBe("true");
+    expect(months?.getAttribute("aria-hidden")).toBe("false");
+    expect(months?.hasAttribute("inert")).toBe(false);
+    fireEvent.click(year);
+    expect(month.getAttribute("aria-expanded")).toBe("false");
+    expect(month.getAttribute("data-open")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "2025" }));
+    expect(year.textContent).toBe("2025");
+});
+
 test("month and year navigation do not select a day", () => {
     render(
         <I18nProvider locale="ru-RU">

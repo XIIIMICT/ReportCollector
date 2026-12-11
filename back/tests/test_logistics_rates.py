@@ -500,6 +500,59 @@ async def test_two_first_cost_edits_share_one_route_cost(client, my_engine) -> N
         assert (cost.freight_rate_rub, cost.ppr_rate_rub) == (500, 200)
 
 
+async def test_rate_audit_uses_cost_or_empty_route_per_period(client: AsyncClient, db_session) -> None:
+    row = await create(client)
+    route_id = UUID(row["id"])
+    await db_session.execute(
+        text(
+            "UPDATE l_delivery_routes SET created_at='2025-01-02T03:04:05Z', "
+            "updated_at='2025-01-03T03:04:05Z', updater_user_id=NULL WHERE id=:route"
+        ),
+        {"route": route_id},
+    )
+    await db_session.execute(
+        text(
+            "INSERT INTO l_delivery_costs (id, route_id, period_date, created_at, updated_at, updater_user_id, note) "
+            "VALUES (gen_random_uuid(), :route, '2026-11-01', '2026-11-02T03:04:05Z', "
+            "'2026-11-03T03:04:05Z', (SELECT id FROM app_users WHERE email='admin@example.ru'), '   ')"
+        ),
+        {"route": route_id},
+    )
+
+    async def read(month: int) -> dict[str, Any]:
+        response = await client.get(
+            "/api/logistics/rates", headers=ADMIN_HEADERS, params={"month": month, "year": 2026}
+        )
+        assert response.status_code == 200
+        return next(item for item in response.json()["rows"] if item["id"] == str(route_id))
+
+    empty = await read(11)
+    assert empty["createdAt"].startswith("2025-01-02T03:04:05")
+    assert empty["updatedAt"].startswith("2025-01-03T03:04:05")
+    assert empty["updatedBy"] == ""
+    await db_session.execute(
+        text("UPDATE l_delivery_costs SET note='comment' WHERE route_id=:route"),
+        {"route": route_id},
+    )
+    note_only = await read(11)
+    assert note_only["createdAt"].startswith("2026-11-02T03:04:05")
+    assert note_only["updatedBy"] == "Admin User"
+    await db_session.execute(
+        text("UPDATE l_delivery_costs SET note=NULL, freight_rate_rub=1 WHERE route_id=:route"),
+        {"route": route_id},
+    )
+    filled = await read(11)
+    assert filled["createdAt"].startswith("2026-11-02T03:04:05")
+    assert filled["updatedAt"].startswith("2026-11-03T03:04:05")
+    assert filled["updatedBy"] == "Admin User"
+    carried = await read(12)
+    assert (carried["createdAt"], carried["updatedAt"], carried["updatedBy"]) == (
+        empty["createdAt"],
+        empty["updatedAt"],
+        empty["updatedBy"],
+    )
+
+
 async def test_delivery_tables_supply_timestamps_on_raw_insert(db_session) -> None:
     route_id, created, updated = (
         await db_session.exec(

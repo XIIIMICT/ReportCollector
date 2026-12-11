@@ -141,8 +141,11 @@ them for migration `0035`/`0052`/`0054` (the rates table's foreign keys).
   period it was added (`period_date`, first day of the month); it is shown in
   every period view whose month is >= that start period and its fields are
   read-only. An optional cost row belongs to each period independently. Historical
-  costs keep their original periods. Deleting a route deletes its costs in the
-  same transaction and journals both for undo. `product_group_id`
+  costs keep their original periods. The service columns (`createdAt`, `updatedAt`, `updatedBy`) use that period's cost
+  row once any cost value or note is filled; if the right side is empty they
+  use the route's audit fields. Default row ordering remains route creation time.
+  Deleting a route deletes its costs in the same transaction and journals both
+  for undo. `product_group_id`
   (`0052_logistics_product_groups`) replaced the NULL text placeholder
   `product`; it has a DB-only FK into `dict.product_groups` and is validated
   against that dictionary like the other references. `0054_logistics_routepoints`

@@ -364,6 +364,7 @@ def _rate_row_read(
     group = groups.get(route.product_group_id) if route.product_group_id is not None else None
     origin = routepoints.get(route.origin_point_id) if route.origin_point_id is not None else None
     destination = routepoints.get(route.destination_point_id) if route.destination_point_id is not None else None
+    audit = cost if cost is not None and not _drop_empty_cost(cost) else route
     net_rub, net_usd = _cost_nets(cost)
     prev_rub: float | None = None
     prev_usd: float | None = None
@@ -415,9 +416,9 @@ def _rate_row_read(
         else None,
         priceKind=route.price_kind,
         note=cost.note if cost is not None else None,
-        createdAt=route.created_at,
-        updatedAt=cost.updated_at if cost is not None else route.updated_at,
-        updatedBy=(cost.updated_by if cost is not None else route.updated_by),
+        createdAt=audit.created_at,
+        updatedAt=audit.updated_at,
+        updatedBy=audit.updated_by,
     )
 
 
@@ -732,7 +733,7 @@ async def _cost_row(session: AsyncSession, *, route_id: UUID, period: date, edit
 
 def _drop_empty_cost(cost: LogisticsDeliveryCost) -> bool:
     """Return whether no cost field is filled — then the row must not survive."""
-    return all(
+    return not (cost.note and cost.note.strip()) and all(
         getattr(cost, attr) is None
         for attr in (
             "freight_rate_rub",
@@ -741,7 +742,6 @@ def _drop_empty_cost(cost: LogisticsDeliveryCost) -> bool:
             "ppr_rate_usd",
             "delivery_rate_rub",
             "delivery_rate_usd",
-            "note",
         )
     )
 
