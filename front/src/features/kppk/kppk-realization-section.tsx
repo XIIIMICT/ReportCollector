@@ -47,7 +47,6 @@ import { errorMessage, publishSelection, type GridSelectionInfo } from "@/shared
 import { useGridClipboardActions } from "@/shared/ui/use-grid-clipboard-actions";
 import { useTableExport } from "@/shared/ui/use-table-export";
 import type { FillDirection } from "@/shared/ui/use-view-state";
-import { ScopeStaleNotice } from "@/shared/ui/workspace-feedback";
 import { useUndoRedoShortcuts } from "@/shared/ui/workspace-shortcuts";
 
 import { expandExcise } from "./kppk-excise";
@@ -808,17 +807,12 @@ export function KppkRealizationSection({
         );
     }
 
-    if (isPending) {
+    if (isPending || loadedScope !== queryScope) {
         return <GridLoadingSkeleton />;
     }
 
     return (
         <div className="grid-viewport" aria-busy={scopeStale || isMutationPending}>
-            {scopeStale ? (
-                <ScopeStaleNotice>
-                    Загружается выбранный срез. Редактирование временно недоступно.
-                </ScopeStaleNotice>
-            ) : null}
             <DataGrid
                 ref={gridRef}
                 section={roomSection}
