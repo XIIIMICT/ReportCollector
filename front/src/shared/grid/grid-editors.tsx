@@ -1,10 +1,11 @@
-import { Calendar, ComboBox, DateField, DatePicker, Input, ListBox } from "@heroui/react";
+import { ComboBox, DateField, DatePicker, Input, ListBox } from "@heroui/react";
 import { CalendarDate, parseDate } from "@internationalized/date";
 import type { EditorType } from "@revolist/react-datagrid";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { suggestProjectUsers, type UserSuggestion } from "@/shared/api/user-suggestions";
 import { isValidEmail } from "@/shared/email";
+import { PickerCalendar } from "@/shared/ui/picker-calendar";
 import { SmartSelect } from "@/shared/ui/smart-select";
 
 type SelectOption = {
@@ -443,25 +444,7 @@ export function DateEditor({ column, save, close, val }: EditorType) {
                         shouldFlip
                         style={{ zIndex: 100001 }}
                     >
-                        <Calendar>
-                            <Calendar.Header>
-                                <Calendar.Heading />
-                                <Calendar.NavButton slot="previous" aria-label="Предыдущий месяц">
-                                    ‹
-                                </Calendar.NavButton>
-                                <Calendar.NavButton slot="next" aria-label="Следующий месяц">
-                                    ›
-                                </Calendar.NavButton>
-                            </Calendar.Header>
-                            <Calendar.Grid>
-                                <Calendar.GridHeader>
-                                    {(day) => <Calendar.HeaderCell>{day}</Calendar.HeaderCell>}
-                                </Calendar.GridHeader>
-                                <Calendar.GridBody>
-                                    {(date) => <Calendar.Cell date={date} />}
-                                </Calendar.GridBody>
-                            </Calendar.Grid>
-                        </Calendar>
+                        <PickerCalendar label="Выбор даты" />
                         {/* The typed day sits UNDER the calendar, like the
                             «Время:» row in the datetime filter. Both children
                             read the SAME DatePicker value, so picking a day

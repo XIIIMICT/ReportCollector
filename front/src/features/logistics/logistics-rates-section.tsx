@@ -598,12 +598,16 @@ export function LogisticsRatesSection({
     }, [data]);
 
     const refreshUndoState = useCallback(async () => {
+        if (!canEdit) {
+            setUndoState({ canUndo: false, canRedo: false });
+            return;
+        }
         try {
             setUndoState(await getLogisticsRatesUndoState(periodDate));
         } catch {
             setUndoState({ canUndo: false, canRedo: false });
         }
-    }, [periodDate]);
+    }, [canEdit, periodDate]);
 
     useEffect(() => {
         void refreshUndoState();

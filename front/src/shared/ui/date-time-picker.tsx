@@ -1,6 +1,6 @@
 "use client";
 
-import { Calendar, DateField, DatePicker, TimeField, type TimeValue } from "@heroui/react";
+import { DateField, DatePicker, TimeField, type TimeValue } from "@heroui/react";
 import {
     type CalendarDate,
     type CalendarDateTime,
@@ -11,6 +11,8 @@ import {
     toCalendarDate,
     toCalendarDateTime,
 } from "@internationalized/date";
+
+import { PickerCalendar } from "@/shared/ui/picker-calendar";
 
 /** `date` — a calendar DAY; `datetime` — an instant with a time. */
 export type DatePickerKind = "date" | "datetime";
@@ -117,7 +119,7 @@ export function DateTimePicker({
                     containerPadding={8}
                     shouldFlip
                 >
-                    <PickerCalendar columnLabel={ariaLabel} />
+                    <PickerCalendar label={`Дата: ${ariaLabel}`} />
                     {withTime ? (
                         <TimeRow
                             label={ariaLabel}
@@ -128,36 +130,6 @@ export function DateTimePicker({
                 </DatePicker.Popover>
             </DatePicker>
         </div>
-    );
-}
-
-/**
- * Month navigation, a year picker for jumping decades back, and the day grid.
- * Nothing else: see the note on `DateTimePicker` about extra children.
- */
-function PickerCalendar({ columnLabel }: { columnLabel: string }) {
-    return (
-        <Calendar aria-label={`Дата: ${columnLabel}`}>
-            <Calendar.Header>
-                <Calendar.YearPickerTrigger>
-                    <Calendar.YearPickerTriggerHeading />
-                    <Calendar.YearPickerTriggerIndicator />
-                </Calendar.YearPickerTrigger>
-                <Calendar.NavButton slot="previous" />
-                <Calendar.NavButton slot="next" />
-            </Calendar.Header>
-            <Calendar.Grid>
-                <Calendar.GridHeader>
-                    {(day) => <Calendar.HeaderCell>{day}</Calendar.HeaderCell>}
-                </Calendar.GridHeader>
-                <Calendar.GridBody>{(date) => <Calendar.Cell date={date} />}</Calendar.GridBody>
-            </Calendar.Grid>
-            <Calendar.YearPickerGrid>
-                <Calendar.YearPickerGridBody>
-                    {({ year }) => <Calendar.YearPickerCell year={year} />}
-                </Calendar.YearPickerGridBody>
-            </Calendar.YearPickerGrid>
-        </Calendar>
     );
 }
 

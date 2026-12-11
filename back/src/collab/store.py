@@ -82,6 +82,31 @@ def _decode(raw: str | bytes) -> dict:
     return json.loads(raw.decode() if isinstance(raw, bytes) else raw)
 
 
+def _normalize_member_assets(member: dict) -> dict:
+    # Redis Lua cjson encodes an empty JSON array as an empty object.
+    assets = member.get("assets")
+    if "assets" in member and not isinstance(assets, list):
+        return {**member, "assets": []}
+    return member
+
+
+def _normalize_presence_message(message: dict) -> dict:
+    if message.get("type") != "presence:update":
+        return message
+    members = message.get("members")
+    if isinstance(members, dict):
+        message["members"] = {
+            key: _normalize_member_assets(member) if isinstance(member, dict) else member
+            for key, member in members.items()
+        }
+    changes = message.get("changes")
+    if isinstance(changes, list):
+        for change in changes:
+            if isinstance(change, dict) and isinstance(change.get("member"), dict):
+                change["member"] = _normalize_member_assets(change["member"])
+    return message
+
+
 def _as_str(value: str | bytes) -> str:
     return value.decode() if isinstance(value, bytes) else value
 
@@ -484,7 +509,9 @@ class ValkeyStore:
     @measured_valkey
     async def room_members(self, room: str) -> dict[str, dict]:
         raw = await self._redis.eval(_PRESENCE_SCRIPT, 1, room_presence_key(room), "members", "", PRESENCE_TTL_SECONDS)
-        return {_as_str(raw[index]): _decode(raw[index + 1]) for index in range(0, len(raw), 2)}
+        return {
+            _as_str(raw[index]): _normalize_member_assets(_decode(raw[index + 1])) for index in range(0, len(raw), 2)
+        }
 
     # ─── Event fan-out ───────────────────────────────────────────────────────
 
@@ -517,7 +544,7 @@ class ValkeyStore:
                     ready.set()
                 if message.get("type") != "message":
                     continue
-                yield _decode(message["data"])
+                yield _normalize_presence_message(_decode(message["data"]))
         except ValkeyError:
             VALKEY_SUBSCRIPTION_FAILURES.inc()
             raise
