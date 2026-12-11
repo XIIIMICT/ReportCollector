@@ -247,6 +247,8 @@ export type LogisticsExportRequest = {
     /** Required for «Ставки»: the grid shows one month/year. */
     month?: number | null;
     year?: number | null;
+    start?: string | null;
+    end?: string | null;
 };
 
 /** Download a «Логистика» grid as XLSX (inline or a durable job). */

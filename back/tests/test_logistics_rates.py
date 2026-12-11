@@ -90,6 +90,94 @@ async def test_rates_are_admin_only(client: AsyncClient) -> None:
     assert response.status_code == 403
 
 
+@pytest.mark.parametrize(
+    ("start", "end"),
+    [
+        ("2026-11-02", "2026-12-01"),
+        ("2026-12-01", "2026-11-01"),
+        ("2026-02-30", "2026-03-01"),
+        ("2026-1-01", "2026-03-01"),
+    ],
+)
+async def test_report_rejects_invalid_ranges(client: AsyncClient, start: str, end: str) -> None:
+    response = await client.get(
+        "/api/logistics/rates/report", headers=ADMIN_HEADERS, params={"start": start, "end": end}
+    )
+    assert response.status_code == 422
+
+
+async def test_report_includes_all_months_and_routes_without_fx(client: AsyncClient, monkeypatch) -> None:
+    row = await create(client, freightRateRub=10)
+    empty = await create(client)
+
+    async def no_fx(*args: object, **kwargs: object) -> None:
+        message = "report must not read currency rates"
+        raise AssertionError(message)
+
+    monkeypatch.setattr("src.logistics.router.read_usd_rates", no_fx)
+    response = await client.get(
+        "/api/logistics/rates/report",
+        headers=ADMIN_HEADERS,
+        params={"start": "2026-10-01", "end": "2027-01-01"},
+    )
+    assert response.status_code == 200, response.text
+    periods = response.json()["periods"]
+    assert [period["periodDate"] for period in periods] == ["2026-10-01", "2026-11-01", "2026-12-01", "2027-01-01"]
+    assert periods[0]["rows"] == []
+    assert all([item["id"] for item in period["rows"]] == [row["id"]] for period in periods[1:])
+    assert all(item["id"] != empty["id"] for period in periods for item in period["rows"])
+    assert periods[-1]["rows"][0]["freightRateRub"] is None
+    denied = await client.get(
+        "/api/logistics/rates/report", headers=VIEWER_HEADERS, params={"start": PERIOD, "end": PERIOD}
+    )
+    assert denied.status_code == 403
+
+
+async def test_report_only_includes_costs_in_range_and_visible_routes(client: AsyncClient, db_session) -> None:
+    old_cost = await create(client, freightRateRub=10)
+    in_range = await create(client, freightRateRub=20)
+    await db_session.execute(
+        text("UPDATE l_delivery_costs SET period_date='2026-10-01' WHERE route_id=:route"),
+        {"route": UUID(old_cost["id"])},
+    )
+    response = await client.get(
+        "/api/logistics/rates/report",
+        headers=ADMIN_HEADERS,
+        params={"start": "2026-11-01", "end": "2026-12-01"},
+    )
+    assert response.status_code == 200, response.text
+    assert [[row["id"] for row in period["rows"]] for period in response.json()["periods"]] == [
+        [in_range["id"]],
+        [in_range["id"]],
+    ]
+    await db_session.execute(
+        text("UPDATE l_delivery_costs SET period_date='2026-12-01' WHERE route_id=:route"),
+        {"route": UUID(old_cost["id"])},
+    )
+    response = await client.get(
+        "/api/logistics/rates/report",
+        headers=ADMIN_HEADERS,
+        params={"start": "2026-11-01", "end": "2026-12-01"},
+    )
+    assert response.status_code == 200
+    assert {row["id"] for row in response.json()["periods"][-1]["rows"]} == {old_cost["id"], in_range["id"]}
+
+
+async def test_report_export_rejects_columns_outside_range_and_ambiguous_range(client: AsyncClient) -> None:
+    request = {
+        "section": "logisticsRates",
+        "start": "2026-11-01",
+        "end": "2026-12-01",
+        "fileName": "report.xlsx",
+        "columns": [{"key": "report_2027_01_freightRateRub", "headerPath": ["Invalid"]}],
+    }
+    response = await client.post("/api/logistics/export", headers=ADMIN_HEADERS, json=request)
+    assert response.status_code == 400
+    request["columns"] = [{"key": "periodDate", "headerPath": ["Period"]}]
+    response = await client.post("/api/logistics/export", headers=ADMIN_HEADERS, json={**request, "month": 11})
+    assert response.status_code == 400
+
+
 async def test_create_reads_computed_columns(client: AsyncClient) -> None:
     row = await create(client, freightRateRub=100.0, pprRateRub=200.0, deliveryRateRub=300.0)
     assert row["assetName"] == "БСК"

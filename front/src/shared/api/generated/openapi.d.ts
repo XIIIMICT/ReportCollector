@@ -136,14 +136,20 @@ export interface BodyApplyRenovationPlanImportApiRenovationPlanImportApplyPost {
      * @default 0
      */
     expected_rows?: number;
-    /** File */
-    file: File | Blob;
+    /**
+     * File
+     * @format binary
+     */
+    file: File;
 }
 
 /** Body_inspect_renovation_plan_import_api_renovation_plan_import_inspect_post */
 export interface BodyInspectRenovationPlanImportApiRenovationPlanImportInspectPost {
-    /** File */
-    file: File | Blob;
+    /**
+     * File
+     * @format binary
+     */
+    file: File;
 }
 
 /**
@@ -1060,6 +1066,8 @@ export interface LogisticsExportViewRequest {
      * @minItems 1
      */
     columns: ExportColumnRequest[];
+    /** End */
+    end?: string | null;
     /**
      * Filename
      * @minLength 1
@@ -1085,6 +1093,8 @@ export interface LogisticsExportViewRequest {
         | "logisticsTransportTypes"
         | "logisticsOrgs"
         | "logisticsUsers";
+    /** Start */
+    start?: string | null;
     /**
      * Valuesonly
      * @default true
@@ -1267,6 +1277,23 @@ export interface LogisticsRatePeriodRead {
     month: number;
     /** Year */
     year: number;
+}
+
+/** LogisticsRateReportPeriodRead */
+export interface LogisticsRateReportPeriodRead {
+    /**
+     * Perioddate
+     * @format date
+     */
+    periodDate: string;
+    /** Rows */
+    rows: LogisticsRateRowRead[];
+}
+
+/** LogisticsRateReportRead */
+export interface LogisticsRateReportRead {
+    /** Periods */
+    periods: LogisticsRateReportPeriodRead[];
 }
 
 /**

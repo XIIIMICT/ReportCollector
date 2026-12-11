@@ -91,6 +91,14 @@ export {
     selectCellTemplate,
 } from "./grid-cell-rendering";
 
+function columnLeaves(columns: (ColumnRegular | ColumnGrouping)[]): ColumnRegular[] {
+    return columns.flatMap((column) =>
+        "children" in column && column.children
+            ? columnLeaves(column.children)
+            : [column as ColumnRegular],
+    );
+}
+
 export function exportColumnsFromGrid(
     section: SectionId,
     showAssetColumn: boolean,
@@ -103,13 +111,7 @@ export function exportColumnsFromGrid(
         keycloakEnabled,
         descriptors,
     }).filter((descriptor) => descriptor.exportable !== false);
-    const byKey = new Map(
-        current
-            .flatMap((column) =>
-                "children" in column && column.children ? column.children : [column],
-            )
-            .map((column) => [String(column.prop), column]),
-    );
+    const byKey = new Map(columnLeaves(current).map((column) => [String(column.prop), column]));
     return visibleDescriptors.map((descriptor) => ({
         key: descriptor.key,
         headerPath: [...(descriptor.path ?? []), descriptor.label],
@@ -140,41 +142,31 @@ export function buildGridColumns(
     const leaves = descriptors.map((descriptor, index) =>
         buildLeaf(descriptor, context, index, descriptors.length, hasGroupedHeaders, section),
     );
-    const result: (ColumnRegular | ColumnGrouping)[] = [];
     let index = 0;
-    while (index < descriptors.length) {
-        const descriptor = descriptors[index];
-        if (!descriptor) {
-            index += 1;
-            continue;
-        }
-        const parent = descriptor.path?.[0];
-        if (!parent) {
-            const leaf = leaves[index];
-            if (leaf) result.push(leaf);
-            index += 1;
-            continue;
-        }
-        const children: ColumnRegular[] = [];
-        while (index < descriptors.length && descriptors[index]?.path?.[0] === parent) {
-            const leaf = leaves[index];
-            if (leaf) children.push(leaf);
-            index += 1;
-        }
-        if (children.length > 0) {
+    function buildLevel(depth: number, prefix: string[]): (ColumnRegular | ColumnGrouping)[] {
+        const result: (ColumnRegular | ColumnGrouping)[] = [];
+        while (index < descriptors.length) {
+            const path = descriptors[index]?.path ?? [];
+            if (!prefix.every((part, level) => path[level] === part)) break;
+            const parent = path[depth];
+            if (!parent) {
+                const leaf = leaves[index++];
+                if (leaf) result.push(leaf);
+                continue;
+            }
+            const children = buildLevel(depth + 1, [...prefix, parent]);
             result.push({
                 name: parent,
                 children,
-                // The header menu reads the grouping this cell stands for; a
-                // leaf carries its prop on the title span instead.
                 columnProperties: () => ({
-                    className: "report-header-cell--outer-top",
+                    ...(depth === 0 && { className: "report-header-cell--outer-top" }),
                     "data-group": parent,
                 }),
             } as ColumnGrouping);
         }
+        return result;
     }
-    return result;
+    return buildLevel(0, []);
 }
 
 function buildLeaf(
@@ -363,37 +355,32 @@ export function markFilterableColumns(
     descriptors: readonly ColumnDescriptor[],
 ): void {
     const byKey = new Map(descriptors.map((descriptor) => [descriptor.key, descriptor]));
-    for (const column of columns) {
-        const leaves = (column as ColumnGrouping).children?.length
-            ? ((column as ColumnGrouping).children as ColumnRegular[])
-            : [column as ColumnRegular];
-        for (const leaf of leaves) {
-            // Turn RevoGrid's filter UI OFF for good. Its funnel lives in a
-            // shadow root, so it cannot be restyled and it opens ITS condition
-            // panel — neither is wanted: every table uses the app's own popover.
-            // `filter: false` is the documented per-column opt-out, which is
-            // stronger than hiding the button after the fact.
-            leaf.filter = false;
-            const prop = String(leaf.prop);
-            if (!byKey.has(prop)) continue;
-            // Our own header carries the label + the app's funnel button; the
-            // button's handler reads the prop from here.
-            const label = leaf.name ?? byKey.get(prop)?.label ?? prop;
-            leaf.columnTemplate = (h: HyperFunc<VNode>, cell: { name?: string }) => {
-                const hyper = h as unknown as (
-                    tag: string,
-                    props: Record<string, unknown>,
-                    children?: unknown[],
-                ) => VNode;
-                // `data-prop` is the hooks' column lookup; `data-header` is the
-                // one CSS can match on (an attribute selector needs a STABLE
-                // name, and `[data-prop="…"]` would need the value).
-                return hyper(
-                    "span",
-                    { class: "report-header__title", "data-prop": prop, "data-header": "true" },
-                    [cell?.name ?? label],
-                );
-            };
-        }
+    for (const leaf of columnLeaves(columns)) {
+        // Turn RevoGrid's filter UI OFF for good. Its funnel lives in a
+        // shadow root, so it cannot be restyled and it opens ITS condition
+        // panel — neither is wanted: every table uses the app's own popover.
+        // `filter: false` is the documented per-column opt-out, which is
+        // stronger than hiding the button after the fact.
+        leaf.filter = false;
+        const prop = String(leaf.prop);
+        if (!byKey.has(prop)) continue;
+        // Our own header carries the label + the app's funnel button; the
+        // button's handler reads the prop from here.
+        const label = leaf.name ?? byKey.get(prop)?.label ?? prop;
+        leaf.columnTemplate = (h: HyperFunc<VNode>, cell: { name?: string }) => {
+            const hyper = h as unknown as (
+                tag: string,
+                props: Record<string, unknown>,
+                children?: unknown[],
+            ) => VNode;
+            // `data-prop` is the hooks' column lookup; `data-header` is the
+            // one CSS can match on (an attribute selector needs a STABLE
+            // name, and `[data-prop="…"]` would need the value).
+            return hyper(
+                "span",
+                { class: "report-header__title", "data-prop": prop, "data-header": "true" },
+                [cell?.name ?? label],
+            );
+        };
     }
 }

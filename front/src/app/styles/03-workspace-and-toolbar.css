@@ -199,6 +199,55 @@
     white-space: nowrap;
 }
 
+.logistics-report-label__break {
+    display: none;
+}
+
+.logistics-report-separator {
+    height: 2rem;
+    min-height: 0;
+    flex: 0 0 auto;
+    align-self: center;
+}
+
+.toolbar-filters__inline:has(.logistics-report-separator),
+.toolbar-filters__row:has(.logistics-report-separator) {
+    padding-inline-start: 4px;
+}
+
+.logistics-report-period,
+.logistics-report-period__start,
+.logistics-report-period__end {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+@media (max-width: 40rem) {
+    .logistics-report-label__break {
+        display: block;
+    }
+
+    .logistics-report-label__space {
+        display: none;
+    }
+
+    .logistics-report-period {
+        display: contents;
+    }
+
+    .toolbar-filters__row:not(.toolbar-filters__row--hidden):has(.logistics-report-period) {
+        display: grid;
+        grid-template-columns: auto auto 1fr;
+        max-height: 10rem;
+    }
+
+    .logistics-report-period__start,
+    .logistics-report-period__end {
+        grid-column: 1 / -1;
+    }
+}
+
 /* The read-only currency value fits a rate with four decimal places. */
 .toolbar-filters__rate-input {
     width: 5.25rem;

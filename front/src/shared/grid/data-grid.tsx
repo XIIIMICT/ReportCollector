@@ -1301,11 +1301,18 @@ function DataGridInner(
     );
     flatColumnsRef.current = flatColumns;
 
-    const headerRowCount = columns.some(
-        (column) => ((column as ColumnGrouping).children?.length ?? 0) > 0,
-    )
-        ? 2
-        : 1;
+    function countHeaderRows(items: readonly (ColumnRegular | ColumnGrouping)[]): number {
+        return Math.max(
+            1,
+            ...items.map((column) => {
+                const children = (column as ColumnGrouping).children;
+                return children?.length
+                    ? 1 + countHeaderRows(children as (ColumnRegular | ColumnGrouping)[])
+                    : 1;
+            }),
+        );
+    }
+    const headerRowCount = countHeaderRows(columns);
     const headerHeight = headerRowCount * rowHeight;
     const contentHeight = headerHeight + rows.length * rowHeight + 18;
 
@@ -3284,6 +3291,7 @@ function DataGridInner(
                     className={[
                         "data-grid",
                         headerRowCount > 1 && "data-grid--merged-header",
+                        headerRowCount > 2 && "data-grid--three-level-header",
                         Boolean(pinnedTopSource?.length) && "data-grid--summary",
                         pinnedCopyRows.length > 0 && "data-grid--pinned-rows",
                         userSortedSectionsRef.current.has(section) && "data-grid--user-sorted",

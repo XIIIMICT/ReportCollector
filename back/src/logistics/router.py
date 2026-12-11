@@ -7,7 +7,8 @@ from urllib.parse import quote
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from src.auth.models import ProjectRole
@@ -38,7 +39,7 @@ from .dictionaries import (
     read_transport_types,
 )
 from .export import render_workbook, validate_request
-from .models import LogisticsRate
+from .models import LogisticsDeliveryCost, LogisticsRate
 from .rates import (
     RATE_EDITABLE_FIELDS,
     _update_rate_cell,
@@ -61,6 +62,8 @@ from .schemas import (
     LogisticsRateCellUpdate,
     LogisticsRateCreateRequest,
     LogisticsRatePeriodRead,
+    LogisticsRateReportPeriodRead,
+    LogisticsRateReportRead,
     LogisticsRateRowRead,
     LogisticsRateViewRead,
     LogisticsRegionRowRead,
@@ -238,30 +241,41 @@ async def get_logistics_users(
 # ─── Excel export ─────────────────────────────────────────────────────────
 
 
+class ReportExportRow(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    id: UUID
+
+
 async def _export_rows(
     session: AsyncSession, request: LogisticsExportViewRequest, access: LogisticsAccess
 ) -> Sequence[BaseModel]:
     """Load the rows of the exported section (the rates are role-scoped)."""
     rows: Sequence[BaseModel]
     if request.section == "logisticsRates":
-        month = request.month
-        year = request.year
-        if month is None or year is None:
-            message = "Для выгрузки ставок выберите месяц и год."
-            raise ExportValidationError(message)
-        period = date(year, month, 1)
-        try:
-            rate_for_period(await read_usd_rates(session), period)
-        except LogisticsValidationError as error:
-            raise ExportValidationError(str(error)) from error
-        scope = access.asset_ids if access.role == ProjectRole.ASSET_WORKER else None
-        rows = list(
-            await read_rate_rows(
-                session,
-                period_date=period,
-                asset_ids=scope,
+        if request.start is not None and request.end is not None:
+            report = await get_rate_report(session, access, request.start.isoformat(), request.end.isoformat())
+            fields = (
+                "freightRateRub",
+                "freightRateUsd",
+                "pprRateRub",
+                "pprRateUsd",
+                "deliveryRateRub",
+                "deliveryRateUsd",
+                "netRateRub",
+                "netRateUsd",
             )
-        )
+            combined: dict[UUID, dict] = {}
+            for period in report.periods:
+                for row in period.rows:
+                    values = combined.setdefault(row.id, {})
+                    values.update(row.model_dump())
+                    for field in fields:
+                        values[f"report_{period.periodDate.year:04d}_{period.periodDate.month:02d}_{field}"] = getattr(
+                            row, field
+                        )
+            rows = [ReportExportRow.model_validate(values) for values in combined.values()]
+        else:
+            rows = await _export_month_rates(session, request, access)
     elif request.section == "logisticsProductGroups":
         rows = list(
             (
@@ -286,6 +300,29 @@ async def _export_rows(
         wanted = set(request.rowIds)
         rows = [row for row in rows if str(getattr(row, "id", "")) in wanted]
     return rows
+
+
+async def _export_month_rates(
+    session: AsyncSession, request: LogisticsExportViewRequest, access: LogisticsAccess
+) -> list[LogisticsRateRowRead]:
+    month = request.month
+    year = request.year
+    if month is None or year is None:
+        message = "Для выгрузки ставок выберите месяц и год."
+        raise ExportValidationError(message)
+    period = date(year, month, 1)
+    try:
+        rate_for_period(await read_usd_rates(session), period)
+    except LogisticsValidationError as error:
+        raise ExportValidationError(str(error)) from error
+    scope = access.asset_ids if access.role == ProjectRole.ASSET_WORKER else None
+    return list(
+        await read_rate_rows(
+            session,
+            period_date=period,
+            asset_ids=scope,
+        )
+    )
 
 
 @router.post("/export")
@@ -383,6 +420,52 @@ async def get_rate_periods(
         return await read_rate_periods(session)
     except LogisticsSourceUnavailableError as error:
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(error)) from error
+
+
+@router.get("/rates/report", response_model=LogisticsRateReportRead)
+async def get_rate_report(
+    session: SessionDependency,
+    access: AccessDependency,
+    start: Annotated[str, Query(pattern=r"^\d{4}-\d{2}-\d{2}$")],
+    end: Annotated[str, Query(pattern=r"^\d{4}-\d{2}-\d{2}$")],
+) -> LogisticsRateReportRead:
+    try:
+        first, last = date.fromisoformat(start), date.fromisoformat(end)
+    except ValueError as error:
+        raise HTTPException(
+            status_code=422,
+            detail="\u041d\u0435\u043a\u043e\u0440\u0440\u0435\u043a\u0442\u043d\u0430\u044f \u0434\u0430\u0442\u0430.",
+        ) from error
+    if first.day != 1 or last.day != 1 or first > last or first.year < 2000 or last.year > 2100:
+        raise HTTPException(
+            status_code=422,
+            detail="\u041d\u0435\u043a\u043e\u0440\u0440\u0435\u043a\u0442\u043d\u044b\u0439 \u043f\u0435\u0440\u0438\u043e\u0434 \u043e\u0442\u0447\u0451\u0442\u0430.",
+        )
+    scope = access.asset_ids if access.role == ProjectRole.ASSET_WORKER else None
+    eligible = list(
+        (
+            await session.exec(
+                select(LogisticsDeliveryCost.route_id)
+                .where(
+                    col(LogisticsDeliveryCost.period_date) >= first,
+                    col(LogisticsDeliveryCost.period_date) <= last,
+                )
+                .distinct()
+            )
+        ).all()
+    )
+    periods: list[LogisticsRateReportPeriodRead] = []
+    current = first
+    try:
+        while True:
+            rows = await read_rate_rows(session, period_date=current, row_ids=eligible, asset_ids=scope)
+            periods.append(LogisticsRateReportPeriodRead(periodDate=current, rows=rows))
+            if current == last:
+                break
+            current = date(current.year + (current.month == 12), current.month % 12 + 1, 1)
+    except LogisticsSourceUnavailableError as error:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(error)) from error
+    return LogisticsRateReportRead(periods=periods)
 
 
 @router.get("/rates", response_model=LogisticsRateViewRead)

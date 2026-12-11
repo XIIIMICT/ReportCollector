@@ -1,6 +1,6 @@
 "use client";
 
-import { Input } from "@heroui/react";
+import { Input, Separator, Switch } from "@heroui/react";
 import { CellMergePlugin, TreeDataPlugin, type TreeConfig } from "@revolist/rv-pro-trial";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
@@ -68,6 +68,8 @@ import { type FillDirection, useViewState } from "@/shared/ui/use-view-state";
 import { ViewStrip } from "@/shared/ui/view-strip";
 import { WorkspaceContent, WorkspaceFullscreenPanels } from "@/shared/ui/workspace-layout";
 import { useDeleteShortcut, useUndoRedoShortcuts } from "@/shared/ui/workspace-shortcuts";
+
+import { LogisticsRatesReportSection } from "./logistics-rates-report-section";
 
 type LogisticsExportState = ReadonlyDictionaryExportState;
 
@@ -274,6 +276,9 @@ export function LogisticsWorkspace({
     });
     const [gridResetState, setGridResetState] = useState(EMPTY_RESET_STATE);
     const [initialRatePeriod] = useState(defaultRatePeriod);
+    const [reportMode, setReportMode] = useState(false);
+    const [reportStart, setReportStart] = useState(initialRatePeriod);
+    const [reportEnd, setReportEnd] = useState(initialRatePeriod);
     const [rateMonth, setRateMonth] = useState<string>(() => {
         const stored = readToolbarFilters("logisticsRates")["month"];
         return typeof stored === "string" ? stored : initialRatePeriod.month;
@@ -417,15 +422,32 @@ export function LogisticsWorkspace({
     const [treeExpanded, setTreeExpanded] = useTreeExpansion(LOGISTICS_PROJECT_KEY, treeSection);
     const isUsersTab = selectedTab?.section === "logisticsUsers";
     const isRatesTab = selectedTab?.section === "logisticsRates";
+    const isRatesReport = isRatesTab && reportMode;
+    const changeReportPeriod = (endpoint: "start" | "end", month: string, year: string) => {
+        const period = { month, year };
+        const value = Number(year) * 12 + Number(month);
+        if (endpoint === "start") {
+            setReportStart(period);
+            if (value > Number(reportEnd.year) * 12 + Number(reportEnd.month)) setReportEnd(period);
+        } else {
+            setReportEnd(period);
+            if (value < Number(reportStart.year) * 12 + Number(reportStart.month))
+                setReportStart(period);
+        }
+    };
     useUndoRedoShortcuts({
         enabled:
             (isRatesTab || isUsersTab) &&
+            !isRatesReport &&
             logisticsRole !== "reviewer" &&
             logisticsRole !== "blocked",
         onUndo: undoActions.onUndo,
         onRedo: undoActions.onRedo,
     });
-    useDeleteShortcut((isRatesTab || isUsersTab) && deleteState.canDelete, deleteState.onDelete);
+    useDeleteShortcut(
+        (isRatesTab || isUsersTab) && !isRatesReport && deleteState.canDelete,
+        deleteState.onDelete,
+    );
 
     const header = (
         <AppHeader
@@ -443,15 +465,15 @@ export function LogisticsWorkspace({
             show: true,
             disabled: isFullscreenPending,
             canCopy: clipboardState.canCopy,
-            canPaste: clipboardState.canPaste,
+            canPaste: !isRatesReport && clipboardState.canPaste,
             onCopy: clipboardState.onCopy,
             onPaste: clipboardState.onPaste,
         }),
         ...buildHistoryActions({
             show: isRatesTab || isUsersTab,
             offline: false,
-            canUndo: undoActions.canUndo,
-            canRedo: undoActions.canRedo,
+            canUndo: !isRatesReport && undoActions.canUndo,
+            canRedo: !isRatesReport && undoActions.canRedo,
             onUndo: undoActions.onUndo,
             onRedo: undoActions.onRedo,
         }),
@@ -459,10 +481,11 @@ export function LogisticsWorkspace({
             ? buildDeleteAction({
                   show: true,
                   label: "Удалить запись",
-                  disabled: !deleteState.canDelete || isFullscreenPending,
-                  blockedReason: deleteState.canDelete
-                      ? null
-                      : (deleteState.blockedReason ?? NO_ROW_SELECTED_REASON),
+                  disabled: isRatesReport || !deleteState.canDelete || isFullscreenPending,
+                  blockedReason:
+                      !isRatesReport && deleteState.canDelete
+                          ? null
+                          : (deleteState.blockedReason ?? NO_ROW_SELECTED_REASON),
                   onDelete: deleteState.onDelete,
                   shortcut: { key: "Del", aria: "Control+Delete" },
               })
@@ -477,53 +500,159 @@ export function LogisticsWorkspace({
     ];
 
     const compactToolbar = useMediaQuery("(max-width: 40rem)");
+    const reportPeriodSelects = (endpoint: "start" | "end") => {
+        const period = endpoint === "start" ? reportStart : reportEnd;
+        const months = availablePeriods.filter((item) => item.year === Number(period.year));
+        return (
+            <>
+                <SmartSelect
+                    options={MONTH_OPTIONS.filter((option) =>
+                        months.some((item) => item.month === Number(option.id)),
+                    )}
+                    value={period.month}
+                    placeholder="месяц"
+                    ariaLabel={
+                        endpoint === "start" ? "Месяц начала периода" : "Месяц окончания периода"
+                    }
+                    isDisabled={availablePeriods.length === 0}
+                    fullWidth={false}
+                    onOpenChange={setToolbarControlOpen}
+                    onChange={(value) => {
+                        if (typeof value === "string")
+                            changeReportPeriod(endpoint, value, period.year);
+                    }}
+                />
+                <SmartSelect
+                    options={rateYearOptions}
+                    value={period.year}
+                    placeholder="год"
+                    ariaLabel={
+                        endpoint === "start" ? "Год начала периода" : "Год окончания периода"
+                    }
+                    isDisabled={availablePeriods.length === 0}
+                    fullWidth={false}
+                    onOpenChange={setToolbarControlOpen}
+                    onChange={(value) => {
+                        if (typeof value !== "string") return;
+                        const candidates = availablePeriods.filter(
+                            (item) => item.year === Number(value),
+                        );
+                        const month =
+                            candidates.find((item) => item.month === Number(period.month))?.month ??
+                            candidates[0]?.month;
+                        if (month !== undefined) changeReportPeriod(endpoint, String(month), value);
+                    }}
+                />
+            </>
+        );
+    };
     const periodFilters = (
         <>
-            <span className="toolbar-filters__caption">Период:</span>
-            <SmartSelect
-                options={rateMonthOptions}
-                value={rateMonth}
-                placeholder="месяц"
-                compactLabel="мес."
-                compactBelow="sm"
-                ariaLabel="Месяц периода"
+            <Switch
+                isSelected={reportMode}
                 isDisabled={availablePeriods.length === 0}
-                fullWidth={false}
-                onOpenChange={setToolbarControlOpen}
-                onChange={(value) => {
-                    if (typeof value !== "string") return;
-                    setRateMonth(value);
-                    setPanelFilter("logisticsRates", "month", value);
+                onChange={(enabled) => {
+                    setReportMode(enabled);
+                    if (enabled) {
+                        const period = { month: rateMonth, year: rateYear };
+                        setReportStart(period);
+                        setReportEnd(period);
+                    }
+                    setSelectionLabel(null);
+                    setSelectionDetail(null);
+                    setGridStats(null);
+                    setClipboardState({
+                        canCopy: false,
+                        canPaste: false,
+                        onCopy: () => {},
+                        onPaste: () => {},
+                    });
+                    setUndoActions(EMPTY_UNDO_ACTIONS);
+                    setDeleteState({ canDelete: false, blockedReason: null, onDelete: () => {} });
+                    setGridResetState(EMPTY_RESET_STATE);
+                    setExportState(EMPTY_EXPORT_STATE);
+                    setSectionRoom(null);
+                    setUsdRate(null);
                 }}
-            />
-            <SmartSelect
-                options={rateYearOptions}
-                value={rateYear}
-                placeholder="год"
-                compactLabel="год"
-                compactBelow="sm"
-                ariaLabel="Год периода"
-                isDisabled={availablePeriods.length === 0}
-                fullWidth={false}
-                onOpenChange={setToolbarControlOpen}
-                onChange={(value) => {
-                    if (typeof value !== "string") return;
-                    setRateYear(value);
-                    setPanelFilter("logisticsRates", "year", value);
-                }}
-            />
-            {usdRate !== null ? (
+            >
+                <Switch.Content>
+                    <Switch.Control>
+                        <Switch.Thumb />
+                    </Switch.Control>
+                    <span>
+                        Режим<span className="logistics-report-label__space"> </span>
+                        <br className="logistics-report-label__break" />
+                        отчёта
+                    </span>
+                </Switch.Content>
+            </Switch>
+            <Separator isDecorative orientation="vertical" className="logistics-report-separator" />
+            {reportMode ? (
+                <div className="logistics-report-period">
+                    <span className="toolbar-filters__caption">Период:</span>
+                    <div className="logistics-report-period__start">
+                        <span>с</span>
+                        {reportPeriodSelects("start")}
+                    </div>
+                    <div className="logistics-report-period__end">
+                        <span>по</span>
+                        {reportPeriodSelects("end")}
+                    </div>
+                </div>
+            ) : (
                 <>
-                    <span className="toolbar-filters__caption">Курс валюты:</span>
-                    <Input
-                        aria-label="Курс валюты"
-                        value={USD_RATE_FORMAT.format(usdRate)}
-                        readOnly
-                        variant="secondary"
-                        className="toolbar-filters__rate-input"
+                    <span className="toolbar-filters__caption">Период:</span>
+                    <SmartSelect
+                        options={rateMonthOptions}
+                        value={rateMonth}
+                        placeholder="месяц"
+                        compactLabel="мес."
+                        compactBelow="sm"
+                        ariaLabel="Месяц периода"
+                        isDisabled={availablePeriods.length === 0}
+                        fullWidth={false}
+                        onOpenChange={setToolbarControlOpen}
+                        onChange={(value) => {
+                            if (typeof value !== "string") return;
+                            setRateMonth(value);
+                            setPanelFilter("logisticsRates", "month", value);
+                        }}
                     />
+                    <SmartSelect
+                        options={rateYearOptions}
+                        value={rateYear}
+                        placeholder="год"
+                        compactLabel="год"
+                        compactBelow="sm"
+                        ariaLabel="Год периода"
+                        isDisabled={availablePeriods.length === 0}
+                        fullWidth={false}
+                        onOpenChange={setToolbarControlOpen}
+                        onChange={(value) => {
+                            if (typeof value !== "string") return;
+                            setRateYear(value);
+                            setPanelFilter("logisticsRates", "year", value);
+                        }}
+                    />
+                    {usdRate !== null ? (
+                        <>
+                            <Separator
+                                isDecorative
+                                orientation="vertical"
+                                className="logistics-report-separator"
+                            />
+                            <span className="toolbar-filters__caption">Курс валюты:</span>
+                            <Input
+                                aria-label="Курс валюты"
+                                value={USD_RATE_FORMAT.format(usdRate)}
+                                readOnly
+                                variant="secondary"
+                                className="toolbar-filters__rate-input"
+                            />
+                        </>
+                    ) : null}
                 </>
-            ) : null}
+            )}
         </>
     );
 
@@ -585,7 +714,7 @@ export function LogisticsWorkspace({
             </div>
             <ActionBar items={actionItems} onDropdownOpenChange={setToolbarControlOpen} />
             <ExcelExportDialog
-                hasFormulas={selectedTab?.section === "logisticsRates"}
+                hasFormulas={selectedTab?.section === "logisticsRates" && !isRatesReport}
                 isOpen={exportDialogOpen}
                 onOpenChange={setExportDialogOpen}
                 onConfirm={(options) =>
@@ -627,26 +756,50 @@ export function LogisticsWorkspace({
             <WorkspaceContent toolbar={toolbar} footer={footer}>
                 {selectedTab ? (
                     selectedTab.section === "logisticsRates" ? (
-                        <LogisticsRatesSection
-                            month={Number(rateMonth)}
-                            year={Number(rateYear)}
-                            role={logisticsRole}
-                            headerPinned={headerPinned}
-                            rowHeight={rowHeight}
-                            fillDirection={fillDirection}
-                            showServiceColumns={showServiceColumns}
-                            onServiceColumnsChange={setShowServiceColumns}
-                            onGridStatsChange={handleGridStats}
-                            onSelectionLabelChange={setSelectionLabel}
-                            onSelectionDetailChange={setSelectionDetail}
-                            onClipboardStateChange={handleClipboardState}
-                            onResetState={setGridResetState}
-                            onUndoStateChange={setUndoActions}
-                            onUsdRateChange={setUsdRate}
-                            onDeleteState={setDeleteState}
-                            onExportState={setExportState}
-                            onRoomChange={setSectionRoom}
-                        />
+                        reportMode ? (
+                            <LogisticsRatesReportSection
+                                startMonth={Number(reportStart.month)}
+                                startYear={Number(reportStart.year)}
+                                endMonth={Number(reportEnd.month)}
+                                endYear={Number(reportEnd.year)}
+                                role={logisticsRole}
+                                headerPinned={headerPinned}
+                                rowHeight={rowHeight}
+                                fillDirection={fillDirection}
+                                showServiceColumns={showServiceColumns}
+                                onServiceColumnsChange={setShowServiceColumns}
+                                onGridStatsChange={handleGridStats}
+                                onSelectionLabelChange={setSelectionLabel}
+                                onSelectionDetailChange={setSelectionDetail}
+                                onClipboardStateChange={handleClipboardState}
+                                onResetState={setGridResetState}
+                                onUndoStateChange={setUndoActions}
+                                onDeleteState={setDeleteState}
+                                onExportState={setExportState}
+                                onRoomChange={setSectionRoom}
+                            />
+                        ) : (
+                            <LogisticsRatesSection
+                                month={Number(rateMonth)}
+                                year={Number(rateYear)}
+                                role={logisticsRole}
+                                headerPinned={headerPinned}
+                                rowHeight={rowHeight}
+                                fillDirection={fillDirection}
+                                showServiceColumns={showServiceColumns}
+                                onServiceColumnsChange={setShowServiceColumns}
+                                onGridStatsChange={handleGridStats}
+                                onSelectionLabelChange={setSelectionLabel}
+                                onSelectionDetailChange={setSelectionDetail}
+                                onClipboardStateChange={handleClipboardState}
+                                onResetState={setGridResetState}
+                                onUndoStateChange={setUndoActions}
+                                onUsdRateChange={setUsdRate}
+                                onDeleteState={setDeleteState}
+                                onExportState={setExportState}
+                                onRoomChange={setSectionRoom}
+                            />
+                        )
                     ) : selectedTab.section === "logisticsUsers" ? (
                         <LogisticsUsersSection
                             key={selectedTab.id}

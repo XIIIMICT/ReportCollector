@@ -184,10 +184,43 @@ def validate_request(request: LogisticsExportViewRequest) -> None:
     if allowed is None:
         message = "Неизвестный раздел «Логистики» для выгрузки."
         raise ExportValidationError(message)
-    validate_columns_allowed(request.columns, allowed)
-    if request.section == "logisticsRates" and (request.month is None or request.year is None):
+    if request.start is not None or request.end is not None:
+        if (
+            request.section != "logisticsRates"
+            or request.start is None
+            or request.end is None
+            or request.start.day != 1
+            or request.end.day != 1
+            or request.start > request.end
+            or request.start.year < 2000
+            or request.end.year > 2100
+            or request.month is not None
+            or request.year is not None
+        ):
+            message = "Некорректный период отчёта."
+            raise ExportValidationError(message)
+        fields = (
+            "freightRateRub",
+            "freightRateUsd",
+            "pprRateRub",
+            "pprRateUsd",
+            "deliveryRateRub",
+            "deliveryRateUsd",
+            "netRateRub",
+            "netRateUsd",
+        )
+        current = request.start
+        dynamic = set()
+        while current is not None and current <= request.end:
+            dynamic.update(f"report_{current.year:04d}_{current.month:02d}_{field}" for field in fields)
+            if current == request.end:
+                break
+            current = current.replace(year=current.year + (current.month == 12), month=current.month % 12 + 1)
+        allowed = allowed | dynamic
+    elif request.section == "logisticsRates" and (request.month is None or request.year is None):
         message = "Для выгрузки ставок выберите месяц и год."
         raise ExportValidationError(message)
+    validate_columns_allowed(request.columns, allowed)
 
 
 def _deviation_formulas(request: LogisticsExportViewRequest) -> dict[str, str]:

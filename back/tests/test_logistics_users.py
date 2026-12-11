@@ -1,10 +1,12 @@
 """The «Логистика» users dictionary: roles, asset grants and membership management."""
 
+from io import BytesIO
 from types import SimpleNamespace
 from uuid import UUID
 
 from conftest import signed_identity_headers
 from httpx2 import AsyncClient
+from openpyxl import load_workbook
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -249,6 +251,38 @@ async def test_an_asset_worker_sees_and_edits_only_their_asset(client: AsyncClie
     view = await client.get("/api/logistics/rates", headers=WORKER_HEADERS, params={"month": 11, "year": 2026})
     assert view.status_code == 200, view.text
     assert [row["id"] for row in view.json()["rows"]] == [own["id"]]
+    report = await client.get(
+        "/api/logistics/rates/report",
+        headers=WORKER_HEADERS,
+        params={"start": PERIOD, "end": "2026-12-01"},
+    )
+    assert report.status_code == 200
+    assert [[row["id"] for row in period["rows"]] for period in report.json()["periods"]] == [[own["id"]], [own["id"]]]
+    export = await client.post(
+        "/api/logistics/export",
+        headers=WORKER_HEADERS,
+        json={
+            "section": "logisticsRates",
+            "start": PERIOD,
+            "end": "2026-12-01",
+            "fileName": "report.xlsx",
+            "columns": [
+                {"key": "assetName", "headerPath": ["Asset"]},
+                {"key": "report_2026_11_freightRateRub", "headerPath": ["November", "Freight", "RUB"]},
+                {"key": "report_2026_12_freightRateRub", "headerPath": ["December", "Freight", "RUB"]},
+            ],
+        },
+    )
+    assert export.status_code == 200, export.text
+    sheet = load_workbook(BytesIO(export.content), data_only=True).active
+    assert sheet is not None
+    values = list(sheet.values)
+    assert len(values) == 4
+    assert values[0][1:] == ("November", "December")
+    assert values[1][1:] == ("Freight", "Freight")
+    assert values[3][0] == own["assetName"]
+    assert values[3][1] == 10
+    assert values[3][2] is None
 
     foreign_patch = await client.patch(
         f"/api/logistics/rates/{foreign['id']}",
