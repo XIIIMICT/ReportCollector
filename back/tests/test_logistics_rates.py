@@ -304,6 +304,66 @@ async def test_rows_are_listed_in_creation_order(client: AsyncClient) -> None:
     assert [item["id"] for item in view.json()["rows"]] == [first["id"], second["id"], third["id"]]
 
 
+async def test_batch_cost_paste_is_one_atomic_undo(client: AsyncClient) -> None:
+    first, second = await create(client), await create(client)
+    params = {"session_id": "batch-test"}
+    cells = [
+        {"rowId": first["id"], "field": "freightRateRub", "value": 10},
+        {"rowId": first["id"], "field": "pprRateRub", "value": 0},
+        {"rowId": first["id"], "field": "deliveryRateRub", "value": 20},
+        {"rowId": second["id"], "field": "freightRateUsd", "value": 2},
+        {"rowId": first["id"], "field": "note", "value": "тест"},
+    ]
+    response = await client.patch(
+        "/api/logistics/rates/batch",
+        headers=ADMIN_HEADERS,
+        params=params,
+        json={"periodDate": PERIOD, "updates": cells},
+    )
+    assert response.status_code == 200, response.text
+    undo = await client.post(
+        "/api/logistics/rates/undo",
+        headers=ADMIN_HEADERS,
+        params=params,
+        json={"section": "logisticsRates", "reportMonth": PERIOD},
+    )
+    assert undo.json()["applied"] is True, undo.text
+    view = await client.get("/api/logistics/rates", headers=ADMIN_HEADERS, params={"month": 11, "year": 2026})
+    for row in view.json()["rows"]:
+        assert row["freightRateRub"] is None
+        assert row["freightRateUsd"] is None
+        assert row["pprRateRub"] is None
+        assert row["deliveryRateRub"] is None
+        assert row["note"] is None
+    redo = await client.post(
+        "/api/logistics/rates/redo",
+        headers=ADMIN_HEADERS,
+        params=params,
+        json={"section": "logisticsRates", "reportMonth": PERIOD},
+    )
+    assert redo.json()["applied"] is True, redo.text
+    note = await client.patch(
+        "/api/logistics/rates/batch",
+        headers=ADMIN_HEADERS,
+        params=params,
+        json={"periodDate": PERIOD, "updates": [{"rowId": first["id"], "field": "note", "value": "новое"}]},
+    )
+    assert note.status_code == 200, note.text
+    invalid = [
+        {"rowId": second["id"], "field": "pprRateRub", "value": 3},
+        {"rowId": first["id"], "field": "assetId", "value": ORG},
+    ]
+    rejected = await client.patch(
+        "/api/logistics/rates/batch",
+        headers=ADMIN_HEADERS,
+        params=params,
+        json={"periodDate": PERIOD, "updates": invalid},
+    )
+    assert rejected.status_code == 400
+    view = await client.get("/api/logistics/rates", headers=ADMIN_HEADERS, params={"month": 11, "year": 2026})
+    assert next(row for row in view.json()["rows"] if row["id"] == second["id"])["pprRateRub"] is None
+
+
 async def test_costs_lock_when_complete_and_undo_reopens_each_period(client: AsyncClient) -> None:
     row = await create(client)
     url = f"/api/logistics/rates/{row['id']}"
@@ -333,7 +393,6 @@ async def test_costs_lock_when_complete_and_undo_reopens_each_period(client: Asy
     completed = await patch("deliveryRateRub", 100)
     assert completed.status_code == 200, completed.text
     assert (await patch("freightRateRub", 200)).status_code == 400
-    assert (await patch("note", "ошибка")).status_code == 400
 
     undo = await client.post(
         "/api/logistics/rates/undo",
@@ -351,7 +410,6 @@ async def test_costs_lock_when_complete_and_undo_reopens_each_period(client: Asy
         json={"section": "logisticsRates", "reportMonth": PERIOD},
     )
     assert redo.json()["applied"] is True, redo.text
-    assert (await patch("note", "закрыто")).status_code == 400
     no_history = await client.post(
         "/api/logistics/rates/undo",
         headers=ADMIN_HEADERS,
@@ -368,6 +426,7 @@ async def test_costs_lock_when_complete_and_undo_reopens_each_period(client: Asy
     )
     assert undo_again.json()["applied"] is True
     assert (await patch("deliveryRateRub", 101)).status_code == 200
+    assert (await patch("note", "закрыто")).status_code == 200
 
     # Existing route, new month: no costs yet, so the cost half is editable.
     newer = await patch("freightRateRub", 17, "2026-12-01")

@@ -67,7 +67,7 @@ import { useTreeExpansion } from "@/shared/ui/use-tree-expansion";
 import { type FillDirection, useViewState } from "@/shared/ui/use-view-state";
 import { ViewStrip } from "@/shared/ui/view-strip";
 import { WorkspaceContent, WorkspaceFullscreenPanels } from "@/shared/ui/workspace-layout";
-import { useDeleteShortcut } from "@/shared/ui/workspace-shortcuts";
+import { useDeleteShortcut, useUndoRedoShortcuts } from "@/shared/ui/workspace-shortcuts";
 
 type LogisticsExportState = ReadonlyDictionaryExportState;
 
@@ -204,10 +204,10 @@ const LOGISTICS_TABS: readonly LogisticsTab[] = [
 /** Stable identity: RevoGrid re-registers plugins when this array changes. */
 const MERGE_PLUGINS = [CellMergePlugin];
 
-/** The toolbar prints the rate as a Russian decimal («83,90»). */
+/** Preserve up to four decimal places from the currency source. */
 const USD_RATE_FORMAT = new Intl.NumberFormat("ru-RU", {
     minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
+    maximumFractionDigits: 4,
 });
 
 const EMPTY_UNDO_ACTIONS = {
@@ -413,6 +413,14 @@ export function LogisticsWorkspace({
     const [treeExpanded, setTreeExpanded] = useTreeExpansion(LOGISTICS_PROJECT_KEY, treeSection);
     const isUsersTab = selectedTab?.section === "logisticsUsers";
     const isRatesTab = selectedTab?.section === "logisticsRates";
+    useUndoRedoShortcuts({
+        enabled:
+            (isRatesTab || isUsersTab) &&
+            logisticsRole !== "reviewer" &&
+            logisticsRole !== "blocked",
+        onUndo: undoActions.onUndo,
+        onRedo: undoActions.onRedo,
+    });
     useDeleteShortcut((isRatesTab || isUsersTab) && deleteState.canDelete, deleteState.onDelete);
 
     const header = (
@@ -586,7 +594,7 @@ export function LogisticsWorkspace({
         </div>
     );
 
-    if (!isAdmin) {
+    if (logisticsRole === "blocked") {
         return (
             <main className="app-shell">
                 {header}
@@ -594,7 +602,7 @@ export function LogisticsWorkspace({
                     <section className="workspace">
                         <div className="project-placeholder">
                             <p className="text-muted">
-                                В «Логистике» пока доступна только роль администратора.
+                                Доступ к проекту «Логистика» не предоставлен.
                             </p>
                         </div>
                     </section>

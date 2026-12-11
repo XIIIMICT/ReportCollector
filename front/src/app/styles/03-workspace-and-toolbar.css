@@ -199,11 +199,9 @@
     white-space: nowrap;
 }
 
-/* The read-only currency value: a compact HeroUI Input that matches the
-   pickers' height, never grows with the row. The year picker is 70px wide —
-   stay at or below it. */
+/* The read-only currency value fits a rate with four decimal places. */
 .toolbar-filters__rate-input {
-    width: 4.25rem;
+    width: 5.25rem;
     flex: 0 0 auto;
     text-align: center;
 }

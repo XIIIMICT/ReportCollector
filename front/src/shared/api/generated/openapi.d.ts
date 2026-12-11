@@ -1166,6 +1166,34 @@ export interface LogisticsProductGroupRowRead {
     tariffNomenclature?: string;
 }
 
+/** LogisticsRateBatchCell */
+export interface LogisticsRateBatchCell {
+    /** Field */
+    field: string;
+    /**
+     * Rowid
+     * @format uuid
+     */
+    rowId: string;
+    /** Value */
+    value: any;
+}
+
+/** LogisticsRateBatchUpdate */
+export interface LogisticsRateBatchUpdate {
+    /**
+     * Perioddate
+     * @format date
+     */
+    periodDate: string;
+    /**
+     * Updates
+     * @maxItems 500
+     * @minItems 1
+     */
+    updates: LogisticsRateBatchCell[];
+}
+
 /**
  * LogisticsRateCellUpdate
  * One cost cell of a route; without `periodDate` the route's own period is used.

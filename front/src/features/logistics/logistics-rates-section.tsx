@@ -26,6 +26,7 @@ import {
     redoLogisticsRates,
     undoLogisticsRates,
     updateLogisticsRateCell,
+    updateLogisticsRateBatch,
     type LogisticsCountryRow,
     type LogisticsOrgRow,
     type LogisticsProductGroupRow,
@@ -673,7 +674,9 @@ export function LogisticsRatesSection({
             // transport type may arrive remotely, so this is computed last).
             return {
                 ...gridRow,
-                readOnlyRow: rateCostsComplete(gridRow),
+                lockedCells: rateCostsComplete(gridRow)
+                    ? RATE_EDITABLE_FIELDS.filter((field) => field !== "note")
+                    : [],
             };
         });
     }, [
@@ -1057,20 +1060,25 @@ export function LogisticsRatesSection({
                     assets={NO_REFERENCES}
                     deliveryBases={NO_REFERENCES}
                     onCommit={async (updates) => {
-                        if (updates.length !== 1) {
-                            toast.warning("Изменяйте ставки по одной ячейке.");
-                            return false;
-                        }
                         const update = updates[0];
                         if (!update) return false;
                         const pending = (async () => {
                             try {
-                                await updateLogisticsRateCell(
-                                    String(update.rowId),
-                                    periodDate,
-                                    update.field,
-                                    update.value,
-                                );
+                                if (updates.length > 1)
+                                    await updateLogisticsRateBatch(
+                                        periodDate,
+                                        updates.map((item) => ({
+                                            ...item,
+                                            rowId: String(item.rowId),
+                                        })),
+                                    );
+                                else
+                                    await updateLogisticsRateCell(
+                                        String(update.rowId),
+                                        periodDate,
+                                        update.field,
+                                        update.value,
+                                    );
                                 refresh();
                                 void refreshUndoState();
                                 return true;

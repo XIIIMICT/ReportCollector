@@ -49,7 +49,7 @@ import { useTreeExpansion } from "@/shared/ui/use-tree-expansion";
 import { useViewState, type FillDirection } from "@/shared/ui/use-view-state";
 import { ViewStrip } from "@/shared/ui/view-strip";
 import { WorkspaceContent, WorkspaceFullscreenPanels } from "@/shared/ui/workspace-layout";
-import { useDeleteShortcut } from "@/shared/ui/workspace-shortcuts";
+import { useDeleteShortcut, useUndoRedoShortcuts } from "@/shared/ui/workspace-shortcuts";
 
 import { MappingsProducersSection } from "./mappings-producers-section";
 import { MappingsRowsSection } from "./mappings-rows-section";
@@ -248,6 +248,11 @@ export function MappingsWorkspace({
     const isProducersTab = selectedTab?.section === "mappingsProducers";
     const isEditableMappingTab = isRowsTab || isProducersTab;
     const isUsersTab = selectedTab?.section === "mappingsUsers";
+    useUndoRedoShortcuts({
+        enabled: isAdmin && (isEditableMappingTab || isUsersTab),
+        onUndo: undoActions.onUndo,
+        onRedo: undoActions.onRedo,
+    });
     useDeleteShortcut(isEditableMappingTab && deleteState.canDelete, deleteState.onDelete);
 
     const handleGridStats = useCallback((stats: GridViewStats) => {

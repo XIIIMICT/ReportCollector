@@ -834,8 +834,10 @@ async def update_rate_cell(
         _missing("Строка ставки не найдена.")
     actual_period = period or route.period_date
     cost = (await _costs_for(session, actual_period, [route_id])).get(route_id)
-    if cost is not None and all(
-        getattr(cost, attr) is not None for attr in (*_RUB_FIELDS.values(), *_USD_FIELDS.values())
+    if (
+        field != "note"
+        and cost is not None
+        and all(getattr(cost, attr) is not None for attr in (*_RUB_FIELDS.values(), *_USD_FIELDS.values()))
     ):
         _invalid("Заполненную ставку нельзя редактировать. Отмените последнее изменение, чтобы продолжить.")
     return await _update_rate_cell(

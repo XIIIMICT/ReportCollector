@@ -212,6 +212,16 @@ export async function updateLogisticsRateCell(
     });
 }
 
+export async function updateLogisticsRateBatch(
+    periodDate: string,
+    updates: Array<{ rowId: string; field: string; value: unknown }>,
+): Promise<LogisticsRateRow[]> {
+    return requestWrite(`/api/logistics/rates/batch?session_id=${getCollabSessionId()}`, "PATCH", {
+        periodDate,
+        updates,
+    });
+}
+
 export async function deleteLogisticsRate(id: string): Promise<void> {
     await requestWrite(`/api/logistics/rates/${id}?session_id=${getCollabSessionId()}`, "DELETE");
 }

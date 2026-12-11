@@ -190,11 +190,13 @@ them for migration `0035`/`0052`/`0054` (the rates table's foreign keys).
   required route fields are complete. The backend uses the creation month's USD rate to derive
   the counterpart for each freight/PPR/delivery pair and stores both values.
   Net values sum the stored rates. The periods endpoint lists months with a
-  USD rate. Each period's cost cells and note remain editable while any of the
-  three currency pairs is incomplete; zero is a value and note is optional.
+  USD rate. Each period's cost cells remain editable while any of the three
+  currency pairs is incomplete; zero is a value and note is always editable.
   Once all pairs are filled, the cost cells lock. Undo can restore an empty
   value and reopen the period, provided the session's undo history contains the
   edit; a later month starts with empty, editable costs.
+  Multi-cell paste uses `PATCH /rates/batch`: the complete batch is validated,
+  committed atomically, and recorded as one undo/redo action.
 - **Validation** (`rates.py`): the four rub fields and «Загрузка в ТС, т» are
   non-negative decimals with at most two places; the vehicle type must belong to
   the selected transport type through
@@ -207,7 +209,7 @@ them for migration `0035`/`0052`/`0054` (the rates table's foreign keys).
   and redo removes it again.
 - **Roles and access** (`service.py`, `users.py`): the membership role is one of
   `admin` (everything), `reviewer` (reads every rate, never writes),
-  `asset_worker` (reads and creates rates only for assets granted in
+  `asset_worker` (reads and edits rates only for assets granted in
   `l_user_assets`) and `blocked` (no access). A worker chooses among granted
   assets; a single grant is preselected and may be inferred by the server.
   Rates default to ascending route creation time, with the route ID as a tie-breaker;

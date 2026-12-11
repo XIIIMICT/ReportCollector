@@ -40,6 +40,8 @@ from .dictionaries import (
 from .export import render_workbook, validate_request
 from .models import LogisticsRate
 from .rates import (
+    RATE_EDITABLE_FIELDS,
+    _update_rate_cell,
     create_rate,
     delete_rate,
     read_rate_periods,
@@ -55,6 +57,7 @@ from .schemas import (
     LogisticsExportViewRequest,
     LogisticsOrgRowRead,
     LogisticsProductGroupRowRead,
+    LogisticsRateBatchUpdate,
     LogisticsRateCellUpdate,
     LogisticsRateCreateRequest,
     LogisticsRatePeriodRead,
@@ -443,6 +446,62 @@ async def post_rate(
     )
     await _publish_rate_rows_changed(session, access, rate.period_date)
     return row
+
+
+@router.patch("/rates/batch")
+async def patch_rates_batch(
+    request: LogisticsRateBatchUpdate,
+    session: SessionDependency,
+    access: EditorDependency,
+    session_id: str = "",
+) -> list[LogisticsRateRowRead]:
+    await lock_project(session, LOGISTICS_PROJECT_KEY, exclusive=False)
+    ids = sorted({item.rowId for item in request.updates})
+    await lock_rows(session, [f"l_delivery_routes/{row_id}" for row_id in ids])
+    before: dict[UUID, LogisticsRateRowRead] = {}
+    cost_fields = ("freightRateRub", "freightRateUsd", "pprRateRub", "pprRateUsd", "deliveryRateRub", "deliveryRateUsd")
+    try:
+        for row_id in ids:
+            route = await session.get(LogisticsRate, row_id, populate_existing=True)
+            if route is None or (access.role == ProjectRole.ASSET_WORKER and route.org_id not in access.asset_ids):
+                raise HTTPException(status_code=404, detail="Строка ставки не найдена.")
+            before[row_id] = await read_rate_row(session, row_id, request.periodDate)
+        for item in request.updates:
+            if item.field not in RATE_EDITABLE_FIELDS:
+                raise HTTPException(status_code=400, detail="Поле недоступно для редактирования.")
+            if item.field != "note" and all(getattr(before[item.rowId], field) is not None for field in cost_fields):
+                raise HTTPException(status_code=400, detail="Заполненную ставку нельзя редактировать.")
+            await _update_rate_cell(
+                session,
+                route_id=item.rowId,
+                field=item.field,
+                value=item.value,
+                period=request.periodDate,
+                editor=access.user,
+            )
+        after = {row_id: await read_rate_row(session, row_id, request.periodDate) for row_id in ids}
+    except LogisticsValidationError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    except LogisticsNotFoundError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
+    except LogisticsSourceUnavailableError as error:
+        raise HTTPException(status_code=503, detail=str(error)) from error
+    applied = [
+        AppliedCell(
+            target_table=LogisticsRate.__tablename__,
+            row_id=row_id,
+            field=field,
+            old_value=getattr(before[row_id], field),
+            new_value=getattr(after[row_id], field),
+        )
+        for row_id in ids
+        for field in (*cost_fields, "note")
+        if getattr(before[row_id], field) != getattr(after[row_id], field)
+    ]
+    await _record_rate_updates(
+        session, access=access, applied=applied, period_date=request.periodDate, session_id=session_id
+    )
+    return list(after.values())
 
 
 @router.patch("/rates/{rate_id}", response_model=LogisticsRateRowRead)

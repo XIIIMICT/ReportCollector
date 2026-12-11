@@ -252,6 +252,17 @@ class LogisticsRateCellUpdate(BaseModel):
     value: object
 
 
+class LogisticsRateBatchCell(BaseModel):
+    rowId: UUID
+    field: str
+    value: object
+
+
+class LogisticsRateBatchUpdate(BaseModel):
+    periodDate: date
+    updates: list[LogisticsRateBatchCell] = Field(min_length=1, max_length=500)
+
+
 class LogisticsRateViewRead(BaseModel):
     """The period view: its rows plus the FX rate used for the dollar columns."""
 
