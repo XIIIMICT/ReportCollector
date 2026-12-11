@@ -28,6 +28,8 @@ export function memberDetail(member: CollabMember): string | null {
             return "Утверждающий";
         case "block_owner":
             return "Ответственный за блок";
+        case "reviewer":
+            return "Ревьюер";
         case "asset_worker":
             return assetsDetail(member);
         default:
@@ -36,7 +38,9 @@ export function memberDetail(member: CollabMember): string | null {
 }
 
 function assetsDetail(member: CollabMember): string | null {
-    const assets = (member.assets ?? []).filter((asset) => asset.trim().length > 0);
+    const assets = Array.isArray(member.assets)
+        ? member.assets.filter((asset) => typeof asset === "string" && asset.trim().length > 0)
+        : [];
     if (assets.length > 0) return assets.join(", ");
     return "Работник по активам";
 }

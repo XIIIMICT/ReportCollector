@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 
+import { memberDetail } from "../collab-presence";
 import { CollabWsClient, getCollabSessionId, resolveCollabWsUrl } from "../ws-client";
 
 test("a stale loopback WS URL never follows a remote user to their own machine", () => {
@@ -93,6 +94,35 @@ async function connected(handlers: ConstructorParameters<typeof CollabWsClient>[
     socket.onopen?.();
     return socket;
 }
+
+test("normalizes malformed empty asset lists in snapshots and deltas", async () => {
+    const hello = mock();
+    const updated = mock();
+    const socket = await connected({ onHello: hello, onMembers: updated });
+    const member = {
+        userId: "reviewer",
+        name: "Reviewer",
+        email: "reviewer@example.ru",
+        assets: {},
+        role: "reviewer",
+    };
+    socket.receive({ type: "hello", user: member, members: { reviewer: member } });
+    expect(hello.mock.calls[0]?.[1][0].assets).toEqual([]);
+    socket.receive({ type: "presence:update", seq: 1, changes: [{ userId: "reviewer", member }] });
+    expect(updated.mock.calls.at(-1)?.[0][0].assets).toEqual([]);
+    socket.receive({
+        type: "presence:update",
+        seq: 2,
+        changes: [{ userId: "reviewer", member: { ...member, assets: ["A", null] } }],
+    });
+    expect(updated.mock.calls.at(-1)?.[0][0].assets).toEqual(["A"]);
+    expect(memberDetail(member as unknown as Parameters<typeof memberDetail>[0])).toBe("Ревьюер");
+    expect(
+        memberDetail({ ...member, role: "asset_worker" } as unknown as Parameters<
+            typeof memberDetail
+        >[0]),
+    ).toBe("Работник по активам");
+});
 
 test("ticket URL carries the page session and project scope", async () => {
     const status = mock();

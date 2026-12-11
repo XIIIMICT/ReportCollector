@@ -80,6 +80,8 @@ test is `test_undo_restores_source_and_recalculates_formula`.
 
 Valkey presence stores a server-clock expiration per member, updated atomically by Lua. The room hash TTL is only garbage collection; another user's heartbeat cannot retain an idle member. Disconnect removes presence only if the entry still belongs to that `clientId`, so a delayed old connection cannot erase a newer tab's presence. During the upgrade from plain hash payloads, old ephemeral presence entries are discarded and rejoined on the next ping. Restart all application workers together for this format transition (no mixed-version rolling deployment).
 
+Lua cjson can turn empty asset arrays into objects. Valkey reads and received presence publications normalize member assets back to arrays, and the browser normalizes both snapshots and deltas for compatibility with older workers.
+
 Result: walked away (tab open) → after ~2 min leases are released, "online" fades ~25s later. Returned — online again. A "forever" lease is impossible (previously the client renewed endlessly).
 
 ### Presence fan-out (P1-3)

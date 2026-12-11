@@ -107,11 +107,20 @@ export function getCollabSessionId(): string {
  * The backend returns room members as a map {userId: member},
  * the client works with a list — normalize at the protocol boundary.
  */
+function normalizeMember(member: CollabMember): CollabMember {
+    return {
+        ...member,
+        assets: Array.isArray(member.assets)
+            ? member.assets.filter((asset): asset is string => typeof asset === "string")
+            : [],
+    };
+}
+
 function toMembers(raw: unknown): CollabMember[] {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return [];
-    return Object.values(raw as Record<string, CollabMember>).filter(
-        (member): member is CollabMember => Boolean(member) && typeof member === "object",
-    );
+    return Object.values(raw as Record<string, CollabMember>)
+        .filter((member): member is CollabMember => Boolean(member) && typeof member === "object")
+        .map(normalizeMember);
 }
 
 /** Backend WS endpoints: routed by project key. */
@@ -325,7 +334,7 @@ export class CollabWsClient {
                         if (member === null) {
                             changed = this.members.delete(userId) || changed;
                         } else if (member && typeof member === "object") {
-                            this.members.set(userId, member as CollabMember);
+                            this.members.set(userId, normalizeMember(member as CollabMember));
                             changed = true;
                         }
                     }

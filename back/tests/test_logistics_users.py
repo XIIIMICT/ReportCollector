@@ -512,3 +512,11 @@ async def test_only_admins_see_the_users_undo_state(client: AsyncClient) -> None
         "/api/logistics/users/undo-state", headers=REVIEWER_HEADERS, params={"session_id": "reviewer"}
     )
     assert response.status_code == 403
+
+
+async def test_reviewer_identity_can_load_project_access(client: AsyncClient) -> None:
+    await _add_user(client, "reviewer@example.ru", "reviewer")
+    response = await client.get("/api/me", headers=REVIEWER_HEADERS)
+    assert response.status_code == 200, response.text
+    project = next(project for project in response.json()["access"] if project["key"] == LOGISTICS_PROJECT_KEY)
+    assert project["roles"] == ["reviewer"]

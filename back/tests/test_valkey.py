@@ -175,6 +175,30 @@ async def test_presence_cross_connection(valkey_pair) -> None:
         await first.room_leave(room, "first")
 
 
+async def test_presence_preserves_empty_asset_arrays_across_valkey(valkey_pair) -> None:
+    first, second = valkey_pair
+    room = f"test:{uuid4()}"
+    member = {"userId": "reviewer", "role": "reviewer", "assets": []}
+    ready = asyncio.Event()
+    stream = second.subscribe(room, ready=ready)
+    receive = asyncio.create_task(anext(stream))
+    try:
+        await first.room_join(room, "reviewer", member)
+        assert (await second.room_members(room))["reviewer"]["assets"] == []
+        await ready.wait()
+        await first.publish_presence(
+            room, {"type": "presence:update", "changes": [{"userId": "reviewer", "member": member}]}
+        )
+        async with asyncio.timeout(5):
+            assert (await receive)["changes"][0]["member"]["assets"] == []
+    finally:
+        if not receive.done():
+            receive.cancel()
+            await asyncio.gather(receive, return_exceptions=True)
+        await stream.aclose()
+        await first.room_leave(room, "reviewer")
+
+
 async def test_undo_isolation_and_redo_invalidation(valkey_pair) -> None:
     first, second = valkey_pair
     user, session = str(uuid4()), str(uuid4())
