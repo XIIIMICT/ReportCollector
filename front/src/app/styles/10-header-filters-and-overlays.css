@@ -702,3 +702,44 @@ body > div:has(> .date-time-picker__popover) {
     font-size: 0.8125rem;
     font-weight: 500;
 }
+.picker-calendar {
+    position: relative;
+}
+
+.picker-calendar__month-trigger,
+.picker-calendar .calendar-year-picker__trigger {
+    flex: 0 0 auto;
+}
+
+.picker-calendar__month-trigger {
+    display: inline-flex;
+    gap: 0.25rem;
+    align-items: center;
+    padding: 0;
+    font-size: 0.875rem;
+    font-weight: 500;
+}
+
+.picker-calendar__month-trigger svg {
+    width: 1em;
+    height: 1em;
+    color: var(--accent-soft-foreground);
+}
+
+.picker-calendar__months {
+    position: absolute;
+    z-index: 1;
+    inset: 3rem 0 0;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-content: start;
+    gap: 0.25rem;
+}
+
+.picker-calendar[data-month-open] > [data-slot="calendar-grid"] {
+    visibility: hidden;
+}
+
+.picker-calendar[data-month-open] .calendar__nav-button {
+    visibility: hidden;
+}
